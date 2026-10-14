@@ -18,6 +18,7 @@ from shapely.ops import transform, unary_union
 
 from .derived import computed_counts, consistency
 from . import namepick
+from .freshrun import is_fresh_run
 from .streetgeo import gap_display, named_streets
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -152,17 +153,18 @@ def load_area(conn, folder, slug=None, source_job_id=None):
     with conn.transaction(), conn.cursor() as cur:
         cur.execute(
             f"""insert into areas (slug, name, polygon, polygon_source, bbox, source_job_id, meta, dashboard, run_report,
-                                   computed, consistency, hidden)
-                values (%s, %s, {G}, %s, {G}, %s, %s, %s, %s, %s, %s, %s)
+                                   computed, consistency, hidden, fresh_run)
+                values (%s, %s, {G}, %s, {G}, %s, %s, %s, %s, %s, %s, %s, %s)
                 on conflict (slug) do update set name = excluded.name, polygon = excluded.polygon,
                   polygon_source = excluded.polygon_source, bbox = excluded.bbox,
                   source_job_id = coalesce(excluded.source_job_id, areas.source_job_id), meta = excluded.meta,
                   dashboard = excluded.dashboard, run_report = excluded.run_report, computed = excluded.computed,
-                  consistency = excluded.consistency, hidden = excluded.hidden, updated_at = now()
+                  consistency = excluded.consistency, hidden = excluded.hidden,
+                  fresh_run = excluded.fresh_run or areas.source_job_id is not null, updated_at = now()
                 returning id""",
             (slug, meta.get("area") or slug, poly.wkt, poly_src, bbox.wkt, source_job_id, J(meta),
              J(exp.get("dashboard") or {}), J(rr), J(computed_counts(exp)), J(consistency(exp, rr, mc)),
-             is_hidden(folder)))
+             is_hidden(folder), is_fresh_run(folder, source_job_id)))
         area_id = cur.fetchone()[0]
 
         rows = []

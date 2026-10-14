@@ -16,14 +16,14 @@ import math
 import re
 import os
 
-from . import camonly, lighting, mapdata, osmref, photos
+from . import camonly, lighting, mapdata, osmref, overture, photos
 from .hood import hood as hood_view
 from .imagery import imagery as imagery_view
 
 FONT_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "report_fonts")
 LAMP_KEY = "lamp_head"
 FOOTER = ("Registers are synthetic demo data. Prototype — imagery © Google (not reproduced here). "
-          "Map data © OpenStreetMap contributors (ODbL).")
+          "Map data © OpenStreetMap contributors (ODbL). Overture data © Overture Maps Foundation.")
 
 
 # ------------------------------------------------------------------------------------- the app's formatting and labels
@@ -258,7 +258,8 @@ def kpis(bundle, street=None):
 
 # ------------------------------------------------------------------------------------------------------------ tables
 BUILDING_COLS = ["Building ID", "Street", "Approx. location (lat, lon)", "Use seen", "Floors seen", "Floor-count confidence",
-                 "OSM building:levels (cross-check)", "Sign text", "In OpenStreetMap (shops)", "Confidence", "Finding",
+                 "OSM building:levels (cross-check)", "Sign text", "In OpenStreetMap (shops)", "In Overture Places",
+                 "Confidence", "Finding",
                  "Register record (SYNTHETIC)", "Review status", "Google Maps"]
 ASSET_COLS = ["Asset ID", "What", "Street", "Approx. location (lat, lon)", "Position", "Finding",
               "Register record (SYNTHETIC)", "Review status", "Google Maps"]
@@ -268,7 +269,7 @@ REVIEW_COLS = ["Priority (1 = most urgent)", "Item", "Street", "Approx. location
                "Status", "Google Maps"]
 
 
-def _building_rows(bundle, street, mc=None, tags=None, shop_status=None):
+def _building_rows(bundle, street, mc=None, tags=None, shop_status=None, ov_status=None):
     rank = {"no_record": 0, "discrepancy": 1}
     B = [b for b in bundle["buildings"] if b.get("match_status") in rank and (not street or b.get("street") == street)]
     B.sort(key=lambda b: (rank[b["match_status"]], b.get("street") or "", b["id"]))
@@ -302,8 +303,9 @@ def _building_rows(bundle, street, mc=None, tags=None, shop_status=None):
         lv = osmref.building_levels(tags, b["id"])
         osm_lv = lv["osm_levels"] or ""      # ui-polish-2: blank unless OpenStreetMap carries the tag (Ward 29: 2 of 381)
         shop = (shop_status or {}).get(b["id"], "—" if shop_status else "not loaded")
+        ov = (ov_status or {}).get(b["id"], "—" if ov_status else "not compared")          # D68
         rows.append([b["id"], b.get("street") or "—", loc(b["lat"], b["lon"]), use_label(use.get("value")),
-                     floors_text(fl.get("value"), fl.get("status")), f"{fc['word']}: {fc['reason']}", osm_lv, sign, shop,
+                     floors_text(fl.get("value"), fl.get("status")), f"{fc['word']}: {fc['reason']}", osm_lv, sign, shop, ov,
                      " · ".join(conf), finding, record,
                      review_cell(b.get("review")), "View in Google Maps"])
         links.append(maps_url(b["lat"], b["lon"]))
@@ -617,6 +619,8 @@ def content(store, bundle, F, model_card, areas_dir, street=None, today=None):
     numbers = [{"key": key, "label": (one if k[key] == 1 and one else label), "value": k[key], "main": i < MAIN_KPIS}
                for i, (key, label, one) in enumerate(KPI_DEFS)]
     cam = 0 if street else camonly.count(bundle["slug"], areas_dir)          # D56: next to the count, never added to it
+    ov_doc = overture.load(bundle["slug"], areas_dir)                          # D68: Overture (open data)
+    ov_cov = overture.coverage(ov_doc)
     numbers[0]["note"] = camonly.phrase(cam)
     prio = lighting.for_area(store, bundle)
     hood = hood_view(bundle, F, mc)
@@ -642,6 +646,10 @@ def content(store, bundle, F, model_card, areas_dir, street=None, today=None):
     ]
     if city and city.get("ms_release"):
         sources.insert(2, ("Microsoft building footprints", f"release {day_text(city['ms_release'])} (used only where OpenStreetMap has few outlines)"))
+    if ov_cov.get("available"):
+        sources.append(("Overture Maps (open data, not an official register)",
+                        f"release {ov_cov['release']}: building outlines for the coverage estimate (ODbL) and places for the "
+                        "business-name cross-check (CDLA Permissive 2.0); © Overture Maps Foundation"))
 
     # routing and cost (Under the Hood › Routing and cost)
     rt = hood.get("routing")
@@ -697,12 +705,15 @@ def content(store, bundle, F, model_card, areas_dir, street=None, today=None):
         "Locations are approximate (map points, not survey points). The Google Maps links open the location only.",
         "OpenStreetMap is crowd-sourced (volunteers), not an official register: a shop or a floor count missing from it says "
         "nothing about the street. It is shown only as a cross-check and changes none of our results.",
+        "The Overture building count is an estimate: Overture merges machine-detected outlines (Microsoft, Google Open "
+        "Buildings) that can split or join real buildings, and counts every outline within 40 m of the street, including "
+        "buildings behind the front row. Overture Places is open data, not an official register.",
     ]
 
     tags = osmref.load(bundle["slug"], areas_dir)
     shops = osmref.shops(bundle, tags, street)
     lv = osmref.levels(bundle, tags)
-    b_rows, b_links = _building_rows(bundle, street, mc, tags, osmref.shop_status_by_id(shops))
+    b_rows, b_links = _building_rows(bundle, street, mc, tags, osmref.shop_status_by_id(shops), overture.status_by_id(ov_doc))
     a_rows, a_links = _asset_rows(bundle, street)
     aa_rows, aa_links = _asset_rows(bundle, street, everything=True)
     s_rows, s_links = _stretch_rows(bundle, street, prio)
@@ -733,6 +744,8 @@ def content(store, bundle, F, model_card, areas_dir, street=None, today=None):
         "cost": cost, "cost_scope": "for the whole analysed area’s run" if street else None,
         "gate1": gate1, "limits": limits, "map": _map(store, bundle, street, prio),
         "shops": shops, "levels": lv, "charts": charts, "floor_rule": osmref.FLOOR_RULE,
+        "overture": {"coverage": ov_cov if not street else {"available": False, "note": "whole area only"},
+                     "places": {k_: v_ for k_, v_ in overture.places(ov_doc).items() if k_ in ("available", "label", "counts", "rule", "note")}},
         "floor_check": osmref.floor_confidence({"value": 1, "status": "measured"}, mc)["check"],
         "headline": _headline(k, charts, s_rows, prio["available"], shops, street),
         "actions": _actions(bundle, street, s_rows, shops, k, recall, r_rows),
@@ -1033,6 +1046,14 @@ def _page_glance(doc, c, W):
         _card(doc, M + (i % 3) * (cw + gap), yc + (i // 3) * (ch + gap), cw, ch, v, lab, note, col)
     doc.set_xy(M, yc + 2 * ch + gap + 6)
     _in_column(doc, M, left_w)
+    cv = (c.get("overture") or {}).get("coverage") or {}
+    if cv.get("available"):                                  # D68: the coverage estimate, under the number cards
+        doc.set_font("Anek", "", BODY)
+        doc.set_text_color(*INK2)
+        doc.multi_cell(left_w, LH(BODY), f"{cv['sentence']} {fmt(cv['missed'])} not analysed: "
+                       + ", ".join(f"{fmt(r['n'])} {r['label']}" for r in cv["reasons"] if r["n"])
+                       + ". © Overture Maps Foundation (open data, not an official register).", new_x="LMARGIN", new_y="NEXT")
+        doc.ln(3)
     doc.set_font("Anek", "B", 13)
     doc.set_text_color(*INK)
     doc.cell(0, 6, "What matters most", new_x="LMARGIN", new_y="NEXT")
@@ -1514,6 +1535,26 @@ def xlsx(c):
         ws.append(["Analysed buildings with OSM building:levels", lv["tagged"], f"of {lv['buildings']}"])
         ws.append(["... of those we counted: same floors / within one", f"{lv['exact']} / {lv['within_1']}", f"of {lv['compared']}"])
         ws.append(["Note", lv["note"]])
+    ov = c.get("overture") or {}
+    cv, pl = ov.get("coverage") or {}, ov.get("places") or {}
+    if cv.get("available") or pl.get("available"):                       # D68
+        ws.append([])
+        ws.append(["Overture Maps (open data, not an official register)", ""])
+        if cv.get("available"):
+            ws.append(["Buildings checked (Overture estimate)", cv["sentence"]])
+            for r in cv["reasons"]:
+                ws.append(["... not analysed: " + r["label"], r["n"]])
+            ws.append(["How it is counted", cv["rule"]])
+        if pl.get("available"):
+            n = pl["counts"]
+            ws.append(["Business names we read", n["ours"]])
+            ws.append(["Overture shops, offices and services along these streets", n["overture"]])
+            ws.append(["Same business (similar name, within 40 m)", n["same_business"]])
+            ws.append(["Near each other, different name (within 15 m, location only)", n["near_different_name"]])
+            ws.append(["Only seen by our camera", n["only_ours"]])
+            ws.append(["Only in Overture Places", n["only_overture"]])
+            ws.append(["How they are compared", pl["rule"]])
+        ws.append(["Attribution", "© Overture Maps Foundation"])
     ws.append(["Floor-count confidence", c["floor_rule"]])
     ws.append([])
     ws.append(["Limits", ""])

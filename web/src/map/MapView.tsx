@@ -5,7 +5,7 @@ import { GoogleMapsOverlay } from '@deck.gl/google-maps'
 import type { PickingInfo } from '@deck.gl/core'
 import { Map, useMap, type MapCameraChangedEvent } from '@vis.gl/react-google-maps'
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { useActiveJobs, useAreaGeo, useAreas, useBuildings, useCameraBuildings } from '@/api/queries'
+import { useActiveJobs, useAreaGeo, useAreas, useBuildings, useCameraBuildings, useOvertureMissed } from '@/api/queries'
 import type { AnyProps, GapProps, QueryResponse } from '@/api/types'
 import { colors, motion } from '@/design/tokens'
 import { queryApplies } from '@/lib/query'
@@ -137,8 +137,13 @@ function DeckLayers({ introDone }: { introDone: boolean }) {
   const drive = useDriveMark()
   // extras 3: OpenStreetMap's own shop points, only while a "businesses vs OpenStreetMap" question is on screen
   const q = useUi((s) => s.query)
-  const osmPoints = useMemo(() => (q?.intent === 'osm_businesses' && queryApplies(q) ? q.osm?.points ?? null : null), [q])
+  const osmPoints = useMemo(() => (q?.intent === 'osm_businesses' && queryApplies(q) ? q.osm?.points ?? null
+    : q?.intent === 'overture_businesses' && queryApplies(q) ? q.overture?.points ?? null : null), [q])   // D68: Overture's places, same square tags
   const { data: camB } = useCameraBuildings(area)
+  // D68: Overture outlines we did not check, fetched only when the layer is switched on
+  const ovOn = useUi((s) => s.layers.overtureMissed)
+  const { data: ovMissed } = useOvertureMissed(area, ovOn)
+  const overtureMissed = useMemo(() => ovMissed?.features.map((f) => ({ polygon: f.geometry.coordinates[0] as Position[], reason: f.properties.reason })) ?? null, [ovMissed])
   // clickable: each diamond carries its props, so a click opens the camera-only drawer (Gate 1 case 3)
   const cameraBuildings = useMemo(() => camB?.points?.map((d) => ({ lat: d.lat, lon: d.lon, p: { kind: 'camera_building' as const, id: d.id, lat: d.lat, lon: d.lon,
     n_cameras: d.n_cameras, uncertainty_m: d.uncertainty_m, from: d.from } })) ?? null, [camB])
@@ -216,8 +221,8 @@ function DeckLayers({ introDone }: { introDone: boolean }) {
   const layers = useMemo(
     () => buildLayers({ mode, band, flat, layers: layerToggles, areas: areas ?? [], activeArea: area, split, jobs, pulse: animate ? pulse : 0,
       jobShown: shown.current,
-      selectedId: selected && 'id' in selected ? selected.id : null, focus, lightsOn, analyseLines, analysePoly, analyseRest, analyseElsewhere, drive, predicted, cameraBuildings, osmPoints }),
-    [mode, band, flat, layerToggles, areas, area, split, jobs, pulse, animate, selected, focus, lightsOn, analyseLines, analysePoly, analyseRest, analyseElsewhere, drive, predicted, cameraBuildings, osmPoints],
+      selectedId: selected && 'id' in selected ? selected.id : null, focus, lightsOn, analyseLines, analysePoly, analyseRest, analyseElsewhere, drive, predicted, cameraBuildings, osmPoints, overtureMissed }),
+    [mode, band, flat, layerToggles, areas, area, split, jobs, pulse, animate, selected, focus, lightsOn, analyseLines, analysePoly, analyseRest, analyseElsewhere, drive, predicted, cameraBuildings, osmPoints, overtureMissed],
   )
 
   useEffect(() => {

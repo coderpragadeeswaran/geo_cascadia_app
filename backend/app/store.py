@@ -19,6 +19,7 @@ from shapely.ops import unary_union
 from . import loader
 from .db import DbUnavailable, Pool
 from . import namepick
+from .freshrun import is_fresh_run
 from .streetgeo import gap_display, named_streets
 
 log = logging.getLogger("geo_cascadia.data")
@@ -152,7 +153,7 @@ class JsonStore:
         b = assemble(slug, exp["meta"].get("area") or slug, poly_src, _geojson(poly), [round(x, 7) for x in bb],
                      exp["meta"], exp.get("dashboard") or {}, rr, streets, B, A, exp.get("streetlight_gaps", []), U,
                      exp.get("missing_asset_records", []), queue, gap_display(exp, named, plan, names), "json")
-        b["live"] = os.path.isfile(os.path.join(folder, "live_run.json"))    # P6: analysed from the app, a fresh run
+        b["live"] = is_fresh_run(folder)                      # D68: one rule with the database (freshrun.py)
         with self._lock:
             self._cache[slug] = (stamp, b)
         return b
@@ -252,7 +253,7 @@ class DbStore:
     def _load(self, c, area_id, slug):
         a = c.execute("""select name, polygon_source, ST_AsGeoJSON(polygon, 7)::json,
                                 array[ST_XMin(bbox), ST_YMin(bbox), ST_XMax(bbox), ST_YMax(bbox)], meta, dashboard, run_report,
-                                source_job_id is not null
+                                fresh_run
                          from areas where id = %s""", (area_id,)).fetchone()
         recs = lambda t: [r[0] for r in c.execute(f"select record from {t} where area_id = %s order by ord nulls last, id",
                                                    (area_id,))]
@@ -276,7 +277,7 @@ class DbStore:
                                           status, reviewer, note, appeal_photo_url, updated_at, corrected
                                    from review_items where area_id = %s order by ord nulls last, id""", (area_id,))]
         b = assemble(slug, a[0], a[1], a[2], [round(x, 7) for x in a[3]], a[4], a[5], a[6], S, B, A, G, U, M, Q, GD, "db")
-        b["live"] = bool(a[7])                                # P6: made by a worker job (a fresh, non-resumed run)
+        b["live"] = bool(a[7])                                # D68: areas.fresh_run, set by the loader (freshrun.py)
         return b
 
     def ids_in_bbox(self, bundle, layer, bb):

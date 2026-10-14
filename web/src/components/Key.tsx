@@ -102,6 +102,12 @@ export function Key() {
                   Building seen by camera only, no map outline · <span className="t-data">{camB!.count}</span>{near ? null : ' (street zoom)'}</Item>
               )}
               {layers.missing && near && <Item sw={<span className="size-3 rounded-[3px]" style={{ border: `1.5px dashed ${c.noRecord}` }} />}>In the register, not seen</Item>}
+              {layers.overtureMissed && (
+                <>
+                  <Item sw={<span className="size-3 rounded-[2px]" style={{ border: `1.5px dashed ${c.noRecord}` }} />}>Not analysed: no OpenStreetMap / Microsoft outline (Overture)</Item>
+                  <Item sw={<span className="size-3 rounded-[2px]" style={{ border: `1.5px dashed ${c.ink2}` }} />}>Not analysed: outline on the map (Overture)</Item>
+                </>
+              )}
               {layers.review && near && <Item sw={<span className="h-2.5 w-4 rounded-[2px]" style={{ border: `1.5px dashed ${c.review}` }} />}>Waiting for review</Item>}
               {layers.streetHealth && <Item sw={<span className="h-1 w-5 rounded" style={{ background: `linear-gradient(90deg, ${c.ink3}, ${c.noRecord})` }} />}>Road colour: findings per km</Item>}
               {layers.density && band === 'area' && <Item sw={<span className="size-3 rotate-45 rounded-[2px]" style={{ background: c.noRecord, opacity: 0.5 }} />}>Where findings cluster</Item>}

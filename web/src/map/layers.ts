@@ -123,6 +123,8 @@ export interface LayerCtx {
   cameraBuildings?: { lat: number; lon: number; p: CameraBuildingProps }[] | null
   /** extras 3: while an "OpenStreetMap" question is open, OpenStreetMap's own shop / business points (square tags) */
   osmPoints?: { lat: number; lon: number; name: string | null; kind: string | null; matched: boolean }[] | null
+  /** D68: Overture outlines along the streets that the analysis did not check (layer off by default) */
+  overtureMissed?: { polygon: Position[]; reason: string }[] | null
   /** D27: the selected building's predicted position (point + uncertainty radius in metres, null = not estimated) */
   predicted?: { position: Position; radius_m: number | null } | null
 }
@@ -371,6 +373,14 @@ export function buildLayers(ctx: LayerCtx): Layer[] {
     L.push(new IconLayer<{ lat: number; lon: number; p: CameraBuildingProps }>({ id: 'camera-buildings', visible: !!on.cameraBuildings && near, data: ctx.cameraBuildings,
       getPosition: (d) => [d.lon, d.lat], getIcon: () => ICONS.cameraBuilding, sizeUnits: 'pixels', getSize: (d) => (d.p.id === ctx.selectedId ? 23 : 17), pickable: true,
       getColor: rgba(night ? c.sodiumGlow : c.sodium, 235), updateTriggers: { getColor: mode, getSize: ctx.selectedId } }))
+  }
+  // ---------------------------------------------------------------- D68: buildings not analysed (Overture), dashed outlines
+  if (ctx.overtureMissed?.length) {
+    L.push(new PolygonLayer<{ polygon: Position[]; reason: string }>({ id: 'overture-missed', visible: !!on.overtureMissed && band !== 'city',
+      data: ctx.overtureMissed, getPolygon: (d) => d.polygon, filled: true, stroked: true, lineWidthUnits: 'pixels', getLineWidth: 1.4,
+      getFillColor: (d) => rgba(d.reason === 'overture_only' ? c.noRecord : c.ink3, night ? 40 : 30),
+      getLineColor: (d) => rgba(d.reason === 'overture_only' ? c.noRecord : c.ink2, 220), extruded: false,
+      extensions: [dash], ...({ getDashArray: [4, 3], dashJustified: true } as object), updateTriggers: { getFillColor: mode, getLineColor: mode } }))
   }
   // ---------------------------------------------------------------- extras 3: OpenStreetMap's shop points while its question is open (every zoom)
   if (ctx.osmPoints?.length) {

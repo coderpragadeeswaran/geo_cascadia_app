@@ -59,6 +59,10 @@ QUESTIONS = [
     ("Businesses not in OpenStreetMap", {"intent": "osm_businesses", "osm": "camera_only"}, 131, None),
     # ui-polish-2 (D59, an intended addition): the pairs (9 in the Sep run, 10 in the D64 re-run), renamed "near each other (location only)"; no name matches
     ("Businesses near an OpenStreetMap point", {"intent": "osm_businesses", "osm": "matched"}, 10, None),
+    # D68 (an intended addition): our business names vs Overture Places (open data, not an official register)
+    ("Businesses not in Overture", {"intent": "overture_businesses", "overture": "only_ours"}, 55, None),
+    ("Overture places not seen by the camera", {"intent": "overture_businesses", "overture": "only_overture"}, 103, None),
+    ("Businesses also in Overture", {"intent": "overture_businesses", "overture": "same_business"}, 5, None),
 ]
 INSIDE = ("Sakthi Main Road (Coimbatore, local map data)", 11.042553, 76.9841361)
 OUTSIDE = ("a road in Erode (outside the four cities: OpenStreetMap's public servers)", 11.3410, 77.7172)
@@ -107,7 +111,7 @@ def section_a():
     s = Section("A", "questions: spec + extra (Ward 29)")
     for text, filters, total, why in QUESTIONS:
         r = requests.post(f"{API}/query", json={"area": "ward29", "text": text}, timeout=120).json()
-        got = {k: v for k, v in r["parsed_filters"].items() if k in filters or k in ("priority", "near_dark_m", "osm")}
+        got = {k: v for k, v in r["parsed_filters"].items() if k in filters or k in ("priority", "near_dark_m", "osm", "overture")}
         und = (r.get("understanding") or {}).get("status")
         ok = got == filters and r["total"] == total and und == "ok"
         if why is not None:

@@ -137,6 +137,7 @@ export function focusOf(r: Records | null, f: Filter, q: QueryResponse | null, g
         return { buildings: empty, assets: empty, unmapped: empty, gaps: ids('streetlight_gap'),
           streets: q.parsed_filters.street ? new Set([q.parsed_filters.street]) : null, key: `q:${q.text}` }
       case 'osm_businesses':
+      case 'overture_businesses':
         return { buildings: ids('building'), assets: empty, unmapped: ids('unmapped'), gaps: empty,
           streets: q.parsed_filters.street ? new Set([q.parsed_filters.street]) : null, key: `q:${q.text}` }
       case 'review': {

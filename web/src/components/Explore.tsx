@@ -144,7 +144,7 @@ function Footer({ right }: { right: number }) {
     <div className="pointer-events-none absolute bottom-1.5 z-10 flex justify-center" style={{ left: 0, right }}>
       <span className="t-small ink3 rounded-[var(--ns-r-control)] px-2 py-0.5 text-center text-[13px] leading-[1.3]" style={{ background: 'color-mix(in srgb, var(--ns-bg0) 70%, transparent)' }}>
         <span className="block whitespace-nowrap">Registers are synthetic demo data. Prototype — imagery © Google.</span>
-        <span className="block whitespace-nowrap">Map data © OpenStreetMap contributors · building footprints © Microsoft.</span>
+        <span className="block whitespace-nowrap">Map data © OpenStreetMap contributors · building footprints © Microsoft · © Overture Maps Foundation.</span>
       </span>
     </div>
   )

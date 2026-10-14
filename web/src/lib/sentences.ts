@@ -14,8 +14,12 @@ export interface Sentence {
   sub?: string
   tone?: 'no_record' | 'discrepancy' | 'dark' | 'unknown' | 'review' | 'unmapped' | 'neutral'
   /** what a click does */
-  action?: { kpi?: string; street?: string; page?: 'review' }
+  action?: { kpi?: string; street?: string; page?: 'review'; layer?: 'overtureMissed' }
 }
+
+/** D68: the Overture coverage summary the sentence needs (GET /areas/{slug} overture_coverage) */
+export interface CoverageBrief { available: boolean; x_analysed?: number; y_overture?: number; missed?: number; reasons?: { key: string; label: string; n: number }[] }
+
 
 const byStreet = <T extends { street?: string | null }>(xs: T[]) => {
   const m = new Map<string, number>()
@@ -24,8 +28,15 @@ const byStreet = <T extends { street?: string | null }>(xs: T[]) => {
 }
 
 /** "What stands out" for an area */
-export function areaSentences(r: Records, k: Kpis, gaps: GapProps[]): Sentence[] {
+export function areaSentences(r: Records, k: Kpis, gaps: GapProps[], cov?: CoverageBrief | null): Sentence[] {
   const out: Sentence[] = []
+  // D68: how much of the street the analysis could check, against Overture's open building outlines (an estimate)
+  if (cov?.available && cov.y_overture) {
+    const why = (cov.reasons ?? []).filter((x) => x.n > 0).map((x) => `${fmt.format(x.n)} ${x.key === 'overture_only' ? 'with no OpenStreetMap / Microsoft outline' : x.key === 'not_faced' ? 'never faced by a planned photo' : 'photographed, no result kept'}`)
+    out.push({ key: 'coverage', tone: 'neutral', action: { layer: 'overtureMissed' },
+      text: `We checked ${fmt.format(cov.x_analysed ?? 0)} of about ${fmt.format(cov.y_overture)} buildings along these streets (Overture estimate)`,
+      sub: cov.missed ? `${fmt.format(cov.missed)} not analysed: ${why.join(', ')}. Click to show them on the map.` : undefined })
+  }
   const noRec = r.buildings.filter((b) => b.match_status === 'no_record')
   if (noRec.length) {
     const [top] = byStreet(noRec)

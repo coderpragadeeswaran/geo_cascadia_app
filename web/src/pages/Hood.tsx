@@ -12,6 +12,7 @@ import { Card, CountUp, jumpTo, REDUCED, SectionNav, T, useDetail, useInView, us
 import { ExampleSheet } from '@/components/ExampleSheet'
 import { GeoMini } from '@/components/GeoMini'
 import { OsmLevelsSummary, OsmShopsSummary } from '@/components/OsmPanels'
+import { OverturePlacesSummary } from '@/components/OverturePanels'
 import { StreetNames, useStreetNames } from '@/components/StreetNames'
 import { AlignedBars, Donut, Funnel, SegBar, StageTimeline } from '@/components/viz'
 import { KPI_DEFS, kpiFilter } from '@/lib/derive'
@@ -29,7 +30,7 @@ const NAV: [string, string][] = [
   ['detection', '04 · Objects detected'], ['signs', '05 · Signs read'], ['routed', '06 · Local or cloud AI'], ['buildings', '07 · Floors and use'],
   ['positions', '08 · Positions'], ['matched', '09 · Matched'], ['findings', '10 · Findings'], ['flow', 'Whole pipeline'],
   ['dropped', 'What got dropped'], ['streets-table', 'Street by street'], ['street-names', 'Street names'], ['routing', 'Routing and cost'], ['cost', 'Time and cost'],
-  ['osm', 'Businesses vs OpenStreetMap'],
+  ['osm', 'Businesses vs OpenStreetMap'], ['overture', 'Businesses vs Overture Places'],
 ]
 
 export default function Hood() {
@@ -222,6 +223,10 @@ function Story({ h, pick }: { h: HoodData; pick: Pick }) {
         <OsmShopsSummary area={h.area} />
         <div className="mt-4"><OsmLevelsSummary area={h.area} brief /></div>
       </Section>
+      <Section id="overture" title="Businesses vs Overture Places" lead={<T plain="A second real, outside reference: the business names we read against Overture Places, open map data from Overture Maps Foundation (Meta, Microsoft, Foursquare and others). It is not an official register."
+        tech="GET /areas/{slug}/overture (tools/overture_compare.py, docs/OVERTURE_RULES.md): relevant places within 30 m of the analysed streets; same business = normalised-name ratio ≥ 0.80 or containment (≥ 5 letters) within 40 m; near = 15 m; one to one, best first." />}>
+        <OverturePlacesSummary area={h.area} />
+      </Section>
     </div>
   )
 }
@@ -318,6 +323,7 @@ function Coverage({ h }: { h: HoodData }) {
         <ImageryLine h={h} />
         <PhotoCheckLine h={h} />
         <MapDataLine h={h} />
+        <OvertureCoverageLine h={h} />
       </div>
     </div>
   )
@@ -474,6 +480,31 @@ function MapDataLine({ h }: { h: HoodData }) {
         : <>Map data: OpenStreetMap’s servers at the time of the analysis (this area is outside the cities held in the app’s database).</>}
       <span className="ink3"> {m.attribution.osm}. {m.attribution.microsoft}.</span>
     </p>
+  )
+}
+
+/** D68: how many buildings along the streets the analysis checked, against Overture's open outlines (an estimate) */
+function OvertureCoverageLine({ h }: { h: HoodData }) {
+  const c = h.overture?.coverage
+  if (!c?.available) return null
+  const bar = c.y_overture ? Math.min(100, Math.round(((c.y_analysed ?? 0) / c.y_overture) * 100)) : 0
+  return (
+    <div className="mt-3" aria-label="Buildings checked, Overture estimate">
+      <p className="t-small ink2"><b className="text-ink">{c.sentence}</b></p>
+      <div className="mt-1.5 h-1.5 w-full max-w-[420px] overflow-hidden rounded-full" style={{ background: 'var(--ns-line)' }}
+        title={`${fmt.format(c.y_analysed ?? 0)} of the ${fmt.format(c.y_overture ?? 0)} Overture outlines overlap one of our buildings`}>
+        <div className="h-full rounded-full" style={{ width: `${bar}%`, background: 'var(--ns-sodium)' }} />
+      </div>
+      {!!c.missed && (
+        <ul className="t-small ink2 mt-1.5 space-y-0.5">
+          <li>{fmt.format(c.missed)} Overture outlines along these streets were not analysed:</li>
+          {(c.reasons ?? []).filter((r) => r.n > 0).map((r) => <li key={r.key} className="pl-3">· {fmt.format(r.n)} {r.label}</li>)}
+          {c.missed_by_street_m && <li className="ink3">By distance from the street: {fmt.format(c.missed_by_street_m['0-10'])} within 10 m (front row), {fmt.format(c.missed_by_street_m['10-20'])} at 10–20 m, {fmt.format(c.missed_by_street_m['20-40'])} at 20–40 m (mostly behind the front row).</li>}
+        </ul>
+      )}
+      <p className="t-small ink3 mt-1"><T plain={`Overture Maps release ${c.release}. ${c.attribution}. Open data, not an official register; layer “Buildings not analysed (Overture)” shows them.`}
+        tech={<>{c.rule}</>} /></p>
+    </div>
   )
 }
 

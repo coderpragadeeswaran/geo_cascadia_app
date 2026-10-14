@@ -1,6 +1,6 @@
 /** Plain-language labels for the USER screens (Explore, Analyse, Review, Drive). Technical values (routes, tiers,
  *  confidences, n) stay behind "How do we know?" and on the verifier pages (docs/DECISIONS.md D16). */
-import { plural } from './utils'
+import { fmt, plural } from './utils'
 
 /** D66: model-card prose without developer references: "(tools/eval_gate1.py)", a trailing "tools/x.py.", "(D44)",
  *  "history chat 1:" and "model_card.json" (→ "the model card"). Numbers and wording otherwise unchanged. */
@@ -69,6 +69,9 @@ export const gapPolesSentence = (poles: number | null | undefined) =>
 
 /** D56: buildings seen only by the camera (no map outline) — shown next to the analysed-building count, never added */
 export const cameraOnlyText = (n: number | null | undefined) => (n ? `+ ${n} seen only by camera` : '')
+/** D68: the Overture coverage line under "Buildings checked" */
+export const overtureOfText = (y: number | null | undefined) => (y ? `of about ${fmt.format(y)} along these streets (Overture)` : '')
+export const OVERTURE_TIP = 'Overture Maps (open data) outlines within 40 m of the analysed streets. An estimate, not an official count: Overture also includes machine-detected outlines that can split or join real buildings.'
 export const CAMERA_ONLY_TIP = 'Buildings the camera saw where the map has no building outline. They are not checked against the register, so they are not in the main count.'
 
 /** D54 lighting priority of a possible dark stretch, in words; null = not available (offline data mode) */

@@ -191,7 +191,9 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
     @app.get("/areas/{slug}", tags=["areas"])
     def area(slug: str, D: Data = Depends(get_data)):
         """meta + dashboard (recomputed from records) + run_report + computed summary + consistency list + cost (D1)."""
-        res, off = D.read(lambda s: views.area_detail(need(s, slug), mc()))
+        from . import overture
+        res, off = D.read(lambda s: {**views.area_detail(need(s, slug), mc()),
+                                     "overture_coverage": overture.coverage(overture.load(slug, settings.areas_dir))})   # D68
         return {"offline": off, **res}
 
     @app.delete("/areas/{slug}", tags=["areas"])
@@ -328,9 +330,11 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
             from . import osmref
             tags = osmref.load(area, settings.areas_dir)
             fc = osmref.floor_confidence((rec.get("attributes") or {}).get("floors"), card)
+            from . import overture
             return {"area": area, "building": rec, "review_item": item, "front_wall": frontwall.front_wall(b, rec),
                     "position_check": pos, "floor_confidence": {**fc, "rule": osmref.FLOOR_RULE},
-                    "osm_levels": {**osmref.building_levels(tags, id), "fetched": (tags or {}).get("fetched")}}
+                    "osm_levels": {**osmref.building_levels(tags, id), "fetched": (tags or {}).get("fetched")},
+                    "overture_place": overture.place_for(overture.load(area, settings.areas_dir), "building", id)}
         res, off = D.read(fn)
         return {"offline": off, **res}
 
@@ -485,6 +489,29 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
         res, off = D.read(fn)
         return {"offline": off, "area": slug, **res}
 
+    @app.get("/areas/{slug}/overture", tags=["areas"])
+    def area_overture(slug: str, D: Data = Depends(get_data)):
+        """D68: Overture Maps (open data, not an official register): building coverage along the analysed streets
+        ("We checked X of about Y buildings") and, where compared, Overture Places vs our businesses."""
+        from . import overture
+        def fn(s):
+            need(s, slug)
+            doc = overture.load(slug, settings.areas_dir)
+            return {"coverage": overture.coverage(doc), "places": overture.places(doc),
+                    "attribution": overture.ATTRIBUTION}
+        res, off = D.read(fn)
+        return {"offline": off, "area": slug, **res}
+
+    @app.get("/areas/{slug}/overture/missed", tags=["areas"])
+    def area_overture_missed(slug: str, D: Data = Depends(get_data)):
+        """D68: the map layer "Buildings not analysed (Overture)" (GeoJSON, each with why it was missed)"""
+        from . import overture
+        def fn(s):
+            need(s, slug)
+            return overture.missed_geojson(overture.load(slug, settings.areas_dir))
+        res, off = D.read(fn)
+        return {"offline": off, **res}
+
     @app.get("/areas/{slug}/lighting", tags=["areas"])
     def area_lighting(slug: str, D: Data = Depends(get_data)):
         """D54: lighting priority of every possible dark stretch (stored 60 m), in priority order: High / Medium / Low,
@@ -499,6 +526,15 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
         res, off = D.read(fn)
         return {"offline": off, "area": slug, **res}
 
+    def _overture_brief(slug):
+        """D68: coverage summary + places counts (no lists) for Under the Hood, the area card and Trust"""
+        from . import overture
+        doc = overture.load(slug, settings.areas_dir)
+        pl = overture.places(doc)
+        return {"coverage": overture.coverage(doc),
+                "places": {k: pl[k] for k in ("available", "label", "counts", "rule") if k in pl} if pl.get("available")
+                else {"available": False}}
+
     # ------------------------------------------------------------ under the hood / trust (P5)
     @app.get("/areas/{slug}/hood", tags=["hood"])
     def area_hood(slug: str, D: Data = Depends(get_data)):
@@ -508,6 +544,7 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
         res, off = D.read(lambda s: {**hood.hood(need(s, slug), app.state.runfiles.get(slug), mc()),
                                      "map_data": mapdata.area_map_data(need(s, slug), settings.areas_dir),
                                      "photo_check": photos.area_note(settings.areas_dir, slug),
+                                     "overture": _overture_brief(slug),                                     # D68
                                      "billing": photos.billing(settings.data_dir)})
         return {"offline": off, **res}
 
@@ -583,9 +620,11 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
                 prio_at = lambda rows, disp, iv: lighting.for_area(s, b, rows, disp, key=iv)   # D54: lighting priority
                 from . import osmref
                 osm_at = lambda st: osmref.shops(b, osmref.load(b["slug"], settings.areas_dir), st)   # extras 3
-                return views.run_filters(b, body.filters, gaps_at, near_at, prio_at, osm_at) if body.filters \
+                from . import overture
+                ov_at = lambda: overture.load(b["slug"], settings.areas_dir)                           # D68
+                return views.run_filters(b, body.filters, gaps_at, near_at, prio_at, osm_at, ov_at) if body.filters \
                     else views.run_query(b, body.text, gaps_at=gaps_at, scope_street=body.scope_street, near_at=near_at,
-                                         prio_at=prio_at, osm_at=osm_at)
+                                         prio_at=prio_at, osm_at=osm_at, ov_at=ov_at)
             res, off = D.read(fn)
         except views.FilterError as e:
             raise HTTPException(422, str(e)) from None

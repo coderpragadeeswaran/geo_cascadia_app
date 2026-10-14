@@ -1,9 +1,16 @@
 """Offline data mode (D4): with a bad DATABASE_URL the API serves read-only data from data/areas/*.json,
 flags every response with offline=true, refuses writes with 503, and returns the same shapes/values as the DB."""
+import os
+
 import pytest
 from shapely.geometry import shape
 
 from conftest import AREAS, raw_export
+from app.settings import ROOT
+
+# D68: every area folder (the originals, the streets analysed from the app, Ward 29's re-run and its hidden backup)
+ALL_AREAS = sorted(d for d in os.listdir(os.path.join(ROOT, "data", "areas"))
+                   if os.path.isfile(os.path.join(ROOT, "data", "areas", d, "export.json")))
 
 Q = ["Show commercial buildings with more than two visible floors that do not have a matching property record",
      "Show streets where no streetlight is detected within 60 m",
@@ -51,7 +58,7 @@ def _strip(x, parent=None):
     return x
 
 
-@pytest.mark.parametrize("slug", AREAS)
+@pytest.mark.parametrize("slug", ALL_AREAS)
 def test_same_answers_from_db_and_json(online, offline, slug):
     a, b = online.get(f"/areas/{slug}").json(), offline.get(f"/areas/{slug}").json()
     assert a["offline"] is False and b["offline"] is True

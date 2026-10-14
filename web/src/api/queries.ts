@@ -1,5 +1,6 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useRef } from 'react'
+import type { Position } from 'geojson'
 import type { ModelCard } from '@/types/modelCard'
 import { api } from './client'
 import type { FloorConfidence, OsmLevels, OsmReference } from './types'
@@ -22,6 +23,37 @@ export const useCameraBuildings = (slug: string | null) =>
     queryKey: ['camera-buildings', slug],
     queryFn: () => api<{ points: CameraBuilding[]; count: number; available: boolean }>(`/areas/${slug}/camera-buildings`),
     enabled: !!slug, staleTime: 5 * 60_000,
+  })
+
+/** D68: Overture Maps — coverage and the places reference (open data, not an official register) */
+export interface OvertureReason { key: 'overture_only' | 'not_faced' | 'other'; label: string; n: number }
+export interface OvertureCoverage {
+  available: boolean; release?: string; attribution?: string; reach_m?: number; x_analysed?: number; y_overture?: number
+  y_analysed?: number; missed?: number; reasons?: OvertureReason[]; sentence?: string; rule?: string
+  /** missed outlines by distance from the street line: '0-10' (front row), '10-20', '20-40' (mostly behind the front row) */
+  missed_by_street_m?: Record<'0-10' | '10-20' | '20-40', number>
+}
+export interface OverturePlace { id: string; name: string; category: string | null; confidence: number; lat: number; lon: number }
+export interface OvertureOurs { kind: 'building' | 'sign'; id: string; street: string | null; lat: number; lon: number; name: string }
+export interface OverturePair { ours: OvertureOurs; overture: OverturePlace; distance_m: number; name_similarity: number }
+export interface OverturePlaces {
+  available: boolean; label?: string; note?: string; rule?: string; scope_m?: number
+  counts?: { ours: number; ours_compared: number; tamil_skipped: number; overture: number; same_business: number;
+             near_different_name: number; only_ours: number; only_overture: number }
+  same_business?: OverturePair[]; near_different_name?: OverturePair[]; only_ours?: OvertureOurs[]; only_overture?: OverturePlace[]
+}
+export const useOverture = (slug: string | null) =>
+  useQuery({
+    queryKey: ['overture', slug],
+    queryFn: () => api<{ coverage: OvertureCoverage; places: OverturePlaces; attribution: string }>(`/areas/${slug}/overture`),
+    enabled: !!slug, staleTime: 5 * 60_000,
+  })
+export interface OvertureMissedProps { id: string; reason: OvertureReason['key']; reason_label: string; source: string | null }
+export const useOvertureMissed = (slug: string | null, on: boolean) =>
+  useQuery({
+    queryKey: ['overture-missed', slug],
+    queryFn: () => api<{ features: { geometry: { coordinates: Position[][] }; properties: OvertureMissedProps }[] }>(`/areas/${slug}/overture/missed`),
+    enabled: !!slug && on, staleTime: 5 * 60_000,
   })
 
 export const useAreaGeo = (slug: string | null) =>
@@ -49,7 +81,9 @@ export const useObjectDetail = (area: string | null, kind: 'building' | 'asset' 
   useQuery({
     queryKey: ['detail', area, kind, id],
     queryFn: () => api<{ review_item: ReviewItem | null; building?: Building; asset?: Asset; front_wall?: FrontWall | null; position_check?: PositionCheck | null
-      floor_confidence?: FloorConfidence; osm_levels?: OsmLevels }>(`/${kind === 'building' ? 'buildings' : 'assets'}/${area}/${encodeURIComponent(id!)}`),
+      floor_confidence?: FloorConfidence; osm_levels?: OsmLevels
+      /** D68: the matching Overture place (open data, not an official register), when there is one */
+      overture_place?: { name: string; category: string | null; distance_m: number; outcome: 'same' | 'near'; label: string } | null }>(`/${kind === 'building' ? 'buildings' : 'assets'}/${area}/${encodeURIComponent(id!)}`),
     enabled: !!(area && kind && id),
   })
 

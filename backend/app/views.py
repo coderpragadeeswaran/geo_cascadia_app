@@ -9,7 +9,7 @@ from collections import Counter
 
 from geo_cascadia.workspace import QueryEngine, build_dashboard
 
-from . import camonly, lighting, osmref, queryparse, spatial
+from . import camonly, lighting, osmref, overture, queryparse, spatial
 from .derived import MODEL_CARD_AREA, MODEL_CARD_AREA_NAME, computed_counts, consistency  # noqa: F401
 from .streetgeo import gap_consistency
 
@@ -281,7 +281,7 @@ GOOGLE_FLAG = "sign_not_in_google_within_40m"
 
 
 def run_query(bundle, text, explain=True, gaps_at=None, scope_street=None, near_at=None, near_m=None, prio_at=None,
-              priority=None, osm_at=None):
+              priority=None, osm_at=None, ov_at=None):
     """QueryEngine.run + a uniform response. why_empty: the engine's funnel for building queries; for other intents
     a funnel built the same way (all → filters → 0). Typed questions go through queryparse first (synonyms + what was
     understood / ignored, docs/QUERY.md); chips built by clicking are canonical text and skip that step.
@@ -297,6 +297,10 @@ def run_query(bundle, text, explain=True, gaps_at=None, scope_street=None, near_
     prio_at(rows, display, key) → lighting.for_area(...) (D54): every dark-stretch row carries its lighting priority;
     "high / medium / low priority" is taken out of a typed question the same way and keeps only that level
     (priority = from edited chips)."""
+    if explain and ov_at is not None:
+        mode, v_phrase = overture.extract_question(text)
+        if mode:                                            # D68: our businesses vs Overture Places (not QueryEngine)
+            return overture_answer(text, mode, ov_at, phrase=v_phrase)
     if explain and osm_at is not None:
         mode, o_phrase = osmref.extract_question(text)
         if mode:                                            # extras 3: our businesses vs OpenStreetMap (not QueryEngine)
@@ -590,6 +594,43 @@ def osm_answer(bundle, text, mode, osm_at, street=None, phrase=None, scoped=None
     return out
 
 
+def overture_answer(text, mode, ov_at, phrase=None, explain=True):
+    """D68: "businesses not in Overture" (and the other two directions), from the area's overture.json: the rows, the
+    Overture points for the map's markers, and the counts behind an empty answer. Area-wide (Overture places carry no
+    street)."""
+    p = overture.places(ov_at())
+    parsed = {"intent": "overture_businesses", "overture": mode}
+    und = None
+    if explain:
+        und = {"status": "ok", "understood": [{"phrase": phrase or "Overture", "meaning": "businesses " + overture.MODES[mode]}],
+               "ignored": [], "synonyms": [], "suggestions": [], "read_as": text}
+    out = {"text": text, "parsed_filters": parsed, "intent": "overture_businesses", "rows": [], "groups": None,
+           "why_empty": [], "understanding": und}
+    if not p.get("available"):
+        return {**out, "total": None, "note": p.get("note")}
+    rows = overture.answer_rows(p, mode)
+    n = p["counts"]
+    points = ([{"id": o["id"], "lat": o["lat"], "lon": o["lon"], "name": o["name"], "kind": o.get("category"), "matched": False}
+               for o in p["only_overture"]]
+              + [{"id": m["overture"]["id"], "lat": m["overture"]["lat"], "lon": m["overture"]["lon"], "name": m["overture"]["name"],
+                  "kind": m["overture"].get("category"), "matched": True} for m in p["same_business"]])
+    out.update(rows=rows, total=len(rows),
+               note=(f"We read {queryparse.plural(n['ours'], 'business name', 'business names')} here; Overture Places lists "
+                     f"{n['overture']} shops, offices and services along these streets: {n['same_business']} the same business, "
+                     f"{n['near_different_name']} near each other with another name, {n['only_ours']} seen by our camera only, "
+                     f"{n['only_overture']} in Overture only. {p['label']}."),
+               overture={"mode": mode, "counts": n, "rule": p["rule"], "points": points, "attribution": overture.ATTRIBUTION})
+    if not rows:
+        first = (("Overture places along these streets", n["overture"]) if mode == "only_overture"
+                 else ("business names we read", n["ours"]))
+        out["why_empty"] = [{"step": first[0], "count": first[1]}, {"step": overture.MODES[mode], "count": 0}]
+    return out
+
+
+OVERTURE_TEXT = {"only_ours": "Businesses not in Overture", "only_overture": "Overture places not seen by the camera",
+                 "same_business": "Businesses also in Overture"}
+
+
 def _names(n):
     """ui-polish-2: say plainly whether the paired businesses share a name ("names didn't match" for Ward 29's 9 pairs)"""
     if not n["matched"]:
@@ -603,7 +644,12 @@ OSM_TEXT = {"camera_only": "Businesses not in OpenStreetMap", "osm_only": "OpenS
             "matched": "Businesses near an OpenStreetMap point"}
 
 
-def run_filters(bundle, filters, gaps_at=None, near_at=None, prio_at=None, osm_at=None):
+def run_filters(bundle, filters, gaps_at=None, near_at=None, prio_at=None, osm_at=None, ov_at=None):
+    if filters.get("intent") == "overture_businesses":             # D68 (not a QueryEngine question)
+        mode = filters.get("overture") if filters.get("overture") in overture.MODES else "only_ours"
+        if ov_at is None:
+            raise FilterError("the Overture comparison is not available here")
+        return overture_answer(OVERTURE_TEXT[mode], mode, ov_at, explain=False)
     if filters.get("intent") == "osm_businesses":                  # extras 3 (not a QueryEngine question)
         mode = filters.get("osm") if filters.get("osm") in osmref.OSM_MODES else "camera_only"
         if osm_at is None:

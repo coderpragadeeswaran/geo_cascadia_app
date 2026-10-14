@@ -2602,3 +2602,29 @@ Details, the full list of traces removed, files and limits: explainer 07, D65 en
 
 Details, the full string list, numbers and limits: explainer 07, D66 entry.
 
+## 2026-10-14 — Overture Maps reference and coverage (branch overture, test copy)
+
+### D68. One "fresh run" rule; Overture buildings (coverage) and Overture Places (a real business reference)
+(D67 is the sign → building study on branch sign-link-v2, not applied.)
+- **Fresh vs resumed run:** one rule (`backend/app/freshrun.py`): a job id OR live_run.json / worker_run.json. Stored as
+  `areas.fresh_run` (migration 011, set by the loader; `tools/fresh_run_flag.py` sets that column only). The database
+  and offline mode now answer the same for every area; Ward 29's Time and cost shows its real 9.8 min with no badge.
+- **Overture Maps** release 2026-09-23.1 (latest in Overture's STAC catalogue), buildings + places for each analysed
+  area's box + 300 m, from Overture's public Azure container over HTTPS (no AWS, no key): `tools/import_overture.py`
+  picks the few files whose STAC bbox overlaps each city (a whole-theme query scanned > 30 min and was stopped).
+  Files: `data/overture/<slug>/`; database tables `overture_*` (migration 012). Licences: buildings ODbL (OSM,
+  Microsoft; Google Open Buildings / Esri parts CC BY 4.0); places CDLA Permissive 2.0 (Foursquare part Apache 2.0).
+- **Rules fixed before results** (`docs/OVERTURE_RULES.md`, one amendment before any matching); results per area in
+  `data/areas/<slug>/overture.json` (`tools/overture_compare.py`), read by the API in both modes.
+- **Coverage (every area):** "We checked X of about Y buildings along these streets (Overture estimate)" — Y = Overture
+  outlines ≤ 40 m from the analysed street lines; missed ones by reason (Overture only / in OSM or Microsoft but no
+  planned photo faced it / other — 0 by construction) and by distance from the street. Ward 29: 373 of about 1,161.
+  Shown on Explore's key numbers, What stands out, Under the Hood › Coverage, the PDF and Excel; map layer "Buildings
+  not analysed (Overture)", off by default; "© Overture Maps Foundation" on the map footer and in the reports.
+- **Places gate (Ward 29):** 158 relevant Overture places ≤ 30 m of the streets (OSM: 14) → the reference was built:
+  drawer line "Also in Overture Places: <name>, N m", panels on Under the Hood and Trust, the question "Businesses not
+  in Overture" (and the two other directions), an Excel / GIS / PDF column. Ward 29: 110 names read, 158 Overture
+  places: 5 same business, 50 near with another name, 55 ours only, 103 Overture only.
+
+Old → new table, limits and files: explainer 07, D68 entry.
+

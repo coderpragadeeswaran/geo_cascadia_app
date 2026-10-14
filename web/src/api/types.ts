@@ -101,10 +101,14 @@ export type { Asset, Building, UnmappedBusiness } from '@/types/export'
 
 /** extras 3: our businesses vs OpenStreetMap — which side of the comparison a question asks for */
 export type OsmMode = 'camera_only' | 'osm_only' | 'matched'
+/** D68: our businesses vs Overture Places (open data, not an official register) */
+export type OvertureMode = 'only_ours' | 'only_overture' | 'same_business'
 export interface QueryFilters {
-  intent: 'buildings' | 'streetlight_gaps' | 'assets' | 'review' | 'osm_businesses'
+  intent: 'buildings' | 'streetlight_gaps' | 'assets' | 'review' | 'osm_businesses' | 'overture_businesses'
   /** extras 3: osm_businesses questions only */
   osm?: OsmMode
+  /** D68: overture_businesses questions only */
+  overture?: OvertureMode
   street?: string; use?: 'commercial' | 'residential'; floors_op?: '>' | '>=' | '<' | '=='; floors_n?: number
   match_status?: 'no_record' | 'discrepancy'; discrepancy?: string; ref_flag?: string; group_by?: 'street'
   interval_m?: number; asset_type?: 'pole' | 'streetlight'; reason_has?: string
@@ -157,6 +161,9 @@ export interface QueryResponse {
   /** extras 3: "businesses not in OpenStreetMap": the counts, the rule, and every OpenStreetMap point for the map markers */
   osm?: { mode: OsmMode; counts: OsmCounts; rule: string; fetched: string | null
     points: { osm_id: string; lat: number; lon: number; name: string | null; kind: string | null; matched: boolean }[] }
+  /** D68: Overture Places answer: counts, rule and the Overture points for the map */
+  overture?: { mode: OvertureMode; rule: string; attribution: string; counts: Record<string, number>
+    points: { id: string; lat: number; lon: number; name: string | null; kind: string | null; matched: boolean }[] }
   /** client-side: the person accepted a partly understood question (or built it by clicking) */
   accepted?: boolean
 }
@@ -187,6 +194,9 @@ export interface AreaDetail extends AreaCard {
   streets: { name: string; osm_name: string | null; length_m: number | null }[]
   /** run_report.json as built by tools/build_run_report.py (pipeline-internal counts; timings are from resumed runs, D1) */
   run_report: Record<string, unknown> | null
+  /** D68: "We checked X of about Y buildings along these streets (Overture estimate)" */
+  overture_coverage?: { available: boolean; x_analysed?: number; y_overture?: number; missed?: number; sentence?: string; rule?: string;
+    reasons?: { key: string; label: string; n: number }[]; release?: string }
 }
 /** POST /jobs/preview: the street under a click, resolved without creating a job (design pass B §3) */
 export interface JobPreview {

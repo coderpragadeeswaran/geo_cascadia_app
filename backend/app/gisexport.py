@@ -28,7 +28,8 @@ LAYERS = [  # (layer / file name, table key in report.content, geometry kind)
 SHORT = {  # full column name -> Shapefile field name (<= 10 characters, unique per layer)
     "Building ID": "bldg_id", "Street": "street", "Approx. location (lat, lon)": "location", "Use seen": "use_seen",
     "Floors seen": "floors", "Floor-count confidence": "floor_conf", "OSM building:levels (cross-check)": "osm_levels",
-    "Sign text": "sign_text", "In OpenStreetMap (shops)": "in_osm", "Confidence": "confidence", "Finding": "finding",
+    "Sign text": "sign_text", "In OpenStreetMap (shops)": "in_osm", "In Overture Places": "in_overtur",
+    "Confidence": "confidence", "Finding": "finding",
     "Register record (SYNTHETIC)": "reg_synth", "Review status": "review", "Google Maps": "gmaps_url",
     "Asset ID": "asset_id", "What": "what", "Position": "position",
     "#": "rank", "Priority": "priority", "Why (plain words)": "why", "Stretch ID": "stretch_id",
@@ -106,7 +107,7 @@ def geojson(c, bundle):
                             "register": "SYNTHETIC demo data (made up), not the city's records",
                             "layers": {layer: sum(1 for f in feats if f["properties"]["layer"] == layer) for layer, _, _ in LAYERS},
                             "crs": "WGS84 (EPSG:4326), longitude / latitude",
-                            "attribution": "Map data © OpenStreetMap contributors (ODbL). Imagery © Google (not reproduced)."},
+                            "attribution": "Map data © OpenStreetMap contributors (ODbL). Overture data © Overture Maps Foundation. Imagery © Google (not reproduced)."},
            "features": feats}
     return json.dumps(doc, ensure_ascii=False).encode("utf-8")
 
@@ -189,7 +190,7 @@ def shapefile_zip(c, bundle):
         if cut:
             readme += ["", "Text longer than 254 bytes was cut (the Shapefile limit): "
                        + ", ".join(f"{k} {v}" for k, v in cut.items()) + ". The GeoJSON keeps the full text."]
-        readme += ["", "Map data © OpenStreetMap contributors (ODbL). Imagery © Google (not reproduced)."]
+        readme += ["", "Map data © OpenStreetMap contributors (ODbL). Overture data © Overture Maps Foundation. Imagery © Google (not reproduced)."]
         z.writestr("README.txt", "\n".join(readme).encode("utf-8"))
     return zbuf.getvalue()
 
