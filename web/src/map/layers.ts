@@ -124,7 +124,7 @@ export interface LayerCtx {
   /** extras 3: while an "OpenStreetMap" question is open, OpenStreetMap's own shop / business points (square tags) */
   osmPoints?: { lat: number; lon: number; name: string | null; kind: string | null; matched: boolean }[] | null
   /** D68: Overture outlines along the streets that the analysis did not check (layer off by default) */
-  overtureMissed?: { polygon: Position[]; reason: string }[] | null
+  overtureMissed?: { polygon: Position[]; reason: string; visible: boolean }[] | null
   /** D27: the selected building's predicted position (point + uncertainty radius in metres, null = not estimated) */
   predicted?: { position: Position; radius_m: number | null } | null
 }
@@ -376,10 +376,12 @@ export function buildLayers(ctx: LayerCtx): Layer[] {
   }
   // ---------------------------------------------------------------- D68: buildings not analysed (Overture), dashed outlines
   if (ctx.overtureMissed?.length) {
-    L.push(new PolygonLayer<{ polygon: Position[]; reason: string }>({ id: 'overture-missed', visible: !!on.overtureMissed && band !== 'city',
-      data: ctx.overtureMissed, getPolygon: (d) => d.polygon, filled: true, stroked: true, lineWidthUnits: 'pixels', getLineWidth: 1.4,
-      getFillColor: (d) => rgba(d.reason === 'overture_only' ? c.noRecord : c.ink3, night ? 40 : 30),
-      getLineColor: (d) => rgba(d.reason === 'overture_only' ? c.noRecord : c.ink2, 220), extruded: false,
+    // the visible ones with the main toggle; those behind the front row only with their own toggle (off by default)
+    const shown = ctx.overtureMissed.filter((d) => (d.visible ? on.overtureMissed : on.overtureBehind))
+    L.push(new PolygonLayer<{ polygon: Position[]; reason: string; visible: boolean }>({ id: 'overture-missed', visible: shown.length > 0 && band !== 'city',
+      data: shown, getPolygon: (d) => d.polygon, filled: true, stroked: true, lineWidthUnits: 'pixels', getLineWidth: 1.4,
+      getFillColor: (d) => rgba(d.reason === 'overture_only' ? c.noRecord : c.ink3, d.visible ? (night ? 40 : 30) : 12),
+      getLineColor: (d) => rgba(d.reason === 'overture_only' ? c.noRecord : c.ink2, d.visible ? 220 : 110), extruded: false,
       extensions: [dash], ...({ getDashArray: [4, 3], dashJustified: true } as object), updateTriggers: { getFillColor: mode, getLineColor: mode } }))
   }
   // ---------------------------------------------------------------- extras 3: OpenStreetMap's shop points while its question is open (every zoom)

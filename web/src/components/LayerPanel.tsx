@@ -21,7 +21,8 @@ const GROUPS: { title: string; items: { key: LayerKey; label: string; hint: stri
     { key: 'density', label: 'Where findings cluster', hint: 'Hexagons at area zoom' },
     { key: 'streetHealth', label: 'Road colour by findings', hint: 'Findings per km of road' },
     { key: 'coverage', label: 'Street View coverage', hint: 'Google’s blue lines (always shown in Analyse)' },
-    { key: 'overtureMissed', label: 'Buildings not analysed (Overture)', hint: 'Overture outlines within 40 m of the streets that we did not check' },
+    { key: 'overtureMissed', label: 'Buildings not analysed (Overture)', hint: 'Overture buildings visible from the streets that we did not check' },
+    { key: 'overtureBehind', label: 'Behind the front row (Overture)', hint: 'Overture outlines within 40 m that no street camera can see' },
   ] },
 ]
 const MAP_TYPES: { key: MapTypeMode; label: string }[] = [{ key: 'map', label: 'Map' }, { key: 'satellite', label: 'Satellite' }]

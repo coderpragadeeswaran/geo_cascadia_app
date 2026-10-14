@@ -207,6 +207,10 @@ backend\.venv\Scripts\python tools\import_osm_local.py --refresh
 backend\.venv\Scripts\python tools\verify_local_map.py      # optional: compare with OpenStreetMap's live servers
 ```
 
+**Overture Maps (D68)** — the building-coverage estimate and the Overture Places cross-check are made by
+`tools/import_overture.py` and `tools/overture_compare.py --places`; they need DuckDB, which the API does not:
+`backend\.venv\Scripts\pip install -r tools\requirements-overture.txt`.
+
 **Outside the four cities** nothing is stored: the app asks OpenStreetMap's public servers (Overpass) as before and keeps
 each answer 30 days on disk (`data/cache/streetpick/`), so a second click or run in the same place is fast. When those
 servers are down, a street there can't be picked ("Map server is busy — try again in a minute."), and the worker asks

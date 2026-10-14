@@ -50,12 +50,31 @@ def test_overture_question_words():
 def test_coverage_sentence_and_layer(online, offline):
     for c in (online, offline):
         a = c.get("/areas/ward29").json()["overture_coverage"]
-        assert a["available"] and a["x_analysed"] == 373 and a["y_overture"] >= a["y_analysed"] > 0
-        assert a["sentence"] == f"We checked 373 of about {a['y_overture']:,} buildings along these streets (Overture estimate)."
+        # Y = buildings visible from the street (fix 1); the first estimate (all within 40 m) is the smaller line
+        assert a["available"] and a["x_analysed"] == 373 and a["y_overture"] > a["y_visible"] >= a["x_visible"] > 0
+        assert a["sentence"] == f"We checked {a['x_visible']:,} of about {a['y_visible']:,} buildings visible from these streets (Overture estimate)."
+        assert a["within_line"] == f"{a['y_overture']:,} buildings within 40 m, including those behind the front row."
+        assert a["x_visible"] + a["missed"] == a["y_visible"]
         assert sum(r["n"] for r in a["reasons"]) == a["missed"]
-        g = c.get("/areas/ward29/overture/missed").json()
+        g = c.get("/areas/ward29/overture/missed").json()                        # the layer: visible missed ones only
         assert len(g["features"]) == a["missed"] and {f["properties"]["reason"] for f in g["features"]} <= set(overture.REASONS)
+        assert all(f["properties"]["visible"] for f in g["features"])
+        allg = c.get("/areas/ward29/overture/missed?behind=true").json()
+        assert len(allg["features"]) == a["missed"] + a["behind_front_row"]
         assert c.get("/areas/ward29/hood").json()["overture"]["coverage"]["sentence"] == a["sentence"]
+
+
+def test_generic_containment_is_blocked():
+    import sys
+    sys.path.insert(0, os.path.join(ROOT, "tools"))
+    import overture_compare as oc
+    assert oc.similar("traders", "Adithya Traders") < 0.8                 # all words generic: no containment
+    assert oc.similar("studio", "Mask Tattoo Studio") < 0.8
+    assert oc.similar("moto service", "TotalEnergies Hi-Perf Moto Services - Jothi Motors") < 0.8
+    assert oc.similar("HAPPY BIKES", "Aadhavan happy bikes") >= 0.8         # a non-generic word: still allowed
+    assert oc.similar("reens makeover", "Reen's Makeover Bridal Studio") >= 0.8
+    with open(os.path.join(ROOT, "data", "overture", "config.json"), encoding="utf-8") as f:
+        assert {"traders", "studio", "service", "motors"} <= set(json.load(f)["generic_words"]["words"])
 
 
 def test_places_counts_add_up(offline):
@@ -74,10 +93,22 @@ def test_drawer_line_and_question(online, offline):
     for c in (online, offline):
         d = c.get(f"/buildings/ward29/{b['ours']['id']}").json()["overture_place"]
         assert d["outcome"] == "same" and d["name"] == b["overture"]["name"]
+        n = next(m for m in p["near_different_name"] if m["ours"]["kind"] == "building")      # fix 3: not in the drawer
+        assert c.get(f"/buildings/ward29/{n['ours']['id']}").json()["overture_place"] is None
         r = c.post("/query", json={"area": "ward29", "text": "Businesses not in Overture"}).json()
         assert r["intent"] == "overture_businesses" and r["total"] == p["counts"]["only_ours"]
         f = c.post("/query", json={"area": "ward29", "filters": {"intent": "overture_businesses", "overture": "only_overture"}}).json()
         assert f["total"] == p["counts"]["only_overture"] and all(x["kind"] == "overture" for x in f["rows"])
+
+
+def test_recall_check(online, offline):
+    for c in (online, offline):
+        h = c.get("/areas/ward29/hood").json()["overture"]
+        r, n = h["recall"], h["places"]["counts"]
+        assert r["available"] and r["not_named"] == n["overture"] - n["same_business"]
+        assert sum(x["n"] for x in r["by_where"]) == r["not_named"]
+        assert "not an official register" in r["note"]
+        assert h["places"]["near_label"].startswith("an Overture place at this building with a different name")
 
 
 def test_report_column_and_attribution(offline):
@@ -89,6 +120,6 @@ def test_report_column_and_attribution(offline):
     from openpyxl import load_workbook
     wb = load_workbook(io.BytesIO(r.content))
     about = [str(c.value) for row in wb["About"].iter_rows() for c in row if c.value is not None]
-    assert any("We checked 373 of about" in x for x in about) and "© Overture Maps Foundation" in about
+    assert any("buildings visible from these streets" in x for x in about) and "© Overture Maps Foundation" in about
     head = [c.value for c in next(wb["Buildings with findings"].iter_rows(max_row=1))]
     assert "In Overture Places" in head

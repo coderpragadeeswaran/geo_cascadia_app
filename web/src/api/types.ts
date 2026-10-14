@@ -196,6 +196,7 @@ export interface AreaDetail extends AreaCard {
   run_report: Record<string, unknown> | null
   /** D68: "We checked X of about Y buildings along these streets (Overture estimate)" */
   overture_coverage?: { available: boolean; x_analysed?: number; y_overture?: number; missed?: number; sentence?: string; rule?: string;
+    x_visible?: number; y_visible?: number; within_line?: string;
     reasons?: { key: string; label: string; n: number }[]; release?: string }
 }
 /** POST /jobs/preview: the street under a click, resolved without creating a job (design pass B §3) */

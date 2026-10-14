@@ -50,3 +50,24 @@ The "not a business" pattern dropped two kinds of businesses by word match: "har
 training / driving / language schools as businesses). Both are now relevant: a place is judged on its most specific
 label (basic category, else taxonomy primary, else hierarchy), so a parent "school" in the hierarchy no longer drops a
 specialty school. Nothing else changed.
+
+## Amendments 2–4 (14 Oct, AFTER the first results were seen; the owner's review)
+Rule values live in `data/overture/config.json` (read by `tools/overture_compare.py` and the API). Same for every area.
+
+- **Amendment 2 — coverage = buildings visible from the street.** Y is no longer every outline within 40 m: every 3 m
+  along each analysed street line, a ray goes out to each side, perpendicular and at ±35° (the camera plan's
+  `oblique_deg`), up to 40 m (`ray_max_range_m`); an Overture building is in Y when it is the FIRST outline a ray hits
+  (every Overture outline in the downloaded box blocks). X = the visible ones that were analysed (the 50 % overlap rule
+  above), so X + missed = Y; the missed reasons are unchanged and apply to the visible set. The first figure (all
+  outlines within 40 m) is still shown as a smaller line: "N buildings within 40 m, including those behind the front
+  row".
+- **Amendment 3 — no generic containment.** "One contains the other" counts only when the shorter normalised name has at
+  least one word that is not on the generic list (`generic_words` in the config: trader(s), studio, shop, store(s),
+  enterprise(s), service(s), centre / center, agency / agencies, works, mart, hotel, bakery, motors, moto, & co and
+  similar). Changed after seeing the first results, because three of the 15 "same business" pairs rested only on a
+  generic word: "traders" ⊂ "Adithya Traders", "studio" ⊂ "Mask Tattoo Studio", "moto service" ⊂ "… Moto Services …".
+- **Amendment 4 — display and recall.** "Near each other, different name" is shown only as a count (worded "an Overture
+  place at this building with a different name (often another shop in the same building)"), never in the drawer or the
+  reports' column. Recall check: every relevant Overture place in scope that is not a "same business" match, split by
+  where its point lies — inside one of our analysed outlines (or an Overture outline matched to one) / inside any other
+  Overture outline / in no outline.

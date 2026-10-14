@@ -497,18 +497,19 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
         def fn(s):
             need(s, slug)
             doc = overture.load(slug, settings.areas_dir)
-            return {"coverage": overture.coverage(doc), "places": overture.places(doc),
+            return {"coverage": overture.coverage(doc), "places": overture.places(doc), "recall": overture.recall(doc),
                     "attribution": overture.ATTRIBUTION}
         res, off = D.read(fn)
         return {"offline": off, "area": slug, **res}
 
     @app.get("/areas/{slug}/overture/missed", tags=["areas"])
-    def area_overture_missed(slug: str, D: Data = Depends(get_data)):
-        """D68: the map layer "Buildings not analysed (Overture)" (GeoJSON, each with why it was missed)"""
+    def area_overture_missed(slug: str, behind: bool = False, D: Data = Depends(get_data)):
+        """D68: the map layer "Buildings not analysed (Overture)" (GeoJSON, each with why it was missed): the ones visible
+        from the street; behind=true adds those behind the front row"""
         from . import overture
         def fn(s):
             need(s, slug)
-            return overture.missed_geojson(overture.load(slug, settings.areas_dir))
+            return overture.missed_geojson(overture.load(slug, settings.areas_dir), behind=behind)
         res, off = D.read(fn)
         return {"offline": off, **res}
 
@@ -532,8 +533,9 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
         doc = overture.load(slug, settings.areas_dir)
         pl = overture.places(doc)
         return {"coverage": overture.coverage(doc),
-                "places": {k: pl[k] for k in ("available", "label", "counts", "rule") if k in pl} if pl.get("available")
-                else {"available": False}}
+                "places": {k: pl[k] for k in ("available", "label", "counts", "rule", "near_label") if k in pl} if pl.get("available")
+                else {"available": False},
+                "recall": overture.recall(doc)}
 
     # ------------------------------------------------------------ under the hood / trust (P5)
     @app.get("/areas/{slug}/hood", tags=["hood"])

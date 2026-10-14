@@ -706,8 +706,8 @@ def content(store, bundle, F, model_card, areas_dir, street=None, today=None):
         "OpenStreetMap is crowd-sourced (volunteers), not an official register: a shop or a floor count missing from it says "
         "nothing about the street. It is shown only as a cross-check and changes none of our results.",
         "The Overture building count is an estimate: Overture merges machine-detected outlines (Microsoft, Google Open "
-        "Buildings) that can split or join real buildings, and counts every outline within 40 m of the street, including "
-        "buildings behind the front row. Overture Places is open data, not an official register.",
+        "Buildings) that can split or join real buildings. It counts the buildings visible from the street (the first outline "
+        "a sideways ray from the street hits), not the rows behind them. Overture Places is open data, not an official register.",
     ]
 
     tags = osmref.load(bundle["slug"], areas_dir)
@@ -1050,9 +1050,10 @@ def _page_glance(doc, c, W):
     if cv.get("available"):                                  # D68: the coverage estimate, under the number cards
         doc.set_font("Anek", "", BODY)
         doc.set_text_color(*INK2)
-        doc.multi_cell(left_w, LH(BODY), f"{cv['sentence']} {fmt(cv['missed'])} not analysed: "
+        doc.multi_cell(left_w, LH(BODY), f"{cv['sentence']} {fmt(cv['missed'])} of them not analysed: "
                        + ", ".join(f"{fmt(r['n'])} {r['label']}" for r in cv["reasons"] if r["n"])
-                       + ". © Overture Maps Foundation (open data, not an official register).", new_x="LMARGIN", new_y="NEXT")
+                       + f". {cv['within_line']} © Overture Maps Foundation (open data, not an official register).",
+                       new_x="LMARGIN", new_y="NEXT")
         doc.ln(3)
     doc.set_font("Anek", "B", 13)
     doc.set_text_color(*INK)
@@ -1542,6 +1543,7 @@ def xlsx(c):
         ws.append(["Overture Maps (open data, not an official register)", ""])
         if cv.get("available"):
             ws.append(["Buildings checked (Overture estimate)", cv["sentence"]])
+            ws.append(["Within 40 m of the streets", cv["within_line"]])
             for r in cv["reasons"]:
                 ws.append(["... not analysed: " + r["label"], r["n"]])
             ws.append(["How it is counted", cv["rule"]])
@@ -1550,7 +1552,8 @@ def xlsx(c):
             ws.append(["Business names we read", n["ours"]])
             ws.append(["Overture shops, offices and services along these streets", n["overture"]])
             ws.append(["Same business (similar name, within 40 m)", n["same_business"]])
-            ws.append(["Near each other, different name (within 15 m, location only)", n["near_different_name"]])
+            ws.append(["An Overture place at this building with a different name (often another shop in the same building)",
+                       n["near_different_name"]])
             ws.append(["Only seen by our camera", n["only_ours"]])
             ws.append(["Only in Overture Places", n["only_overture"]])
             ws.append(["How they are compared", pl["rule"]])

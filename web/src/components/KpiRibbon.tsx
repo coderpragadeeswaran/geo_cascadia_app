@@ -17,7 +17,7 @@ export function KpiRibbon() {
   const { records, detail } = useAreaData()
   const street = useUi((s) => s.filter.street)
   const cam = street ? 0 : detail?.counts?.camera_only_buildings ?? 0       // D56: the camera-only points have no street
-  const ovY = street ? 0 : detail?.overture_coverage?.y_overture ?? 0      // D68: the whole area only (Overture's 40 m reach)
+  const ovY = street ? 0 : detail?.overture_coverage?.y_visible ?? 0       // D68: the whole area only (visible from the streets)
   const active = useUi((s) => s.kpi)
   const query = useUi((s) => s.query)
   const selectStreet = useUi((s) => s.selectStreet)

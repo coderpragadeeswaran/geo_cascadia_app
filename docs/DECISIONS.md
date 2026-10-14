@@ -2626,5 +2626,17 @@ Details, the full string list, numbers and limits: explainer 07, D66 entry.
   in Overture" (and the two other directions), an Excel / GIS / PDF column. Ward 29: 110 names read, 158 Overture
   places: 5 same business, 50 near with another name, 55 ours only, 103 Overture only.
 
-Old → new table, limits and files: explainer 07, D68 entry.
+- **Fix after the first results (14 Oct):** (1) coverage Y = Overture buildings **visible from the street** (rays every
+  3 m, both sides, perpendicular and ±35°, ≤ 40 m; first outline hit; all Overture outlines block): "We checked X of about
+  Y buildings visible from these streets (Overture estimate)", the old "within 40 m" figure kept as a smaller line; the
+  layer shows only the visible missed ones (behind the front row: own layer, off). Ward 29: 360 of about 770 (was 373 of
+  about 1,161). (2) **Changed after seeing the results:** name containment only when the shorter name has a non-generic
+  word (list in `data/overture/config.json`); dropped the three generic pairs (traders, studio, moto service): same
+  business 15 → 12 (Ward 29 5 → 4). (3) "Near, different name" is a count on Hood / Trust only, not in the drawer.
+  (4) Recall check on Under the Hood › Signs read (Ward 29: 154 not named: 26 / 36 / 92). (5)
+  `tools/requirements-overture.txt`. Rules: `docs/OVERTURE_RULES.md` amendments 2–4. No non-Overture number changed.
+- **Change log moves (owner, 14 Oct):** post-review changes are logged only in `docs/explainer/08_updates_3.md`; 00–07
+  stay untouched (07 is back to how it was before D67 / D68).
+
+Old → new table, limits and files: explainer 08, D68 entry.
 

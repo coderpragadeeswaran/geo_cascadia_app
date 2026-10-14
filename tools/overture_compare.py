@@ -1,6 +1,7 @@
 r"""overture_compare.py — D68: building coverage and (if the gate passes) the places reference, from the saved files.
-Rules: docs/OVERTURE_RULES.md (fixed before any result was looked at). Writes data/areas/<slug>/overture.json; the API
-reads that file (database and offline mode answer the same). Reads data/overture/<slug>/*.parquet, the area's export /
+Rules: docs/OVERTURE_RULES.md (fixed before any result was looked at; amendments 2-4 after the first results; values in
+data/overture/config.json). Writes data/areas/<slug>/overture.json; the API reads that file (database and offline mode
+answer the same). Reads data/overture/<slug>/*.parquet, the area's export /
 streets / plan, and the app's local OpenStreetMap + Microsoft outlines (D53, database) for the "why missed" reasons.
 
     backend\.venv\Scripts\python tools\overture_compare.py [slug ...]
@@ -29,7 +30,11 @@ AREAS = os.path.join(ROOT, "data", "areas")
 OV = os.path.join(ROOT, "data", "overture")
 OUT_FILE = "overture.json"
 
-REACH_M = 40.0               # Y: Overture outlines this close to an analysed street line (the camera plan's reach)
+CONFIG = os.path.join(OV, "config.json")    # D68 rule values (visibility rays, dropped / generic words), read by the API too
+with open(CONFIG, encoding="utf-8") as _f:
+    CFG = json.load(_f)
+REACH_M = 40.0               # old Y ("within 40 m"): Overture outlines this close to an analysed street line
+VIS = CFG["visible"]         # new Y: buildings visible from the street (first outline a ray hits)
 OVERLAP = 0.5                # same building: overlap >= 50 % of the smaller outline
 SCOPE_M = 30.0               # places in scope: this close to an analysed street line (as Businesses vs OpenStreetMap)
 NAME_M = 40.0                # same business: similar name and this close
@@ -37,7 +42,8 @@ NEAR_M = 15.0                # near each other, different name
 RATIO = 0.80                 # similar name: difflib ratio of the normalised names
 CONTAIN_MIN = 5              # ... or one contains the other, the shorter at least this many letters
 GATE_MIN = 40                # fewer relevant Overture places than this (Ward 29) -> no places reference
-COMMON = {"shop", "shops", "store", "stores", "co", "company", "and", "the", "pvt", "private", "ltd", "limited"}
+COMMON = set(CFG["dropped_words"])
+GENERIC = set(CFG["generic_words"]["words"])   # amendment 2: containment needs a word of the shorter name outside this list
 # Overture basic categories / taxonomy roots that are NOT a business with a sign (see OVERTURE_RULES.md)
 NOT_BUSINESS = re.compile(r"(religio|worship|temple|church|mosque|(?<!specialty_)school|college|universit|park\b|playground|"
                           r"(?<!home_and_)garden|"
@@ -84,12 +90,17 @@ def overture_rows(slug, theme):
                       "lat", "lon"), r)) for r in c.execute(q).fetchall()]
 
 
-def street_lines(slug, fr):
+def street_parts(slug, fr):
     out = []
     for s in _read(slug, "streets.json", []):
         for part in s.get("lines_latlon") or []:
             if len(part) > 1:
                 out.append(LineString([fr.xy(la, lo) for la, lo in part]))
+    return out
+
+
+def street_lines(slug, fr):
+    out = street_parts(slug, fr)
     return unary_union(out) if out else None
 
 
@@ -129,72 +140,137 @@ def faced(slug):
 
 
 # ------------------------------------------------------------------------------------------------------------ coverage
-def coverage(slug):
+def context(slug):
+    """the shared geometry of one area, in metres: street lines, every Overture outline, our analysed outlines"""
     meta = json.load(open(os.path.join(OV, slug, "overture.json"), encoding="utf-8"))
     exp = _read(slug, "export.json")
     B = exp["buildings"]
     lat0 = sum(b["lat"] for b in B) / len(B) if B else (meta["box_wsen"][1] + meta["box_wsen"][3]) / 2
     lon0 = sum(b["lon"] for b in B) / len(B) if B else (meta["box_wsen"][0] + meta["box_wsen"][2]) / 2
     fr = Frame(lat0, lon0)
-    lines = street_lines(slug, fr)
+    parts = street_parts(slug, fr)
     ov = overture_rows(slug, "buildings")
     for o in ov:
         o["g"] = fr.geom(o["geom"]).buffer(0)
-    Y = [o for o in ov if lines is not None and o["g"].distance(lines) <= REACH_M]
     ana = []
     for b in B:
         ring = (b.get("footprint") or {}).get("polygon_latlon") or []
         g = Polygon([fr.xy(la, lo) for la, lo in ring]).buffer(0) if len(ring) >= 4 else None
         ana.append((b["id"], g, Point(fr.xy(b["lat"], b["lon"]))))
+    return {"meta": meta, "exp": exp, "fr": fr, "parts": parts, "lines": unary_union(parts) if parts else None,
+            "ov": ov, "ana": ana}
+
+
+def visible(parts, ov):
+    """indices of the Overture outlines visible from the street: walk each street line every step_m; at each point cast
+    rays to both sides (perpendicular and +/- oblique_deg) up to reach_m; a building counts when it is the FIRST outline
+    a ray hits. Every Overture outline in the downloaded box blocks."""
+    import numpy as np
+    import shapely
+    step, reach, obl = VIS["step_m"], VIS["reach_m"], math.radians(VIS["oblique_deg"])
+    origins, ends = [], []
+    for line in parts:
+        L = line.length
+        if L <= 0:
+            continue
+        for k in range(int(L // step) + 1):
+            d = min(k * step, L)
+            p, a, b = line.interpolate(d), line.interpolate(max(d - 1, 0)), line.interpolate(min(d + 1, L))
+            tx, ty = b.x - a.x, b.y - a.y
+            if tx == 0 and ty == 0:
+                continue
+            base = math.atan2(ty, tx)
+            for side in (math.pi / 2, -math.pi / 2):
+                for off in (0.0, obl, -obl):
+                    t = base + side + off
+                    origins.append((p.x, p.y))
+                    ends.append((p.x + reach * math.cos(t), p.y + reach * math.sin(t)))
+    if not origins or not ov:
+        return set()
+    o_arr = np.array(origins)
+    rays = shapely.linestrings(np.stack([o_arr, np.array(ends)], axis=1))
+    geoms = np.empty(len(ov), dtype=object)
+    geoms[:] = [o["g"] for o in ov]
+    ri, gi = STRtree(geoms).query(rays, predicate="intersects")
+    d = shapely.distance(shapely.points(o_arr[ri]), shapely.intersection(rays[ri], geoms[gi]))
+    first = {}
+    for r, g, dd in zip(ri.tolist(), gi.tolist(), d.tolist()):
+        if r not in first or dd < first[r][0]:
+            first[r] = (dd, g)
+    return {g for _, g in first.values()}
+
+
+def coverage(slug, ctx=None):
+    ctx = ctx or context(slug)
+    meta, B, fr, lines, ov, ana = ctx["meta"], ctx["exp"]["buildings"], ctx["fr"], ctx["lines"], ctx["ov"], ctx["ana"]
+    near_i = [i for i, o in enumerate(ov) if lines is not None and o["g"].distance(lines) <= REACH_M]
+    vis_i = visible(ctx["parts"], ov)
     gtree = STRtree([g for _, g, _ in ana if g is not None])
     gids = [i for i, g, _ in ana if g is not None]
+    gby = {i: g for i, g, _ in ana}
     pts = {i: p for i, _, p in ana}
     loc = [(i, k, fr.geom(g).buffer(0)) for i, k, g in local_outlines(meta["box_wsen"])]
     ltree = STRtree([g for _, _, g in loc]) if loc else None
     f_ids, f_ms = faced(slug)
     f_ms_xy = [Point(fr.xy(la, lo)) for la, lo in f_ms]
-    found, missed, matched_ana = [], [], set()
-    for o in Y:
+    found, missed, matched = set(), [], {}
+    for i in near_i:
+        o = ov[i]
         hit = None
         for j in gtree.query(o["g"]):
-            bid, g = gids[int(j)], ana[[x[0] for x in ana].index(gids[int(j)])][1]
-            if overlaps(o["g"], g) or o["g"].contains(pts[bid]):
+            bid = gids[int(j)]
+            if overlaps(o["g"], gby[bid]) or o["g"].contains(pts[bid]):
                 hit = bid
                 break
         if hit is None:
             hit = next((bid for bid, p in pts.items() if o["g"].contains(p)), None)
         if hit:
-            found.append(o["id"])
-            matched_ana.add(hit)
+            found.add(i)
+            matched[i] = hit
             continue
         cands = [loc[int(j)] for j in ltree.query(o["g"])] if ltree is not None else []
-        cands = [(i, k, g) for i, k, g in cands if overlaps(o["g"], g)]
+        cands = [(k_, kind, g) for k_, kind, g in cands if overlaps(o["g"], g)]
         if not cands:
             reason = "overture_only"
         else:
-            is_faced = any((k == "osm" and i in f_ids) or (k == "ms" and any(g.contains(p) for p in f_ms_xy)) for i, k, g in cands)
+            is_faced = any((kind == "osm" and k_ in f_ids) or (kind == "ms" and any(g.contains(p) for p in f_ms_xy)) for k_, kind, g in cands)
             reason = "other" if is_faced else "not_faced"
         c = o["geom"].centroid
-        missed.append({"id": o["id"], "reason": reason, "source": o["source"], "lat": round(c.y, 7), "lon": round(c.x, 7),
-                       "street_m": round(o["g"].distance(lines), 1),
-                       "osm_or_ms": [i for i, _, _ in cands][:3],
+        missed.append({"id": o["id"], "reason": reason, "visible": i in vis_i, "source": o["source"],
+                       "lat": round(c.y, 7), "lon": round(c.x, 7), "street_m": round(o["g"].distance(lines), 1),
+                       "osm_or_ms": [k_ for k_, _, _ in cands][:3],
                        "ring": [[round(y, 7), round(x, 7)] for x, y in (o["geom"].exterior.coords if o["geom"].geom_type == "Polygon"
                                                                           else max(o["geom"].geoms, key=lambda q: q.area).exterior.coords)]})
-    reasons = Counter(m["reason"] for m in missed)
+    vis_near = [i for i in near_i if i in vis_i]          # a ray is at most reach_m long, so visible ones are all within 40 m
+    mv = [m for m in missed if m["visible"]]
+    reasons, reasons_all = Counter(m["reason"] for m in mv), Counter(m["reason"] for m in missed)
     band = lambda d: "0-10" if d <= 10 else "10-20" if d <= 20 else "20-40"
-    bands = Counter(band(m["street_m"]) for m in missed)
+    bands, bands_all = Counter(band(m["street_m"]) for m in mv), Counter(band(m["street_m"]) for m in missed)
+    ctx["matched"] = matched                              # Overture index -> our building id (the recall check uses it)
     return {"release": meta["release"], "fetched": meta["fetched"], "reach_m": REACH_M,
-            "x_analysed": len(B), "y_overture": len(Y), "y_analysed": len(found), "analysed_in_overture": len(matched_ana),
-            "missed": len(missed), "missed_by_reason": {k: reasons.get(k, 0) for k in ("overture_only", "not_faced", "other")},
+            "visible_rule": {k: v for k, v in VIS.items() if not k.startswith("_")},
+            "x_analysed": len(B),
+            # Y (D68 fix): Overture buildings visible from the street; X = those that overlap one of our buildings
+            "y_visible": len(vis_near), "x_visible": sum(1 for i in vis_near if i in found),
+            "missed": len(mv), "missed_by_reason": {k: reasons.get(k, 0) for k in ("overture_only", "not_faced", "other")},
             "missed_by_street_m": {k: bands.get(k, 0) for k in ("0-10", "10-20", "20-40")},
-            "y_by_source": dict(Counter(o["source"] or "unknown" for o in Y)),
+            # the first estimate (kept as the smaller line): every outline within 40 m, including those behind the front row
+            "y_overture": len(near_i), "y_analysed": len(found), "analysed_in_overture": len(set(matched.values())),
+            "missed_within_40m": len(missed), "behind_front_row": len(missed) - len(mv),
+            "missed_within_40m_by_reason": {k: reasons_all.get(k, 0) for k in ("overture_only", "not_faced", "other")},
+            "missed_within_40m_by_street_m": {k: bands_all.get(k, 0) for k in ("0-10", "10-20", "20-40")},
+            "y_by_source": dict(Counter(ov[i]["source"] or "unknown" for i in vis_near)),
             "missed_buildings": missed}
 
 
 # ------------------------------------------------------------------------------------------------------------ places
-def norm(s):
+def words(s):
     t = re.sub(r"[^a-z0-9]+", " ", (s or "").lower())
-    return "".join(w for w in t.split() if w not in COMMON)
+    return [w for w in t.split() if w not in COMMON]
+
+
+def norm(s):
+    return "".join(words(s))
 
 
 def tamil(s):
@@ -207,8 +283,9 @@ def similar(a, b):
     if not na or not nb:
         return 0.0
     r = difflib.SequenceMatcher(None, na, nb).ratio()
-    short, long_ = sorted((na, nb), key=len)
-    if len(short) >= CONTAIN_MIN and short in long_:
+    (short, ws), (long_, _) = sorted(((na, words(a)), (nb, words(b))), key=lambda x: len(x[0]))
+    # amendment 2: "traders" inside "Adithya Traders" is no evidence; the shorter name needs a word that is not generic
+    if len(short) >= CONTAIN_MIN and short in long_ and any(w not in GENERIC for w in ws):
         r = max(r, 0.999)
     return r
 
@@ -257,11 +334,12 @@ def our_businesses(exp):
     return out
 
 
-def places(slug):
-    exp = _read(slug, "export.json")
-    B = exp["buildings"]
-    fr = Frame(sum(b["lat"] for b in B) / len(B), sum(b["lon"] for b in B) / len(B))
-    lines = street_lines(slug, fr)
+def places(slug, ctx=None):
+    """ctx: the coverage context (context() + coverage(), which adds "matched") for the recall check"""
+    if ctx is None:
+        ctx = context(slug)
+        coverage(slug, ctx)
+    exp, fr, lines = ctx["exp"], ctx["fr"], ctx["lines"]
     P = [p for p in places_in_scope(slug, fr, lines) if p["relevant"]]
     ours = our_businesses(exp)
     skipped = [c for c in ours if tamil(c["name"])]
@@ -296,6 +374,23 @@ def places(slug):
             continue
         ui.add(i); uj.add(j)
         near.append((i, j, d, similar(ours[i]["name"], P[j]["name"])))
+    # recall check (D68 fix 4): the Overture businesses along these streets that our camera did not name (every place
+    # not matched as the same business), by where Overture's point lies: inside one of our analysed buildings (or an
+    # Overture outline that is one of them) / inside another outline (all Overture outlines) / in no outline
+    same_j = {j for _, j, _, _ in same}
+    ana_g = [g for _, g, _ in ctx["ana"] if g is not None] + [ctx["ov"][i]["g"] for i in ctx.get("matched", {})]
+    ana_t = STRtree(ana_g) if ana_g else None
+    all_g = [o["g"] for o in ctx["ov"]]
+    all_t = STRtree(all_g) if all_g else None
+    inside = lambda t, gs, pt: t is not None and any(gs[int(k)].contains(pt) for k in t.query(pt))
+    recall = []
+    for j, p in enumerate(P):
+        if j in same_j:
+            continue
+        pt = Point(fr.xy(p["lat"], p["lon"]))
+        where = "in_analysed" if inside(ana_t, ana_g, pt) else "in_other_outline" if inside(all_t, all_g, pt) else "no_outline"
+        recall.append((j, where))
+    rc = Counter(w for _, w in recall)
     out_c = lambda c: {k: c.get(k) for k in ("kind", "id", "street", "lat", "lon", "name")}
     out_p = lambda p: {"id": p["id"], "name": p["name"], "category": p.get("category") or p.get("basic_category"),
                        "basic_category": p.get("basic_category"), "confidence": round(p["confidence"] or 0, 2),
@@ -308,7 +403,9 @@ def places(slug):
             "same_business": [pair(*x) for x in same], "near_different_name": [pair(*x) for x in near],
             "only_ours": [out_c(c) for i, c in enumerate(ours) if i not in ui],
             "only_overture": [out_p(p) for j, p in enumerate(P) if j not in uj],
-            "tamil_skipped": [out_c(c) for c in skipped]}
+            "tamil_skipped": [out_c(c) for c in skipped],
+            "recall": {"not_named": len(recall), "by_where": {k: rc.get(k, 0) for k in ("in_analysed", "in_other_outline", "no_outline")},
+                       "places": [{**out_p(P[j]), "where": w} for j, w in recall]}}
 
 
 def main():
@@ -326,14 +423,18 @@ def main():
     for s in slugs:
         meta = json.load(open(os.path.join(OV, s, "overture.json"), encoding="utf-8"))
         doc = {"generated": dt.date.today().isoformat(), "release": meta["release"], "attribution": ATTRIBUTION,
-               "licences": meta["licences"], "rules": "docs/OVERTURE_RULES.md", "coverage": coverage(s)}
+               "licences": meta["licences"], "rules": "docs/OVERTURE_RULES.md"}
+        ctx = context(s)
+        doc["coverage"] = coverage(s, ctx)
         if a.places:
-            doc["places"] = places(s)
+            doc["places"] = places(s, ctx)
         with open(os.path.join(AREAS, s, OUT_FILE), "w", encoding="utf-8") as f:
             json.dump(doc, f, ensure_ascii=False)
         cv = doc["coverage"]
-        print(f"{s:50} X {cv['x_analysed']:4}  Y {cv['y_overture']:5}  missed {cv['missed']:5} {cv['missed_by_reason']}"
-              + (f"  places {doc['places']['counts']}" if a.places else ""), flush=True)
+        print(f"{s:50} old Y {cv['y_overture']:5} -> visible Y {cv['y_visible']:5}  X {cv['x_visible']:4} (ours {cv['x_analysed']})"
+              f"  missed {cv['missed']:4} {cv['missed_by_reason']}"
+              + (f"\n{'':50} places {doc['places']['counts']}  recall {doc['places']['recall']['not_named']} "
+                 f"{doc['places']['recall']['by_where']}" if a.places else ""), flush=True)
 
 
 if __name__ == "__main__":

@@ -3,6 +3,8 @@
 import { useOverture } from '@/api/queries'
 import { fmt, plural } from '@/lib/utils'
 
+const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1)
+
 export function OverturePlacesSummary({ area }: { area: string | null }) {
   const { data, isPending } = useOverture(area)
   if (isPending) return <p className="t-small ink3">Loading…</p>
@@ -14,7 +16,7 @@ export function OverturePlacesSummary({ area }: { area: string | null }) {
       <p className="text-[17px]">We read <b className="font-[600]">{plural(n.ours, 'business name', 'business names')}</b>; Overture Places lists <b className="font-[600]">{fmt.format(n.overture)}</b> shops, offices and services along these streets.</p>
       <dl className="t-small mt-2 grid max-w-[560px] grid-cols-[1fr_auto] gap-x-4 gap-y-1">
         <dt>Same business (similar name, within 40 m)</dt><dd className="t-data text-right">{fmt.format(n.same_business)}</dd>
-        <dt>Near each other, different name (within 15 m, location only)</dt><dd className="t-data text-right">{fmt.format(n.near_different_name)}</dd>
+        <dt>{cap(p.near_label ?? 'an Overture place at this building with a different name (often another shop in the same building)')}</dt><dd className="t-data text-right">{fmt.format(n.near_different_name)}</dd>
         <dt>Only seen by our camera</dt><dd className="t-data text-right">{fmt.format(n.only_ours)}</dd>
         <dt>Only in Overture Places</dt><dd className="t-data text-right">{fmt.format(n.only_overture)}</dd>
         {!!n.tamil_skipped && <><dt className="ink3">Tamil names, not compared</dt><dd className="t-data ink3 text-right">{fmt.format(n.tamil_skipped)}</dd></>}

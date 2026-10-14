@@ -62,7 +62,7 @@ QUESTIONS = [
     # D68 (an intended addition): our business names vs Overture Places (open data, not an official register)
     ("Businesses not in Overture", {"intent": "overture_businesses", "overture": "only_ours"}, 55, None),
     ("Overture places not seen by the camera", {"intent": "overture_businesses", "overture": "only_overture"}, 103, None),
-    ("Businesses also in Overture", {"intent": "overture_businesses", "overture": "same_business"}, 5, None),
+    ("Businesses also in Overture", {"intent": "overture_businesses", "overture": "same_business"}, 4, None),   # 5 -> 4: generic-word rule (D68 fix 2)
 ]
 INSIDE = ("Sakthi Main Road (Coimbatore, local map data)", 11.042553, 76.9841361)
 OUTSIDE = ("a road in Erode (outside the four cities: OpenStreetMap's public servers)", 11.3410, 77.7172)

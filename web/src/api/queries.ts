@@ -30,7 +30,11 @@ export interface OvertureReason { key: 'overture_only' | 'not_faced' | 'other'; 
 export interface OvertureCoverage {
   available: boolean; release?: string; attribution?: string; reach_m?: number; x_analysed?: number; y_overture?: number
   y_analysed?: number; missed?: number; reasons?: OvertureReason[]; sentence?: string; rule?: string
-  /** missed outlines by distance from the street line: '0-10' (front row), '10-20', '20-40' (mostly behind the front row) */
+  /** D68 fix: Y = Overture buildings visible from the streets (first outline a sideways ray hits); X = those we analysed */
+  y_visible?: number; x_visible?: number; behind_front_row?: number
+  /** the first estimate as a smaller line: "N buildings within 40 m, including those behind the front row" */
+  within_line?: string
+  /** visible missed outlines by distance from the street line */
   missed_by_street_m?: Record<'0-10' | '10-20' | '20-40', number>
 }
 export interface OverturePlace { id: string; name: string; category: string | null; confidence: number; lat: number; lon: number }
@@ -40,19 +44,25 @@ export interface OverturePlaces {
   available: boolean; label?: string; note?: string; rule?: string; scope_m?: number
   counts?: { ours: number; ours_compared: number; tamil_skipped: number; overture: number; same_business: number;
              near_different_name: number; only_ours: number; only_overture: number }
+  /** the wording of the near_different_name count (Hood / Trust only, never in the drawer) */
+  near_label?: string
   same_business?: OverturePair[]; near_different_name?: OverturePair[]; only_ours?: OvertureOurs[]; only_overture?: OverturePlace[]
 }
 export const useOverture = (slug: string | null) =>
   useQuery({
     queryKey: ['overture', slug],
-    queryFn: () => api<{ coverage: OvertureCoverage; places: OverturePlaces; attribution: string }>(`/areas/${slug}/overture`),
+    queryFn: () => api<{ coverage: OvertureCoverage; places: OverturePlaces; recall: OvertureRecall; attribution: string }>(`/areas/${slug}/overture`),
     enabled: !!slug, staleTime: 5 * 60_000,
   })
-export interface OvertureMissedProps { id: string; reason: OvertureReason['key']; reason_label: string; source: string | null }
-export const useOvertureMissed = (slug: string | null, on: boolean) =>
+/** D68 fix 4: Overture businesses along these streets that our camera did not name, by where Overture's point lies */
+export interface OvertureRecall { available: boolean; not_named?: number; note?: string
+  by_where?: { key: 'in_analysed' | 'in_other_outline' | 'no_outline'; label: string; n: number }[] }
+export interface OvertureMissedProps { id: string; reason: OvertureReason['key']; reason_label: string; source: string | null; visible: boolean }
+/** visible missed outlines; behind = also those behind the front row (a separate layer, off by default) */
+export const useOvertureMissed = (slug: string | null, on: boolean, behind = false) =>
   useQuery({
-    queryKey: ['overture-missed', slug],
-    queryFn: () => api<{ features: { geometry: { coordinates: Position[][] }; properties: OvertureMissedProps }[] }>(`/areas/${slug}/overture/missed`),
+    queryKey: ['overture-missed', slug, behind],
+    queryFn: () => api<{ features: { geometry: { coordinates: Position[][] }; properties: OvertureMissedProps }[] }>(`/areas/${slug}/overture/missed${behind ? '?behind=true' : ''}`),
     enabled: !!slug && on, staleTime: 5 * 60_000,
   })
 
@@ -83,7 +93,7 @@ export const useObjectDetail = (area: string | null, kind: 'building' | 'asset' 
     queryFn: () => api<{ review_item: ReviewItem | null; building?: Building; asset?: Asset; front_wall?: FrontWall | null; position_check?: PositionCheck | null
       floor_confidence?: FloorConfidence; osm_levels?: OsmLevels
       /** D68: the matching Overture place (open data, not an official register), when there is one */
-      overture_place?: { name: string; category: string | null; distance_m: number; outcome: 'same' | 'near'; label: string } | null }>(`/${kind === 'building' ? 'buildings' : 'assets'}/${area}/${encodeURIComponent(id!)}`),
+      overture_place?: { name: string; category: string | null; distance_m: number; outcome: 'same'; label: string } | null }>(`/${kind === 'building' ? 'buildings' : 'assets'}/${area}/${encodeURIComponent(id!)}`),
     enabled: !!(area && kind && id),
   })
 

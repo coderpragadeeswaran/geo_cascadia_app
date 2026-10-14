@@ -70,8 +70,8 @@ export const gapPolesSentence = (poles: number | null | undefined) =>
 /** D56: buildings seen only by the camera (no map outline) — shown next to the analysed-building count, never added */
 export const cameraOnlyText = (n: number | null | undefined) => (n ? `+ ${n} seen only by camera` : '')
 /** D68: the Overture coverage line under "Buildings checked" */
-export const overtureOfText = (y: number | null | undefined) => (y ? `of about ${fmt.format(y)} along these streets (Overture)` : '')
-export const OVERTURE_TIP = 'Overture Maps (open data) outlines within 40 m of the analysed streets. An estimate, not an official count: Overture also includes machine-detected outlines that can split or join real buildings.'
+export const overtureOfText = (y: number | null | undefined) => (y ? `of about ${fmt.format(y)} visible from these streets (Overture)` : '')
+export const OVERTURE_TIP = 'Overture Maps (open data) buildings visible from the analysed streets: the first outline a sideways line from the street meets, within 40 m. An estimate, not an official count: Overture also includes machine-detected outlines that can split or join real buildings.'
 export const CAMERA_ONLY_TIP = 'Buildings the camera saw where the map has no building outline. They are not checked against the register, so they are not in the main count.'
 
 /** D54 lighting priority of a possible dark stretch, in words; null = not available (offline data mode) */

@@ -1,0 +1,18 @@
+{
+  "_about": "D68 rules for tools/overture_compare.py and backend/app/overture.py (docs/OVERTURE_RULES.md). Same values for every area; no per-area tuning.",
+  "visible": {
+    "_about": "Y = Overture buildings visible from the analysed streets: walk each street line every step_m; at each point cast rays to both sides, perpendicular and at +/- oblique_deg (the camera plan's oblique_deg), up to reach_m (the plan's ray_max_range_m). A building counts when it is the FIRST outline a ray hits; every Overture outline in the downloaded box blocks.",
+    "step_m": 3.0,
+    "reach_m": 40.0,
+    "oblique_deg": 35.0
+  },
+  "dropped_words": ["shop", "shops", "store", "stores", "co", "company", "and", "the", "pvt", "private", "ltd", "limited"],
+  "generic_words": {
+    "_about": "Amendment 2 (after the first matching results): 'one name contains the other' counts only when the shorter name has at least one word NOT in this list. Words are compared after lower-casing and splitting on anything that is not a letter or digit.",
+    "words": ["trader", "traders", "trading", "studio", "studios", "shop", "shops", "store", "stores", "enterprise", "enterprises",
+              "service", "services", "centre", "center", "centres", "centers", "agency", "agencies", "works", "mart", "hotel",
+              "hotels", "bakery", "bakeries", "bakers", "motor", "motors", "moto", "auto", "autos", "co", "company", "and", "the",
+              "sales", "stall", "mobiles", "textiles", "electricals", "electronics", "hardwares", "medicals", "pharmacy",
+              "restaurant", "cafe", "tailors", "jewellers", "furniture", "garments", "clinic", "salon", "bank", "atm"]
+  }
+}

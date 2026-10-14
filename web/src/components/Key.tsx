@@ -108,6 +108,7 @@ export function Key() {
                   <Item sw={<span className="size-3 rounded-[2px]" style={{ border: `1.5px dashed ${c.ink2}` }} />}>Not analysed: outline on the map (Overture)</Item>
                 </>
               )}
+              {layers.overtureBehind && <Item sw={<span className="size-3 rounded-[2px] opacity-50" style={{ border: `1.5px dashed ${c.ink2}` }} />}>Faint: behind the front row, no street camera can see it (Overture)</Item>}
               {layers.review && near && <Item sw={<span className="h-2.5 w-4 rounded-[2px]" style={{ border: `1.5px dashed ${c.review}` }} />}>Waiting for review</Item>}
               {layers.streetHealth && <Item sw={<span className="h-1 w-5 rounded" style={{ background: `linear-gradient(90deg, ${c.ink3}, ${c.noRecord})` }} />}>Road colour: findings per km</Item>}
               {layers.density && band === 'area' && <Item sw={<span className="size-3 rotate-45 rounded-[2px]" style={{ background: c.noRecord, opacity: 0.5 }} />}>Where findings cluster</Item>}

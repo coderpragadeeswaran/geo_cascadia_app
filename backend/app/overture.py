@@ -26,35 +26,48 @@ def load(slug, areas_dir):
 
 
 def coverage(doc):
-    """the coverage summary without outlines (the map layer has its own call)"""
-    if not doc or not doc.get("coverage"):
+    """the coverage summary without outlines (the map layer has its own call). Y = Overture buildings visible from the
+    analysed streets (the first outline a sideways ray hits); X = those that overlap one of our buildings. The first
+    estimate (every outline within 40 m, including those behind the front row) is kept as the smaller line."""
+    c = (doc or {}).get("coverage") or {}
+    if c.get("y_visible") is None:
         return {"available": False}
-    c = doc["coverage"]
+    v = c["visible_rule"]
     return {"available": True, "release": doc.get("release"), "attribution": ATTRIBUTION, "reach_m": c["reach_m"],
-            "x_analysed": c["x_analysed"], "y_overture": c["y_overture"], "y_analysed": c["y_analysed"],
+            "x_analysed": c["x_analysed"], "x_visible": c["x_visible"], "y_visible": c["y_visible"],
+            "y_overture": c["y_overture"], "y_analysed": c["y_analysed"], "behind_front_row": c["behind_front_row"],
             "missed": c["missed"], "missed_by_reason": c["missed_by_reason"],
             "missed_by_street_m": c.get("missed_by_street_m") or {},
             "reasons": [{"key": k, "label": REASONS[k], "n": c["missed_by_reason"].get(k, 0)} for k in REASONS],
-            "sentence": sentence(c),
-            "rule": (f"Overture buildings whose outline is within {c['reach_m']:g} m of an analysed street line (the camera "
-                     "plan's reach), from the Overture Maps release " + str(doc.get("release")) + ". An Overture building "
-                     "counts as analysed when it overlaps one of our buildings by at least half of the smaller outline. "
-                     "“About” because Overture also merges machine-detected outlines that can split or join real "
-                     "buildings. Open data, not an official register.")}
+            "sentence": sentence(c), "within_line": within_line(c),
+            "rule": (f"Overture buildings visible from the analysed streets: every {v['step_m']:g} m along each street line a "
+                     f"ray is cast to each side, straight out and at ±{v['oblique_deg']:g}° (like the camera plan), up to "
+                     f"{v['reach_m']:g} m; a building counts when it is the first outline a ray hits (every Overture outline "
+                     "blocks). Overture Maps release " + str(doc.get("release")) + ". An Overture building counts as "
+                     "analysed when it overlaps one of our buildings by at least half of the smaller outline. “About” "
+                     "because Overture also merges machine-detected outlines that can split or join real buildings. Open "
+                     "data, not an official register.")}
 
 
 def sentence(c):
-    return f"We checked {c['x_analysed']:,} of about {c['y_overture']:,} buildings along these streets (Overture estimate)."
+    return f"We checked {c['x_visible']:,} of about {c['y_visible']:,} buildings visible from these streets (Overture estimate)."
 
 
-def missed_geojson(doc):
-    """the map layer "Buildings not analysed (Overture)": one polygon per missed building, with its reason"""
+def within_line(c):
+    return f"{c['y_overture']:,} buildings within {c['reach_m']:g} m, including those behind the front row."
+
+
+def missed_geojson(doc, behind=False):
+    """the map layer "Buildings not analysed (Overture)": one polygon per missed building visible from the street, with
+    its reason; behind=True adds the ones behind the front row (property "visible": false)"""
     feats = []
     for m in ((doc or {}).get("coverage") or {}).get("missed_buildings") or []:
+        if not m.get("visible") and not behind:
+            continue
         feats.append({"type": "Feature", "id": m["id"],
                       "geometry": {"type": "Polygon", "coordinates": [[[lo, la] for la, lo in m["ring"]]]},
                       "properties": {"id": m["id"], "reason": m["reason"], "reason_label": REASONS[m["reason"]],
-                                     "source": m.get("source")}})
+                                     "source": m.get("source"), "visible": bool(m.get("visible"))}})
     return {"type": "FeatureCollection", "features": feats, "attribution": ATTRIBUTION}
 
 
@@ -63,21 +76,39 @@ def places(doc):
     if not p:
         return {"available": False, "note": "Overture Places is not compared for this area."}
     return {"available": True, "label": PLACES_LABEL, "attribution": ATTRIBUTION, "release": doc.get("release"), **p,
+            "near_label": NEAR_LABEL,
             "rule": (f"Our businesses: buildings with a name read clearly, plus businesses read from signs with no analysed "
                      f"building (Tamil names are not compared). Overture: shop, office and service places within "
                      f"{p['scope_m']:g} m of an analysed street. Same business = similar name (after dropping case, "
-                     f"punctuation and words like shop, stores, & co) and within {p['name_m']:g} m; near each other = "
-                     f"within {p['near_m']:g} m with a different name (location only). One to one, best first.")}
+                     f"punctuation and words like shop, stores, & co) and within {p['name_m']:g} m; one name inside the "
+                     f"other counts only when the shorter has a word that is not a generic business word (traders, studio, "
+                     f"service, motors …). One to one, best first.")}
+
+
+NEAR_LABEL = "an Overture place at this building with a different name (often another shop in the same building)"
+RECALL = {"in_analysed": "inside a building we analysed, but its sign wasn't read",
+          "in_other_outline": "inside a building outline we didn't analyse",
+          "no_outline": "not inside any building outline"}
+
+
+def recall(doc):
+    """D68 fix 4: Overture businesses along these streets that our camera did not name, by where Overture's point lies"""
+    r = ((doc or {}).get("places") or {}).get("recall")
+    if not r:
+        return {"available": False}
+    return {"available": True, "not_named": r["not_named"],
+            "by_where": [{"key": k, "label": RECALL[k], "n": r["by_where"].get(k, 0)} for k in RECALL],
+            "note": "Overture Places is open data, not an official register: some of its places are closed, misplaced or "
+                    "not shops with a sign, so this is a rough check of what the camera missed, not a measured miss rate."}
 
 
 def place_for(doc, kind, ref_id):
     """the drawer line for one of our buildings / sign businesses: {"name", "distance_m", "outcome"} or None"""
     p = (doc or {}).get("places") or {}
-    for key, outcome in (("same_business", "same"), ("near_different_name", "near")):
-        for m in p.get(key) or []:
-            if m["ours"]["id"] == ref_id and (m["ours"]["kind"] == "building") == (kind == "building"):
-                return {"name": m["overture"]["name"], "category": m["overture"].get("category"),
-                        "distance_m": m["distance_m"], "outcome": outcome, "label": PLACES_LABEL}
+    for m in p.get("same_business") or []:             # only the same business; "near, other name" is a count on Hood / Trust
+        if m["ours"]["id"] == ref_id and (m["ours"]["kind"] == "building") == (kind == "building"):
+            return {"name": m["overture"]["name"], "category": m["overture"].get("category"),
+                    "distance_m": m["distance_m"], "outcome": "same", "label": PLACES_LABEL}
     return None
 
 
@@ -87,8 +118,7 @@ def status_by_id(doc):
     if not p:
         return {}
     out = {m["ours"]["id"]: f"Also in Overture Places: {m['overture']['name']}, {m['distance_m']:g} m" for m in p["same_business"]}
-    out.update({m["ours"]["id"]: f"Near an Overture place with another name ({m['overture']['name']}, {m['distance_m']:g} m)"
-                for m in p["near_different_name"]})
+    out.update({m["ours"]["id"]: "Not in Overture Places" for m in p["near_different_name"]})
     out.update({c["id"]: "Not in Overture Places" for c in p["only_ours"]})
     return out
 

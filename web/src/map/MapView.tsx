@@ -142,8 +142,9 @@ function DeckLayers({ introDone }: { introDone: boolean }) {
   const { data: camB } = useCameraBuildings(area)
   // D68: Overture outlines we did not check, fetched only when the layer is switched on
   const ovOn = useUi((s) => s.layers.overtureMissed)
-  const { data: ovMissed } = useOvertureMissed(area, ovOn)
-  const overtureMissed = useMemo(() => ovMissed?.features.map((f) => ({ polygon: f.geometry.coordinates[0] as Position[], reason: f.properties.reason })) ?? null, [ovMissed])
+  const ovBehind = useUi((s) => s.layers.overtureBehind)
+  const { data: ovMissed } = useOvertureMissed(area, ovOn || ovBehind, ovBehind)
+  const overtureMissed = useMemo(() => ovMissed?.features.map((f) => ({ polygon: f.geometry.coordinates[0] as Position[], reason: f.properties.reason, visible: f.properties.visible })) ?? null, [ovMissed])
   // clickable: each diamond carries its props, so a click opens the camera-only drawer (Gate 1 case 3)
   const cameraBuildings = useMemo(() => camB?.points?.map((d) => ({ lat: d.lat, lon: d.lon, p: { kind: 'camera_building' as const, id: d.id, lat: d.lat, lon: d.lon,
     n_cameras: d.n_cameras, uncertainty_m: d.uncertainty_m, from: d.from } })) ?? null, [camB])

@@ -8,7 +8,7 @@ import type { Mode } from '@/design/tokens'
 
 export type LayerKey =
   | 'buildings' | 'assets' | 'uncertainty' | 'gaps' | 'unmapped' | 'missing' | 'cameraBuildings'
-  | 'streetHealth' | 'density' | 'review' | 'coverage' | 'overtureMissed'
+  | 'streetHealth' | 'density' | 'review' | 'coverage' | 'overtureMissed' | 'overtureBehind'
 /** base map in Daylight (Night is always the dark roadmap: Cloud dark-mode styles do not apply to satellite) */
 export type MapTypeMode = 'map' | 'satellite'
 export type { Mode }
@@ -138,7 +138,8 @@ const DEFAULT_LAYERS: Record<LayerKey, boolean> = {
   buildings: true, assets: true, uncertainty: true, gaps: true, unmapped: true, missing: true, cameraBuildings: true,
   // declutter (docs/DESIGN.md): findings density and street-health colouring are opt-in; coverage lines belong to Analyse
   streetHealth: false, density: false, review: false, coverage: false,
-  overtureMissed: false,          // D68: Overture outlines along the streets that we did not check
+  overtureMissed: false,          // D68: Overture buildings visible from the streets that we did not check
+  overtureBehind: false,          // D68 fix: the ones behind the front row (within 40 m, no street camera can see them)
 }
 
 export const useUi = create<UiState>((set, get) => ({

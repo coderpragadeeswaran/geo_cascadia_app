@@ -46,7 +46,8 @@ export interface Hood {
     gone_current_newer: number; gone_current_same_month: number; panoramas: number; panoramas_gone: number } | null
   /** D68: Overture Maps coverage (and places counts where compared); open data, not an official register */
   overture?: { coverage: import('./queries').OvertureCoverage; places: { available: boolean; label?: string; rule?: string;
-    counts?: NonNullable<import('./queries').OverturePlaces['counts']> } }
+    counts?: NonNullable<import('./queries').OverturePlaces['counts']>; near_label?: string }
+    recall?: import('./queries').OvertureRecall }
   /** D60: what Google actually billed for Street View (data/billing.json, the owner's billing report; account-wide) */
   billing?: { line: string; billed_inr: number; photos_billed: number; source: string } | null
 }

@@ -1,0 +1,5 @@
+# Tools-only packages for the Overture Maps tools (D68): tools/import_overture.py, tools/overture_compare.py.
+# Not needed by the API or the web app (they read data/areas/<slug>/overture.json). Install into the backend venv:
+#   backend\.venv\Scripts\pip install -r tools\requirements-overture.txt
+# (shapely and numpy are already in backend/requirements.txt; duckdb fetches its own httpfs + spatial extensions.)
+duckdb==1.4.1
