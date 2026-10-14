@@ -1,7 +1,9 @@
 /** The slim left rail (docs/DESIGN.md "App structure"): the map is home (Explore + Analyse are modes of the map); the rail
  *  reaches Review, Under the Hood, Trust and Jobs. Active item = sodium bar. Night / Daylight toggle at the bottom. */
-import { Activity, CircleHelp, Inbox, ListChecks, Map as MapIcon, Moon, ShieldCheck, Sun } from 'lucide-react'
+import { useQueryClient } from '@tanstack/react-query'
+import { Activity, CircleHelp, Inbox, ListChecks, LogOut, Map as MapIcon, Moon, Settings2, ShieldCheck, Sun } from 'lucide-react'
 import { useMap } from '@vis.gl/react-google-maps'
+import { signOut, useCan, useMe, whoLine } from '@/api/auth'
 import { useActiveJobs, useReviewRows } from '@/api/queries'
 import { useTour } from '@/components/Tour'
 import { Tip } from '@/components/ui/tooltip'
@@ -14,6 +16,7 @@ const ITEMS: { k: Page; label: string; short: string; Icon: typeof MapIcon; hint
   { k: 'hood', label: 'Under the hood', short: 'Hood', Icon: Activity, hint: 'How the pipeline turned photos into findings' },
   { k: 'trust', label: 'Trust', short: 'Trust', Icon: ShieldCheck, hint: 'Measured accuracy, limits and what we dropped' },
   { k: 'jobs', label: 'Jobs', short: 'Jobs', Icon: ListChecks, hint: 'Analyses: pre-computed runs and new streets' },
+  { k: 'settings', label: 'Settings', short: 'Settings', Icon: Settings2, hint: 'Areas and zones, users (Head office)' },
 ]
 
 export function Rail() {
@@ -22,6 +25,7 @@ export function Rail() {
   const area = useUi((s) => s.area)
   const mode = useUi((s) => s.mode)
   const map = useMap('main')
+  const can = useCan()
   const { data: review } = useReviewRows(area)
   const { data: jobs } = useActiveJobs()
   const pending = review?.filter((r) => r.status === 'pending').length ?? 0
@@ -34,7 +38,7 @@ export function Rail() {
           <circle cx="16" cy="16" r="4" fill="var(--ns-sodium)" />
         </svg>
       </button>
-      {ITEMS.map(({ k, label, short, Icon, hint }) => {
+      {ITEMS.filter(({ k }) => k === 'explore' || can[k as keyof typeof can]).map(({ k, label, short, Icon, hint }) => {
         const on = page === k
         const badge = k === 'review' && pending ? (pending > 999 ? '999+' : String(pending)) : null
         return (
@@ -54,6 +58,7 @@ export function Rail() {
         )
       })}
       <div className="flex-1" />
+      <Account />
       <Tip side="right" label={<><b className="font-semibold">Guided tour</b><br /><span className="ink2">Seven short steps through the app, on the real data</span></>}>
         <button onClick={() => useTour.getState().start()} aria-label="Guided tour"
           className="flex w-full cursor-pointer flex-col items-center gap-1 py-2.5 text-ink3 transition-colors hover:text-ink">
@@ -69,5 +74,28 @@ export function Rail() {
         </button>
       </Tip>
     </nav>
+  )
+}
+
+/** D69: who is signed in (initials), the full line on hover, and Sign out. Offline: nobody is signed in. */
+function Account() {
+  const me = useMe().data
+  const qc = useQueryClient()
+  const u = me?.user
+  if (!u) return me?.offline ? (
+    <Tip side="right" label={<><b className="font-semibold">Offline, read only</b><br /><span className="ink2">The database isn’t reachable, so nobody can sign in</span></>}>
+      <span className="t-micro mb-1 px-1 text-center" style={{ color: 'var(--ns-sodium)' }}>offline</span>
+    </Tip>) : null
+  const initials = u.name.replace(/\(.*?\)/g, '').split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]).join('').toUpperCase()
+  return (
+    <Tip side="right" label={<><span className="ink2">Signed in as</span><br /><b className="font-semibold">{whoLine(u)}</b><br /><span className="ink3">Click to sign out</span></>}>
+      <button onClick={() => signOut(qc)} aria-label={`Signed in as ${whoLine(u)}. Sign out`}
+        className="group mb-1 flex w-full cursor-pointer flex-col items-center gap-1 py-2 text-ink3 transition-colors hover:text-ink">
+        <span className="t-data flex size-8 items-center justify-center rounded-full text-[12px] group-hover:hidden"
+          style={{ boxShadow: 'inset 0 0 0 1.5px var(--ns-sodium)', color: 'var(--ns-ink)' }}>{initials}</span>
+        <LogOut className="hidden size-[18px] group-hover:block" strokeWidth={1.6} />
+        <span className="text-[13px] leading-none" style={{ fontStretch: '85%', fontWeight: 560 }}>{u.role === 'head' ? 'Head' : 'Zonal'}</span>
+      </button>
+    </Tip>
   )
 }

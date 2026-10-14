@@ -84,11 +84,12 @@ def test_applied_to_saved_runs(slug):
     assert exp["meta"]["run"].get("buildings_use_sign", 0) == sum(b["attributes"]["use"]["route"] == "sign_text" for b in exp["buildings"])
 
 
-def test_display_name_only_when_readable(offline):
-    """Review rows and map features carry a sign text as the name only when its quality is good."""
+def test_display_name_only_when_readable(online):
+    """Review rows and map features carry a sign text as the name only when its quality is good. (D69: review needs a
+    signed-in user, so this is checked online.)"""
     exp = raw_export("ward29")
     q = {b["id"]: (b["attributes"].get("name") or {}) for b in exp["buildings"]}
-    rows = offline.get("/review?area=ward29&page_size=500").json()["rows"]
+    rows = online.get("/review?area=ward29&page_size=500").json()["rows"]
     for r in rows:
         if r["item_type"] == "building" and r["object"]["name"]:
             assert q[r["ref_id"]].get("quality") == "good"

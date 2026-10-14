@@ -26,7 +26,6 @@ const SHOW: { v: string; label: string; f: QueryFilters }[] = [
   { v: 'streetlights', label: 'Streetlights', f: { intent: 'assets', asset_type: 'streetlight' } },
   { v: 'review', label: 'Review items', f: { intent: 'review' } },
   { v: 'osm', label: 'Businesses vs OpenStreetMap', f: { intent: 'osm_businesses', osm: 'camera_only' } },
-  { v: 'overture', label: 'Businesses vs Overture Places', f: { intent: 'overture_businesses', overture: 'only_ours' } },
 ]
 const showOf = (f: QueryFilters) => (f.intent === 'streetlight_gaps' ? 'gaps' : f.intent === 'osm_businesses' ? 'osm' : f.intent === 'overture_businesses' ? 'overture'
   : f.intent === 'assets' ? (f.asset_type === 'streetlight' ? 'streetlights' : 'poles') : f.intent)
@@ -260,8 +259,6 @@ export function QueryPanel() {
               <div className="px-5 pb-4"><WhyEmpty steps={q.why_empty} noun={many} /></div>
             ) : q.intent === 'osm_businesses' ? (
               <OsmRows q={q} />
-            ) : q.intent === 'overture_businesses' ? (
-              <OvertureRows q={q} />
             ) : q.intent === 'streetlight_gaps' ? (
               <div className="min-h-0 flex-1 overflow-y-auto pb-4"><GapList rows={(q.rows ?? []) as unknown as Gap[] as GapRow[]} /></div>
             ) : q.groups ? (
@@ -305,37 +302,6 @@ function QueryRows({ q }: { q: QueryResponse }) {
 
 /** extras 3: the businesses of an "OpenStreetMap" question: ours (click: the evidence) or OpenStreetMap's own points
  *  (click: the map flies there; the square tags on the map are those points) */
-/** D68: the answer rows of a "businesses vs Overture Places" question (ours, or Overture's own places) */
-function OvertureRows({ q }: { q: QueryResponse }) {
-  const { props } = useAreaData()
-  const map = useMap('main')
-  const select = useUi((s) => s.select)
-  const rows = (q.rows ?? []) as unknown as { kind: 'building' | 'unmapped' | 'overture'; id: string; street: string | null; lat: number; lon: number
-    name: string | null; category?: string | null; overture_name?: string; distance_m?: number }[]
-  const open = (r: (typeof rows)[number]) => {
-    const p = r.kind === 'overture' ? null : propsFor(props, r.kind === 'unmapped' ? 'unmapped_business' : 'building', r.id)
-    if (p) select(p)
-    if (map) flyTo(map, { center: { lat: r.lat, lng: r.lon }, zoom: Math.max(map.getZoom() ?? 18, 19), tilt: useUi.getState().flat ? 0 : OBJECT_TILT }, { instant: useUi.getState().flat })
-  }
-  return (
-    <div className="min-h-0 flex-1 overflow-y-auto pb-4">
-      <p className="t-small ink3 px-5 pb-2">Overture Places is open map data (Overture Maps Foundation), not an official register: a business missing from it says nothing about the street. Square tags on the map are Overture&apos;s own places.</p>
-      <ul aria-label="Businesses">
-        {rows.map((r) => (
-          <li key={`${r.kind}:${r.id}`}>
-            <button className="rule-b block w-full cursor-pointer px-5 py-2 text-left hover:bg-accent-soft" onClick={() => open(r)}>
-              <span className="block truncate">{r.name || 'Business'}</span>
-              <span className="t-small ink3 block truncate">
-                {r.kind === 'overture' ? <>In Overture Places{r.category ? ` (${r.category.replace(/_/g, ' ')})` : ''} · not seen by our camera</>
-                  : <>{r.street ?? '—'}{r.overture_name ? <> · Overture: {r.overture_name}, {fmt.format(Math.round(r.distance_m ?? 0))} m</> : ' · not in Overture Places'}</>}
-              </span>
-            </button>
-          </li>
-        ))}
-      </ul>
-    </div>
-  )
-}
 
 function OsmRows({ q }: { q: QueryResponse }) {
   const { props } = useAreaData()

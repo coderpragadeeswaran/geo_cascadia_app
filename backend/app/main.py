@@ -25,7 +25,7 @@ from .settings import ROOT, Settings
 
 sys.path.insert(0, os.path.join(ROOT, "pipeline"))   # geo_cascadia (import only — never modified)
 
-from . import camonly, drive, evidence, photos, frontwall, gaps, gate1pos, hood, imagery, lighting, loader, mapdata, minimap, namepick, registertest, spatial, trust, views  # noqa: E402
+from . import auth, camonly, drive, evidence, photos, frontwall, gaps, gate1pos, hood, imagery, lighting, loader, mapdata, minimap, namepick, registertest, spatial, trust, views  # noqa: E402
 from . import streetpick as streetpick_mod  # noqa: E402
 from .storage import StorageError  # noqa: E402
 from .store import Data, OfflineError  # noqa: E402
@@ -109,9 +109,11 @@ class ServerErrorsAsJson:
 def create_app(settings: Optional[Settings] = None) -> FastAPI:
     settings = settings or Settings()
     _log_setup()
-    app = FastAPI(title="GEO-CASCADIA API", version="0.2.0",
+    # D69: every request passes auth.guard (role + zone from auth.POLICY; deny by default; worker routes keep their token)
+    app = FastAPI(title="GEO-CASCADIA API", version="0.3.0", dependencies=[Depends(auth.guard)],
                   description="Street View asset & property intelligence. Registers are SYNTHETIC demo data. "
-                              "Every response carries `offline` (true = read-only JSON fallback).")
+                              "Every response carries `offline` (true = read-only JSON fallback). Sign in with "
+                              "POST /auth/login (session cookie); roles: Head office, Zonal office, Field (D69).")
     app.state.settings = settings
     app.state.data = Data(settings)
     app.state.model_card = ModelCard(os.path.join(settings.data_dir, "model_card.json"))
@@ -125,6 +127,9 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
     app.state.gate1rows = gate1pos.EvalRows(settings.areas_dir)
     camonly.configure(settings.areas_dir)                       # D56: "+ N seen only by camera" next to the building count
     app.state.workers = {}
+    app.state.org = auth.Org(settings.data_dir)                 # D69: corporations, zones, area -> zone
+    app.state.sessions = auth.Sessions()
+    app.state.ratelimit = auth.RateLimit()
     # D53: local OpenStreetMap + Microsoft footprints for the covered cities (street click, mini-maps, cost planner)
     mapdata.configure(app.state.data.pool if settings.local_map_data else None)
     import geo_cascadia.area as pipeline_area
@@ -133,6 +138,7 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
     app.add_middleware(ServerErrorsAsJson)          # added first = innermost: its 500 still passes through CORS
     app.add_middleware(GZipMiddleware, minimum_size=2000)
     app.add_middleware(CORSMiddleware, allow_origins=settings.cors_origins, allow_methods=["*"], allow_headers=["*"],
+                       allow_credentials=True,                            # D69: the session cookie
                        expose_headers=["Content-Disposition"])          # D55: the report's file name
 
     @app.exception_handler(OfflineError)
@@ -184,8 +190,16 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
 
     # ------------------------------------------------------------ areas
     @app.get("/areas", tags=["areas"])
-    def list_areas(D: Data = Depends(get_data)):
-        res, off = D.read(lambda s: [views.area_card(b) for b in (s.bundle(x) for x in s.slugs()) if b])
+    def list_areas(request: Request, D: Data = Depends(get_data)):
+        """the areas the signed-in user may see (D69): Head office its corporation, Zonal office its zone, Field only the
+        names of the areas its assigned items are in; offline (nobody signed in) every area, read only"""
+        p = auth.need_principal(request)
+        def fn(s):
+            slugs = auth.visible_slugs(request, p, s.slugs())
+            if p.role == "field":
+                return [{"slug": b["slug"], "name": b["name"]} for b in (s.bundle(x) for x in slugs) if b]
+            return [views.area_card(b) for b in (s.bundle(x) for x in slugs) if b]
+        res, off = D.read(fn)
         return {"offline": off, "areas": res}
 
     @app.get("/areas/{slug}", tags=["areas"])
@@ -333,8 +347,7 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
             from . import overture
             return {"area": area, "building": rec, "review_item": item, "front_wall": frontwall.front_wall(b, rec),
                     "position_check": pos, "floor_confidence": {**fc, "rule": osmref.FLOOR_RULE},
-                    "osm_levels": {**osmref.building_levels(tags, id), "fetched": (tags or {}).get("fetched")},
-                    "overture_place": overture.place_for(overture.load(area, settings.areas_dir), "building", id)}
+                    "osm_levels": {**osmref.building_levels(tags, id), "fetched": (tags or {}).get("fetched")}}
         res, off = D.read(fn)
         return {"offline": off, **res}
 
@@ -497,7 +510,8 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
         def fn(s):
             need(s, slug)
             doc = overture.load(slug, settings.areas_dir)
-            return {"coverage": overture.coverage(doc), "places": overture.places(doc), "recall": overture.recall(doc),
+            # D69: coverage + one sign line; the Overture Places matching stays in overture.json, not shown
+            return {"coverage": overture.coverage(doc), "signs_unread": overture.signs_unread(doc),
                     "attribution": overture.ATTRIBUTION}
         res, off = D.read(fn)
         return {"offline": off, "area": slug, **res}
@@ -531,11 +545,7 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
         """D68: coverage summary + places counts (no lists) for Under the Hood, the area card and Trust"""
         from . import overture
         doc = overture.load(slug, settings.areas_dir)
-        pl = overture.places(doc)
-        return {"coverage": overture.coverage(doc),
-                "places": {k: pl[k] for k in ("available", "label", "counts", "rule", "near_label") if k in pl} if pl.get("available")
-                else {"available": False},
-                "recall": overture.recall(doc)}
+        return {"coverage": overture.coverage(doc), "signs_unread": overture.signs_unread(doc)}       # D69
 
     # ------------------------------------------------------------ under the hood / trust (P5)
     @app.get("/areas/{slug}/hood", tags=["hood"])
@@ -574,12 +584,13 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
                 "single_camera_by_distance": card.get("single_camera_by_distance")}
 
     @app.get("/trust/sign-links", tags=["trust"])
-    def trust_sign_links(area: str = "ward29"):                  # D65: the current run's spot-check
+    def trust_sign_links(request: Request, area: str = "ward29"):                  # D65: the current run's spot-check
         """P7.4: the sign-linking rule and its Google-pin check (model_card.sign_links), the spot-check sample of sign moves
         (sign_spotcheck.json: photo view, box, camera, line of sight, old / new outline) and the AI first-pass verdicts
         (sign_spotcheck_ai.json, labelled as an AI visual check, not a human one)."""
         if not re.fullmatch(r"[a-z0-9_]+", area):
             raise HTTPException(404, "unknown area")
+        auth.need_area(request, area)                                # D69
         def rd(name):
             try:
                 with open(os.path.join(settings.areas_dir, area, name), encoding="utf-8") as f:
@@ -590,30 +601,34 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
                 "spotcheck": rd("sign_spotcheck.json"), "ai_check": rd("sign_spotcheck_ai.json")}
 
     @app.get("/trust/register", tags=["trust"])
-    def trust_register(D: Data = Depends(get_data)):
+    def trust_register(request: Request, D: Data = Depends(get_data)):
         """D42/D43: per area, planted-mistake recovery (caught / missed / false alarms per kind) and how often a register
         record was paired by location with its own building — computed from the records and the run's files."""
+        p = auth.need_principal(request)
         def fn(s):
-            return registertest.all_tests([b for b in (s.bundle(x) for x in s.slugs()) if b], settings.areas_dir)
+            return registertest.all_tests([b for b in (s.bundle(x) for x in auth.visible_slugs(request, p, s.slugs())) if b],
+                                          settings.areas_dir)
         res, off = D.read(fn)
         return {"offline": off, **res}
 
     @app.get("/trust/consistency", tags=["trust"])
-    def trust_consistency(D: Data = Depends(get_data)):
+    def trust_consistency(request: Request, D: Data = Depends(get_data)):
         """Every place, in every area, where a stored counter or story sentence differs from the computed count."""
+        p = auth.need_principal(request)
         def fn(s):
-            bundles = [b for b in (s.bundle(x) for x in s.slugs()) if b]
+            bundles = [b for b in (s.bundle(x) for x in auth.visible_slugs(request, p, s.slugs())) if b]
             return trust.consistency(bundles, {b["slug"]: app.state.runfiles.get(b["slug"]) for b in bundles}, mc())
         res, off = D.read(fn)
         return {"offline": off, "rows": res}
 
     # ------------------------------------------------------------ query
     @app.post("/query", tags=["query"])
-    def query(body: QueryIn, D: Data = Depends(get_data)):
+    def query(body: QueryIn, request: Request, D: Data = Depends(get_data)):
         """Plain-English query via pipeline `workspace.QueryEngine` (inputs rebuilt from the export records).
         `filters` (edited chips) are turned into canonical text that QueryEngine parses back to the same filters."""
         if bool(body.text) == bool(body.filters):
             raise HTTPException(422, "give either text or filters")
+        auth.need_area(request, body.area)                           # D69: the body's area, against the user's zone
         try:
             def fn(s):
                 b = need(s, body.area)
@@ -622,18 +637,19 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
                 prio_at = lambda rows, disp, iv: lighting.for_area(s, b, rows, disp, key=iv)   # D54: lighting priority
                 from . import osmref
                 osm_at = lambda st: osmref.shops(b, osmref.load(b["slug"], settings.areas_dir), st)   # extras 3
-                from . import overture
-                ov_at = lambda: overture.load(b["slug"], settings.areas_dir)                           # D68
-                return views.run_filters(b, body.filters, gaps_at, near_at, prio_at, osm_at, ov_at) if body.filters \
+                # D69: the Overture Places questions are no longer offered (ov_at=None): too few matches to be useful
+                return views.run_filters(b, body.filters, gaps_at, near_at, prio_at, osm_at) if body.filters \
                     else views.run_query(b, body.text, gaps_at=gaps_at, scope_street=body.scope_street, near_at=near_at,
-                                         prio_at=prio_at, osm_at=osm_at, ov_at=ov_at)
+                                         prio_at=prio_at, osm_at=osm_at)
             res, off = D.read(fn)
         except views.FilterError as e:
             raise HTTPException(422, str(e)) from None
         return {"offline": off, "area": body.area, **res}
 
     from .jobs import router as jobs_router
+    from .orgapi import router as org_router
     from .review import router as review_router
+    app.include_router(org_router)                                    # D69: /auth/*, /org/*
     app.include_router(review_router)
     app.include_router(jobs_router)
     return app

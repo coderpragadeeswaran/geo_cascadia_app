@@ -26,14 +26,21 @@ def test_offline_mode_serves_json_read_only(offline):
     unknown = sum(b["attributes"]["use"]["value"] is None for b in raw_export("ward29")["buildings"])   # the D64 re-run
     assert w["counts"]["buildings"] == 373 and w["counts"]["assets_triangulated"] == 19 and w["counts"]["use_not_classified"] == unknown
     for path in ("/areas/ward29", "/areas/ward29/geojson", "/areas/ward29/buildings", "/areas/ward29/assets",
-                 "/buildings/ward29/w1252504337", "/review?area=ward29", "/jobs", "/config/public", "/model-card"):
+                 "/buildings/ward29/w1252504337", "/config/public", "/model-card"):
         res = offline.get(path)
         assert res.status_code == 200, path
         assert res.json()["offline"] is True, path
     assert offline.post("/query", json={"area": "ward29", "text": Q[0]}).json()["offline"] is True
+    # D69: nobody can sign in offline, so review, jobs, users and settings are refused (read-only areas only)
+    for path in ("/review?area=ward29", "/jobs", "/org/users", "/org"):
+        res = offline.get(path)
+        assert res.status_code == 503 and res.json()["offline"] is True, path
+    assert offline.get("/auth/me").json() == {"offline": True, "signed_in": False, "user": None,
+                                              "can": offline.get("/auth/me").json()["can"]}
     # writes are refused with a clear read-only error
     r = offline.patch("/review/1", data={"action": "approve", "reviewer": "test"})
-    assert r.status_code == 503 and r.json() == {"detail": "offline data mode — read only", "offline": True}
+    # D69: refused before the handler (nobody can sign in offline), still 503 + offline, with the reason in plain words
+    assert r.status_code == 503 and r.json()["offline"] is True and "nobody can sign in" in r.json()["detail"]
     r = offline.post("/jobs", json={"polygon": {"type": "Polygon", "coordinates": [[[76.97, 11.03], [76.971, 11.03], [76.971, 11.031], [76.97, 11.03]]]}})
     assert r.status_code == 503 and r.json()["offline"] is True
     assert offline.get("/health").json()["offline"] is True
@@ -80,5 +87,6 @@ def test_same_answers_from_db_and_json(online, offline, slug):
         assert _strip(ra) == _strip(rb), q
     la, lb = online.get(f"/areas/{slug}/buildings?page_size=500").json(), offline.get(f"/areas/{slug}/buildings?page_size=500").json()
     assert _strip(la) == _strip(lb)
-    ra, rb = online.get(f"/review?area={slug}&page_size=500").json(), offline.get(f"/review?area={slug}&page_size=500").json()
-    assert _strip(ra) == _strip(rb)
+    # D69: review needs a signed-in user, so offline mode has none (503); online it still answers
+    assert online.get(f"/review?area={slug}&page_size=500").status_code == 200
+    assert offline.get(f"/review?area={slug}&page_size=500").status_code == 503

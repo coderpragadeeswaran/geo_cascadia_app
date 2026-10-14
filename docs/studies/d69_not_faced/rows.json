@@ -1,0 +1,283 @@
+{
+ "slug": "ward29",
+ "seed": 69,
+ "pool": 331,
+ "n": 15,
+ "rules": "study_not_faced.py — D69 study (changes nothing in the app): why did no planned photo face Ward 29's Overture buildings\nthat are visible from the street and sit on an OpenStreetMap / Microsoft outline (\"in OSM, but no photo faced it\")?\n\n15 of them are drawn at random with a fixed seed. Each gets ONE reason, the first rule that applies (rules fixed in this\nfile before any sample was looked at):\n  1. split      Overture splits one OSM building: the OSM / Microsoft outline it overlaps is also overlapped (>= 50 % of the\n                smaller) by another Overture outline.\n  2. cross      reached by a cross-street ray: every street-line ray that meets it first starts on a street other than the\n                one nearest to it.\n  3. gap        gap between camera stops: on its nearest street, the nearest camera position is more than GAP_M along the\n                street from the point of the street nearest to the building.\n  4. setback    set back but first-hit: more than SETBACK_M from the street line, and a perpendicular ray meets it first.\n  5. other      none of the above.\nWrites docs/studies/d69_not_faced/: one plan image (SVG) per building and README.md with the table and the split.\nReads the area's files and (read only) the app's local OpenStreetMap / Microsoft outlines.\n\n    backend\\.venv\\Scripts\\python tools\\study_not_faced.py [--slug ward29] [--n 15] [--seed 69]\n",
+ "rows": [
+  {
+   "id": "10a4e2cd-5723-4688-81d9-003f0962c346",
+   "street": "(unnamed residential #907980850)",
+   "street_m": 19.2,
+   "osm_or_ms": [
+    "w1237039392",
+    "27622"
+   ],
+   "first_hit_rays": 5,
+   "rays_from": [
+    [
+     "(unnamed residential #907980850)",
+     5
+    ]
+   ],
+   "camera_along_m": 12.4,
+   "reason": "gap"
+  },
+  {
+   "id": "29d95d8b-12eb-4651-9300-30d8ee77be72",
+   "street": "Sathy Main Road",
+   "street_m": 21.2,
+   "osm_or_ms": [
+    "4967",
+    "w1252503920"
+   ],
+   "first_hit_rays": 1,
+   "rays_from": [
+    [
+     "Sathy Main Road",
+     1
+    ]
+   ],
+   "camera_along_m": 1.1,
+   "reason": "split"
+  },
+  {
+   "id": "4ca2461c-425c-498d-b5cf-b0a483a388ac",
+   "street": "(unnamed residential #907980850)",
+   "street_m": 37.6,
+   "osm_or_ms": [
+    "w1247745180",
+    "112222"
+   ],
+   "first_hit_rays": 1,
+   "rays_from": [
+    [
+     "(unnamed residential #907980850)",
+     1
+    ]
+   ],
+   "camera_along_m": 5.6,
+   "reason": "setback"
+  },
+  {
+   "id": "20dce558-ec53-4d06-8c97-551121bb6ca3",
+   "street": "(unnamed residential #592678586)",
+   "street_m": 1.7,
+   "osm_or_ms": [
+    "w1247745189",
+    "50029"
+   ],
+   "first_hit_rays": 16,
+   "rays_from": [
+    [
+     "(unnamed residential #592678586)",
+     16
+    ]
+   ],
+   "camera_along_m": 24.3,
+   "reason": "gap"
+  },
+  {
+   "id": "f263d3e6-28bb-459a-af4b-b8c276655fd9",
+   "street": "Sathy Main Road",
+   "street_m": 18.8,
+   "osm_or_ms": [
+    "w1236978820",
+    "257857"
+   ],
+   "first_hit_rays": 4,
+   "rays_from": [
+    [
+     "Sathy Main Road",
+     4
+    ]
+   ],
+   "camera_along_m": 11.4,
+   "reason": "gap"
+  },
+  {
+   "id": "9147c1a5-dec7-4bcf-ad3a-df30ca28e542",
+   "street": "Ganapathy - Avarampalayam Road",
+   "street_m": 28.1,
+   "osm_or_ms": [
+    "w1247745312",
+    "7455"
+   ],
+   "first_hit_rays": 1,
+   "rays_from": [
+    [
+     "Ganapathy - Avarampalayam Road",
+     1
+    ]
+   ],
+   "camera_along_m": 8.7,
+   "reason": "other"
+  },
+  {
+   "id": "89ba3c61-ef63-4ce6-a5c7-279be257d300",
+   "street": "(unnamed residential #592678586)",
+   "street_m": 13.9,
+   "osm_or_ms": [
+    "w1247745172",
+    "266254"
+   ],
+   "first_hit_rays": 4,
+   "rays_from": [
+    [
+     "(unnamed residential #592678586)",
+     4
+    ]
+   ],
+   "camera_along_m": 42.2,
+   "reason": "gap"
+  },
+  {
+   "id": "de732956-7511-4d8a-ae84-6ee31b0398a9",
+   "street": "Ganapathy - Avarampalayam Road",
+   "street_m": 14.4,
+   "osm_or_ms": [
+    "w1247744992",
+    "63101"
+   ],
+   "first_hit_rays": 3,
+   "rays_from": [
+    [
+     "Ganapathy - Avarampalayam Road",
+     3
+    ]
+   ],
+   "camera_along_m": 5.4,
+   "reason": "other"
+  },
+  {
+   "id": "a85f4a72-0d4e-4885-87b0-1565265459ec",
+   "street": "(unnamed residential #907980850)",
+   "street_m": 1.5,
+   "osm_or_ms": [
+    "w1247744680"
+   ],
+   "first_hit_rays": 12,
+   "rays_from": [
+    [
+     "(unnamed residential #907980850)",
+     12
+    ]
+   ],
+   "camera_along_m": 16.8,
+   "reason": "gap"
+  },
+  {
+   "id": "b9701da9-f696-4051-815e-afcbd618877a",
+   "street": "(unnamed residential #134792909)",
+   "street_m": 13.3,
+   "osm_or_ms": [
+    "33362"
+   ],
+   "first_hit_rays": 13,
+   "rays_from": [
+    [
+     "(unnamed residential #134792909)",
+     13
+    ]
+   ],
+   "camera_along_m": 4.6,
+   "reason": "split"
+  },
+  {
+   "id": "adc7e8e7-e3b5-49b6-9183-9eee900d799b",
+   "street": "Sathy Main Road",
+   "street_m": 27.3,
+   "osm_or_ms": [
+    "w1236978535",
+    "13219"
+   ],
+   "first_hit_rays": 3,
+   "rays_from": [
+    [
+     "Sathy Main Road",
+     3
+    ]
+   ],
+   "camera_along_m": 6.7,
+   "reason": "setback"
+  },
+  {
+   "id": "e697203b-527c-4786-9847-18141008220d",
+   "street": "(unnamed residential #134792909)",
+   "street_m": 18.7,
+   "osm_or_ms": [
+    "196976",
+    "w1252503781"
+   ],
+   "first_hit_rays": 1,
+   "rays_from": [
+    [
+     "(unnamed residential #134792909)",
+     1
+    ]
+   ],
+   "camera_along_m": 116.0,
+   "reason": "split"
+  },
+  {
+   "id": "b1b85de0-e7a3-4451-b194-fd5b548aeed0",
+   "street": "(unnamed residential #134792909)",
+   "street_m": 21.7,
+   "osm_or_ms": [
+    "w1252504456",
+    "128284"
+   ],
+   "first_hit_rays": 1,
+   "rays_from": [
+    [
+     "(unnamed residential #134792909)",
+     1
+    ]
+   ],
+   "camera_along_m": 66.1,
+   "reason": "gap"
+  },
+  {
+   "id": "d22daeb4-d8a0-45af-9400-26792d63bb82",
+   "street": "(unnamed residential #134792895)",
+   "street_m": 16.7,
+   "osm_or_ms": [
+    "w1252504871",
+    "44483"
+   ],
+   "first_hit_rays": 1,
+   "rays_from": [
+    [
+     "(unnamed residential #134792895)",
+     1
+    ]
+   ],
+   "camera_along_m": 2.2,
+   "reason": "other"
+  },
+  {
+   "id": "8825aba3-0497-4200-8970-99b36f3fbe8f",
+   "street": "(unnamed residential #134792895)",
+   "street_m": 23.0,
+   "osm_or_ms": [
+    "w1252505149",
+    "212799"
+   ],
+   "first_hit_rays": 1,
+   "rays_from": [
+    [
+     "(unnamed residential #134792895)",
+     1
+    ]
+   ],
+   "camera_along_m": 12.5,
+   "reason": "gap"
+  }
+ ],
+ "split": {
+  "gap": 7,
+  "split": 3,
+  "setback": 2,
+  "other": 3
+ }
+}

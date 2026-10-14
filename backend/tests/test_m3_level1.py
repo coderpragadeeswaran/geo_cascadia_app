@@ -107,5 +107,8 @@ def test_numbers_do_not_change(client):
     """display only: the dashboard and the review queue are computed from the records, never from box_choice"""
     d = client.get("/areas/ward29").json()["dashboard"]["kpi"]
     assert d["buildings_analysed"] == 373                                 # the D64 re-run
-    rq = client.get("/review?area=ward29").json()
-    assert len(rq.get("rows") or rq.get("items") or []) >= 1
+    rq = client.get("/review?area=ward29")
+    if rq.json().get("offline"):                                          # D69: offline mode has no review
+        assert rq.status_code == 503
+    else:
+        assert len(rq.json().get("rows") or rq.json().get("items") or []) >= 1

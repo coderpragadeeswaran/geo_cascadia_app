@@ -127,10 +127,6 @@ function LinkedLine({ area, id }: { area: string | null; id: string }) {
   )
 }
 
-/** D68: "Also in Overture Places: <name>, N m" (open data, not an official register) */
-function OverturePlaceLine({ p }: { p: { name: string; distance_m: number } }) {
-  return <span title="Overture Places (open data, not an official register). Similar name within 40 m.">Also in Overture Places: {p.name}, {fmt1.format(p.distance_m)}&nbsp;m</span>
-}
 
 /** extras 4: how sure the floor count is, in plain words, and OpenStreetMap's own count next to it when it has one */
 function FloorConfidenceLine({ fc, osm }: { fc?: FloorConfidence; osm?: OsmLevels }) {
@@ -176,8 +172,6 @@ function BuildingBody({ b }: { b: Building }) {
           <Row k="Sign">{name?.value ? <>{name.value}{name.quality !== 'good' && <span className="ink3"> (hard to read, to double-check)</span>}</> : <span className="ink3">No sign read</span>}
             {fix?.name && <ReviewerSays corrected={{ name: fix.name }} />}</Row>
           {name?.google_confirmed && name.google_place_id && <Row k="Google Maps"><PlaceName id={name.google_place_id} /></Row>}
-          {/* D68: Overture Places — the same business only (a different name nearby is a count on Under the Hood / Trust) */}
-          {detail.data?.overture_place && <Row k="Overture"><OverturePlaceLine p={detail.data.overture_place} /></Row>}
           <HowWeKnow summary={buildingSummary(b)} links={[{ page: 'trust', section: 'use', label: 'Use accuracy' }, { page: 'trust', section: 'floors', label: 'Floors accuracy' },
             { page: 'trust', section: 'names', label: 'Names accuracy' }, { page: 'trust', section: 'gate1', label: 'Position accuracy (Gate 1)' },
             { page: 'hood', section: 'buildings', label: 'How buildings are read' }]}>

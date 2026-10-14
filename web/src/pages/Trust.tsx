@@ -10,7 +10,6 @@
  *    positions, gate1, matching, cost, rejected, consistency, gap-checks, limits, questions). */
 import { ArrowRight, CircleCheck, CircleX, Minus } from 'lucide-react'
 import { OsmLevelsSummary, OsmShopsSummary } from '@/components/OsmPanels'
-import { OverturePlacesSummary } from '@/components/OverturePanels'
 import { SignBoxNote, SignRule } from '@/components/SignRule'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useConsistency, useRegisterTests, useTrust, type ConsistencyRow, type Experiment, type RegisterTests, type TrustCard, type TrustNum } from '@/api/p5'
@@ -53,7 +52,7 @@ const frac = (x: TrustNum | null) => !x || typeof x.value !== 'number' ? null : 
 const NAV: [string, string][] = [
   ['results', 'What each result is worth'], ['rejected', 'Tried and dropped'], ['detector', 'Detector'], ['positions', 'Pole & light positions'],
   ['gate1', 'Building position (Gate 1)'], ['signs', 'Which building a sign belongs to'], ['register-tests', 'Register tests (planted mistakes)'], ['matching', 'Register matching (notebook)'], ['cost', 'Cost: routed vs all-VLM'],
-  ['consistency', 'Stored vs computed'], ['gap-checks', 'Gap length checks'], ['osm', 'OpenStreetMap cross-checks'], ['overture', 'Overture Places cross-check'], ['limits', 'Limits of this data'], ['questions', 'How questions are answered'],
+  ['consistency', 'Stored vs computed'], ['gap-checks', 'Gap length checks'], ['osm', 'OpenStreetMap cross-checks'], ['limits', 'Limits of this data'], ['questions', 'How questions are answered'],
 ]
 
 /** D42/D43: caught / missed / false alarms per planted mistake kind, and pairing by location, per area (computed) */
@@ -245,10 +244,6 @@ export default function Trust() {
             <div className="mt-4"><OsmLevelsSummary area={area?.slug ?? null} /></div>
           </Sec>
 
-          <Sec id="overture" title={`Overture Places cross-check · ${area ? shortArea(area.name) : ''}`}
-            lead="Overture Places (open data, not an official register) as a second real reference for the business names we read. A cross-check, not accuracy: nothing here changes our results.">
-            <OverturePlacesSummary area={area?.slug ?? null} />
-          </Sec>
 
           <Sec id="limits" title="Limits of this data">
             <ul className="t-small space-y-2">

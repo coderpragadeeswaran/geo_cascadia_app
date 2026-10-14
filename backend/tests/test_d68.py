@@ -52,7 +52,9 @@ def test_coverage_sentence_and_layer(online, offline):
         a = c.get("/areas/ward29").json()["overture_coverage"]
         # Y = buildings visible from the street (fix 1); the first estimate (all within 40 m) is the smaller line
         assert a["available"] and a["x_analysed"] == 373 and a["y_overture"] > a["y_visible"] >= a["x_visible"] > 0
-        assert a["sentence"] == f"We checked {a['x_visible']:,} of about {a['y_visible']:,} buildings visible from these streets (Overture estimate)."
+        assert a["sentence"] == f"373 checked · about {a['y_visible']:,} visible from these streets (Overture estimate)."   # D69
+        o = a["ours_vs_visible"]                                      # D69: every checked building accounted for
+        assert o["visible"] + o["behind"] + o["no_overture"] == 373 and str(o["behind"]) in a["how"]
         assert a["within_line"] == f"{a['y_overture']:,} buildings within 40 m, including those behind the front row."
         assert a["x_visible"] + a["missed"] == a["y_visible"]
         assert sum(r["n"] for r in a["reasons"]) == a["missed"]
@@ -77,49 +79,51 @@ def test_generic_containment_is_blocked():
         assert {"traders", "studio", "service", "motors"} <= set(json.load(f)["generic_words"]["words"])
 
 
-def test_places_counts_add_up(offline):
-    p = offline.get("/areas/ward29/overture").json()["places"]
+def test_places_matching_kept_in_the_file_only(offline):
+    """D69: the matching stays in overture.json (rules unchanged, counts add up) but the API no longer serves it"""
+    with open(os.path.join(AREAS_DIR, "ward29", "overture.json"), encoding="utf-8") as f:
+        p = json.load(f)["places"]
     n = p["counts"]
-    assert p["available"] and p["label"] == "Overture Places (open data, not an official register)"
     assert n["same_business"] + n["near_different_name"] + n["only_ours"] == n["ours_compared"]
     assert n["same_business"] + n["near_different_name"] + n["only_overture"] == n["overture"]
     assert all(m["distance_m"] <= 40 and m["name_similarity"] >= 0.8 for m in p["same_business"])
-    assert all(m["distance_m"] <= 15 for m in p["near_different_name"])
+    o = offline.get("/areas/ward29/overture").json()
+    assert "places" not in o and "recall" not in o
 
 
-def test_drawer_line_and_question(online, offline):
-    p = offline.get("/areas/ward29/overture").json()["places"]
-    b = next(m for m in p["same_business"] if m["ours"]["kind"] == "building")
+def test_no_drawer_line_and_no_question(online, offline):
+    """D69: no "Also in Overture Places" in the drawer; "Businesses not / also in Overture" is not an Overture answer"""
+    with open(os.path.join(AREAS_DIR, "ward29", "overture.json"), encoding="utf-8") as f:
+        b = next(m for m in json.load(f)["places"]["same_business"] if m["ours"]["kind"] == "building")
     for c in (online, offline):
-        d = c.get(f"/buildings/ward29/{b['ours']['id']}").json()["overture_place"]
-        assert d["outcome"] == "same" and d["name"] == b["overture"]["name"]
-        n = next(m for m in p["near_different_name"] if m["ours"]["kind"] == "building")      # fix 3: not in the drawer
-        assert c.get(f"/buildings/ward29/{n['ours']['id']}").json()["overture_place"] is None
-        r = c.post("/query", json={"area": "ward29", "text": "Businesses not in Overture"}).json()
-        assert r["intent"] == "overture_businesses" and r["total"] == p["counts"]["only_ours"]
-        f = c.post("/query", json={"area": "ward29", "filters": {"intent": "overture_businesses", "overture": "only_overture"}}).json()
-        assert f["total"] == p["counts"]["only_overture"] and all(x["kind"] == "overture" for x in f["rows"])
+        assert "overture_place" not in c.get(f"/buildings/ward29/{b['ours']['id']}").json()
+        for q in ("Businesses not in Overture", "Businesses also in Overture"):
+            r = c.post("/query", json={"area": "ward29", "text": q}).json()
+            assert r.get("intent") != "overture_businesses"
+        f = c.post("/query", json={"area": "ward29", "filters": {"intent": "overture_businesses", "overture": "only_ours"}})
+        assert f.status_code == 422
 
 
-def test_recall_check(online, offline):
+def test_signs_read_line(online, offline):
+    """D69: the one line kept on Under the Hood > Signs read"""
+    with open(os.path.join(AREAS_DIR, "ward29", "overture.json"), encoding="utf-8") as f:
+        n = json.load(f)["places"]["recall"]["by_where"]["in_analysed"]
     for c in (online, offline):
         h = c.get("/areas/ward29/hood").json()["overture"]
-        r, n = h["recall"], h["places"]["counts"]
-        assert r["available"] and r["not_named"] == n["overture"] - n["same_business"]
-        assert sum(x["n"] for x in r["by_where"]) == r["not_named"]
-        assert "not an official register" in r["note"]
-        assert h["places"]["near_label"].startswith("an Overture place at this building with a different name")
+        assert "places" not in h and "recall" not in h
+        assert h["signs_unread"]["line"] == f"{n} businesses listed in Overture sit inside buildings we analysed, but we did not read their sign."
 
 
 def test_report_column_and_attribution(offline):
     from app import report
-    assert "In Overture Places" in report.BUILDING_COLS and "Overture Maps Foundation" in report.FOOTER
+    assert "In Overture Places" not in report.BUILDING_COLS and "Overture Maps Foundation" in report.FOOTER   # D69
     r = offline.get("/areas/ward29/report.xlsx")
     assert r.status_code == 200
     import io
     from openpyxl import load_workbook
     wb = load_workbook(io.BytesIO(r.content))
     about = [str(c.value) for row in wb["About"].iter_rows() for c in row if c.value is not None]
-    assert any("buildings visible from these streets" in x for x in about) and "© Overture Maps Foundation" in about
+    assert any("visible from these streets" in x for x in about) and "© Overture Maps Foundation" in about
     head = [c.value for c in next(wb["Buildings with findings"].iter_rows(max_row=1))]
-    assert "In Overture Places" in head
+    assert "In Overture Places" not in head
+    assert not any("Overture shops, offices" in x for x in about)

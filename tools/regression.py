@@ -25,6 +25,7 @@ import argparse
 import datetime as dt
 import io
 import json
+import re
 import os
 import subprocess
 import sys
@@ -59,10 +60,7 @@ QUESTIONS = [
     ("Businesses not in OpenStreetMap", {"intent": "osm_businesses", "osm": "camera_only"}, 131, None),
     # ui-polish-2 (D59, an intended addition): the pairs (9 in the Sep run, 10 in the D64 re-run), renamed "near each other (location only)"; no name matches
     ("Businesses near an OpenStreetMap point", {"intent": "osm_businesses", "osm": "matched"}, 10, None),
-    # D68 (an intended addition): our business names vs Overture Places (open data, not an official register)
-    ("Businesses not in Overture", {"intent": "overture_businesses", "overture": "only_ours"}, 55, None),
-    ("Overture places not seen by the camera", {"intent": "overture_businesses", "overture": "only_overture"}, 103, None),
-    ("Businesses also in Overture", {"intent": "overture_businesses", "overture": "same_business"}, 4, None),   # 5 -> 4: generic-word rule (D68 fix 2)
+    # D68's three Overture Places questions were removed with the feature (D69)
 ]
 INSIDE = ("Sakthi Main Road (Coimbatore, local map data)", 11.042553, 76.9841361)
 OUTSIDE = ("a road in Erode (outside the four cities: OpenStreetMap's public servers)", 11.3410, 77.7172)
@@ -100,6 +98,41 @@ class Section:
 
     def done(self, extra=""):
         RESULT[self.key] = ("PASS" if not self.fails else f"FAIL ({self.fails})") + (f" — {extra}" if extra else "")
+
+
+# ------------------------------------------------------------------------------------------------ D69: signed in
+# Every API call carries the session of the Head office whose corporation owns the area it names (CCMC by default), so the
+# run sees exactly what Head office sees. Passwords: data/org/demo_users.local.json (git-ignored, tools/seed_org.py).
+HEADS = ("commissioner", "trichy.commissioner", "tiruppur.commissioner", "madurai.commissioner")
+_SESS = {"cookie": {}, "area": {}}
+_REAL = {m: getattr(requests, m) for m in ("get", "post", "patch", "put", "delete")}
+
+
+def sign_in():
+    with open(os.path.join(ROOT, "data", "org", "demo_users.local.json"), encoding="utf-8") as f:
+        pw = json.load(f)
+    for u in HEADS:
+        r = _REAL["post"](f"{API}/auth/login", json={"username": u, "password": pw[u]["password"]}, timeout=30)
+        r.raise_for_status()
+        _SESS["cookie"][u] = r.cookies.get("gc_session")
+        for a in _REAL["get"](f"{API}/areas", cookies={"gc_session": _SESS["cookie"][u]}, timeout=120).json()["areas"]:
+            _SESS["area"][a["slug"]] = u
+    say(f"signed in as Head office of {len(HEADS)} corporations ({len(_SESS['area'])} areas)")
+
+    def wrap(m):
+        def call(url, **kw):
+            if url.startswith(API) and _SESS["cookie"]:
+                path = url[len(API):]
+                hit = re.match(r"^/(?:areas|buildings|assets)/([a-z0-9_]+)", path)
+                area = hit.group(1) if hit else None
+                body = kw.get("json")
+                area = area or (body.get("area") if isinstance(body, dict) else None)
+                area = area or (re.search(r"[?&]area=([a-z0-9_]+)", path) or [None, None])[1]
+                kw.setdefault("cookies", {"gc_session": _SESS["cookie"][_SESS["area"].get(area, HEADS[0])]})
+            return _REAL[m](url, **kw)
+        return call
+    for m in _REAL:
+        setattr(requests, m, wrap(m))
 
 
 def get(path, **kw):
@@ -345,7 +378,9 @@ def _check_gis(s, slug, q, name, wb):
 
 def section_d():
     s = Section("D", "reports: PDF + Excel for every area and one street")
-    areas = get("/areas").json()["areas"]
+    # D69: every area, each read by the Head office of its corporation (no single user sees all four corporations)
+    areas = list({a["slug"]: a for u in HEADS for a in _REAL["get"](f"{API}/areas", cookies={"gc_session": _SESS["cookie"][u]},
+                                                                      timeout=120).json()["areas"]}.values())
     for a in areas:
         slug = a["slug"]
         kpi = dict(get(f"/areas/{slug}").json()["dashboard"]["kpi"])
@@ -468,6 +503,7 @@ def main():
     except requests.RequestException as e:
         say(f"API or web app not reachable ({type(e).__name__}). Start T1 (API :8000) and T2 (npm run build; npx vite preview --port 5173).")
         sys.exit(2)
+    sign_in()                                                       # D69
     want = set(a.only.upper()) if a.only else set("ABCD" if a.quick else "ABCDEF")
     for k, fn in (("A", section_a), ("B", section_b), ("C", section_c), ("D", section_d), ("E", section_e), ("F", section_f)):
         if k in want:

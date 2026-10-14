@@ -29,13 +29,142 @@ def ward29():
     return raw_export("ward29")
 
 
+# D69: tests sign in. Each role gets a pytest user (removed at the end of the session); the `online` client signs every
+# request in as the Head office of the corporation that owns the area the request names (CCMC when it names none).
+TEST_USERS = {  # user name: (role, corporation, zone)
+    "pytest.head.ccmc": ("head", "ccmc", None), "pytest.head.tcmc": ("head", "tcmc", None),
+    "pytest.head.tpcmc": ("head", "tpcmc", None), "pytest.head.mcmc": ("head", "mcmc", None),
+    "pytest.zonal.north": ("zonal", "ccmc", "ccmc_north"), "pytest.zonal.south": ("zonal", "ccmc", "ccmc_south"),
+    "pytest.field.north": ("field", "ccmc", "ccmc_north"), "pytest.field.north2": ("field", "ccmc", "ccmc_north"),
+    "pytest.field.south": ("field", "ccmc", "ccmc_south"),
+    # the review test area is a copy of the Tiruppur run: decisions in the role tests are made there
+    "pytest.zonal.tpcmc": ("zonal", "tpcmc", "tpcmc_unassigned"), "pytest.field.tpcmc": ("field", "tpcmc", "tpcmc_unassigned"),
+}
+ZONES_FILE = os.path.join(ROOT, "data", "org", "zones.json")
+
+
+def _area_corp():
+    with open(ZONES_FILE, encoding="utf-8") as f:
+        m = {slug: z.split("_")[0] for slug, z in json.load(f)["areas"].items()}
+    m["pytest_review_items"] = "tpcmc"                       # a copy of the Tiruppur run
+    return m
+
+
+AREA_CORP = _area_corp()
+_AREA_IN_PATH = __import__("re").compile(r"^/(?:areas|buildings|assets)/([a-z0-9_]+)")
+_ITEM_IN_PATH = __import__("re").compile(r"^/review/(\d+)")
+
+
+class SignedIn:
+    """a TestClient that sends the session cookie of the right Head office with every request (or of `as_user`)"""
+
+    def __init__(self, client, tokens, as_user=None):
+        self._c, self._tok, self._as = client, tokens, as_user
+
+    def __getattr__(self, k):
+        return getattr(self._c, k)
+
+    def as_user(self, username):
+        return SignedIn(self._c, self._tok, username)
+
+    def anonymous(self):
+        return SignedIn(self._c, self._tok, "")
+
+    def all_areas(self):
+        """D69: no user sees every corporation; the union of the four Head offices' area lists"""
+        out = {}
+        for corp in ("ccmc", "tcmc", "tpcmc", "mcmc"):
+            for a in self.as_user(f"pytest.head.{corp}").get("/areas").json()["areas"]:
+                out[a["slug"]] = a
+        return list(out.values())
+
+    def _user_for(self, url, kw):
+        if self._as is not None:
+            return self._as
+        path, _, qs = str(url).partition("?")
+        m = _AREA_IN_PATH.match(path)
+        area = m.group(1) if m else None
+        params = kw.get("params") or {}
+        area = area or (params.get("area") if isinstance(params, dict) else None)
+        area = area or next((v.split("&")[0] for k, v in (x.split("=", 1) for x in qs.split("&") if "=" in x) if k == "area"), None)
+        body = kw.get("json")
+        area = area or (body.get("area") if isinstance(body, dict) else None)
+        item = _ITEM_IN_PATH.match(path)
+        if item and not area:                                # /review/{id}...: the item's area
+            with self._c.app.state.data.pool.connection() as db:
+                row = db.execute("select a.slug from review_items r join areas a on a.id = r.area_id where r.id = %s",
+                                 (int(item.group(1)),)).fetchone()
+            area = row[0] if row else None
+        return f"pytest.head.{self._corp(area)}"
+
+    def _corp(self, slug):
+        """the corporation the APP gives the area (zones.json, else the city its box lies in); CCMC when unknown"""
+        if not slug:
+            return "ccmc"
+        app = self._c.app
+        o = app.state.org
+        try:
+            o.ensure(app.state.data.pool)
+            z = o.zone_of(slug)
+            if z is None and slug not in o.fallback:
+                b, _ = app.state.data.read(lambda s: s.bundle(slug))
+                z = o.zone_of(slug, b) if b else None
+        except Exception:                                    # noqa: BLE001
+            z = None
+        return o.corp_of(z) or AREA_CORP.get(slug, "ccmc")
+
+    def request(self, method, url, **kw):
+        user = self._user_for(url, kw)
+        headers = dict(kw.pop("headers", None) or {})
+        if user and "cookie" not in {h.lower() for h in headers}:
+            headers["Cookie"] = f"gc_session={self._tok[user]}"
+        self._c.cookies.clear()
+        return self._c.request(method, url, headers=headers, **kw)
+
+    def get(self, url, **kw): return self.request("GET", url, **kw)
+    def post(self, url, **kw): return self.request("POST", url, **kw)
+    def put(self, url, **kw): return self.request("PUT", url, **kw)
+    def patch(self, url, **kw): return self.request("PATCH", url, **kw)
+    def delete(self, url, **kw): return self.request("DELETE", url, **kw)
+
+
 @pytest.fixture(scope="session")
-def online():
-    app = create_app(Settings())
+def test_passwords():
+    import secrets
+    return {u: secrets.token_urlsafe(14) for u in TEST_USERS}
+
+
+@pytest.fixture(scope="session")
+def online(test_passwords):
+    from app import auth
+    s = Settings()
+    from app.settings import points_at_live
+    assert not points_at_live(s.database_url, s.supabase_url), "tests never run on the live project"
+    app = create_app(s)
     with TestClient(app) as c:
         if not app.state.data.probe():
             pytest.skip(f"database unreachable ({app.state.data.last_error}) — online tests skipped")
-        yield c
+        with app.state.data.pool.connection() as db:
+            for u, (role, corp, zone) in TEST_USERS.items():
+                db.execute("""insert into users (username, name, title, role, corporation_id, zone_id, password_hash)
+                              values (%s, %s, 'pytest', %s, %s, %s, %s)
+                              on conflict (username) do update set password_hash = excluded.password_hash, active = true,
+                              role = excluded.role, corporation_id = excluded.corporation_id, zone_id = excluded.zone_id,
+                              name = excluded.name""",
+                           # Head office decisions keep the P5 marker name 'test' (rows written by tests)
+                           (u, "test" if role == "head" else u, role, corp, zone, auth.hash_password(test_passwords[u])))
+        tokens = {}
+        for u in TEST_USERS:
+            r = c.post("/auth/login", json={"username": u, "password": test_passwords[u]})
+            assert r.status_code == 200, r.text
+            tokens[u] = r.cookies.get("gc_session")
+        c.cookies.clear()
+        yield SignedIn(c, tokens)
+        with app.state.data.pool.connection() as db:
+            # review_events is append-only, so a user who decided anything is switched off, not deleted
+            db.execute("update review_items set assigned_to = null where assigned_to in (select id from users where username like 'pytest.%%')")
+            db.execute("delete from sessions where user_id in (select id from users where username like 'pytest.%%')")
+            db.execute("update users set active = false where username like 'pytest.%%'")
 
 
 @pytest.fixture(scope="session")

@@ -53,7 +53,7 @@ export function AskBar() {
   }
 
   return (
-    <div className="relative min-w-0 flex-1">
+    <div className="relative min-w-[260px] flex-1">
       <form role="search" onSubmit={(e) => { e.preventDefault(); ask(text) }} className="field flex h-9 items-center gap-2.5">
         {busy ? <Loader2 className="size-4 shrink-0 animate-spin sodium" /> : <Search className="size-4 shrink-0 sodium" />}
         <input ref={input} value={text} onChange={(e) => setText(e.target.value)} aria-label="Ask a question about this area"

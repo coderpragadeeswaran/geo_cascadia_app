@@ -20,7 +20,7 @@ import { EvidenceViews } from '@/components/EvidenceViews'
 import { GeoMini, type MiniPoint } from '@/components/GeoMini'
 import { ObjectMini } from '@/components/ObjectMini'
 import { AnswerButtons, NoBox, QuestionBlock, ReviewerSays } from '@/components/ReviewAsk'
-import { ReviewerDialog } from '@/components/ReviewerName'
+import { AssignTo } from '@/components/AssignTo'
 import { assetRegLabel, matchLabel, reviewLabel, reviewReasons, useLabel } from '@/lib/labels'
 import { DONE_LABEL, patchReviewCaches, PHOTO_MAX_MB, PHOTO_TYPES, photoProblem, saveDecision, undoDecision, type Decision, type ReviewEvent } from '@/lib/review'
 import { miniStreets } from '@/lib/mini'
@@ -66,7 +66,7 @@ export default function Review() {
   const [appeal, setAppeal] = useState(false)
   const [noOpen, setNoOpen] = useState(false)            // D59: the No box (right value + note) is open
   const [msg, setMsg] = useState<string | null>(null)
-  const [askName, setAskName] = useState(!reviewer)
+  const askName = false                                   // D69: the reviewer is the signed-in user (no typed name)
   const [help, setHelp] = useState(false)
   const [session, setSession] = useState(readSession)
   const [flash, setFlash] = useState<{ lat: number; lon: number; status: string; key: number } | null>(null)
@@ -144,7 +144,7 @@ export default function Review() {
   const decide = useCallback(async (action: Decision, opts: { corrected?: Corrected | null; noNote?: string } = {}) => {
     const item = curRef.current
     if (!item?.id || offline || lock.current) return
-    if (!reviewer) { setAskName(true); return }
+    if (!reviewer) return
     if (action === 'appeal' && !note.trim()) { setAppeal(true); return }
     const bad = action === 'appeal' ? photoProblem(photo) : null
     if (bad) { setMsg(bad); return }
@@ -254,8 +254,7 @@ export default function Review() {
           <h1 className="t-title mt-1" aria-live="polite">{focus && focus.area === area ? `${fmt.format(base.length)} sent from Explore · ${fmt.format(waiting)} waiting` : `${fmt.format(waiting)} waiting`}</h1>
           {focus && focus.area === area && <p className="t-small ink2 mt-1">“{focus.label}” · <button className="link" onClick={() => useUi.setState({ reviewFocus: null })}>show the whole queue</button></p>}
           <p className="t-small ink2 mt-1 flex flex-wrap items-center gap-x-2">
-            <span className="inline-flex items-center gap-1"><UserRound className="size-3.5" aria-hidden />{reviewer ? <>Reviewing as <b className="text-ink">{reviewer}</b></> : 'No name yet'}</span>
-            <button className="link" onClick={() => setAskName(true)}>{reviewer ? 'change' : 'add'}</button>
+            <span className="inline-flex items-center gap-1"><UserRound className="size-3.5" aria-hidden />Reviewing as <b className="text-ink">{reviewer ?? '…'}</b> (signed in)</span>
           </p>
           <p className="t-small ink3 mt-0.5">This session: {plural(session.n, 'decision')}{mins && session.n ? ` · ${fmt1.format(session.n / mins)} per minute` : ''}</p>
           {offline && <p className="t-small mt-2 sodium">Offline — read-only. Decisions can’t be saved until the database is back.</p>}
@@ -309,6 +308,7 @@ export default function Review() {
           {a && <p className="t-small">{a.method === 'triangulated' ? 'Pinpointed' : 'Approximate position'} · {assetRegLabel(a.register?.status, true)} <span className="ink3">(synthetic register)</span></p>}
           <div className="t-small ink3">Status: <span style={{ color: STATUS_COLOR[cur.status] }}>{cur.status === 'pending' ? reviewLabel(cur.status) : `Answered ${answerOf(cur.status)}`}</span>{cur.status !== 'pending' && cur.reviewer ? ` by ${cur.reviewer}` : ''}{cur.note ? ` · note: ${cur.note}` : ''}
             <ReviewerSays corrected={cur.corrected} /></div>
+          <AssignTo row={cur} />
           <div className="grid min-w-0 gap-1.5" aria-busy={busy}>
             {offline && <p className="t-small sodium">Offline — read-only</p>}
             <AnswerButtons keys busy={saving === 'approve' ? 'yes' : saving === 'reject' ? 'no' : null} disabled={offline || busy} onYes={() => decide('approve')} onNo={sayNo} />
@@ -340,7 +340,6 @@ export default function Review() {
           {cur.id != null && <History id={cur.id} busy={busy} onUndo={(ev) => undoEvent(cur.id!, ev.id, title(cur), keyOf(cur))} />}
         </>}
       </aside>
-      {askName && <ReviewerDialog onClose={() => setAskName(false)} />}
       {help && <Shortcuts onClose={() => setHelp(false)} />}
     </div>
   )

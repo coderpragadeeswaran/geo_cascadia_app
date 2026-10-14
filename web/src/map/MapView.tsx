@@ -137,8 +137,7 @@ function DeckLayers({ introDone }: { introDone: boolean }) {
   const drive = useDriveMark()
   // extras 3: OpenStreetMap's own shop points, only while a "businesses vs OpenStreetMap" question is on screen
   const q = useUi((s) => s.query)
-  const osmPoints = useMemo(() => (q?.intent === 'osm_businesses' && queryApplies(q) ? q.osm?.points ?? null
-    : q?.intent === 'overture_businesses' && queryApplies(q) ? q.overture?.points ?? null : null), [q])   // D68: Overture's places, same square tags
+  const osmPoints = useMemo(() => (q?.intent === 'osm_businesses' && queryApplies(q) ? q.osm?.points ?? null : null), [q])
   const { data: camB } = useCameraBuildings(area)
   // D68: Overture outlines we did not check, fetched only when the layer is switched on
   const ovOn = useUi((s) => s.layers.overtureMissed)

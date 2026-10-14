@@ -1,0 +1,489 @@
+"""D69: sign-in and roles modelled on a Tamil Nadu city corporation (Corporation -> Zones -> analysed areas).
+
+- Head office (Commissioner / Deputy / Assistant Commissioner, Revenue): its whole corporation; Analyse, job approval,
+  reports, users, zone assignments.
+- Zonal office (Zonal Assistant Commissioner, Assistant Revenue Officer): the areas of its zone; review and assign review
+  items to its Field users; its zone's reports. No Analyse, no users.
+- Field (Bill Collector, Revenue Inspector): only the review items assigned to it, and Yes / No / Not sure on them.
+
+Every rule is enforced HERE, on the API: `guard` runs for every request and looks the route up in POLICY. A route that is
+not in POLICY is refused (deny by default; tests/test_d69_roles.py checks that every route has a rule). Worker routes
+keep their own X-Worker-Token. Passwords are bcrypt hashes; a session is a random token in an httpOnly, SameSite=Lax
+cookie, stored server-side as its SHA-256 with an 8-hour expiry. Failed sign-ins are rate-limited.
+
+Offline (database down): nobody can sign in. Requests get the OFFLINE principal: the existing read-only area views only
+(no review, jobs, users, settings), as before D69 for those reads.
+"""
+import hashlib
+import json
+import logging
+import os
+import secrets
+import threading
+import time
+from dataclasses import dataclass
+from typing import Optional
+
+import bcrypt
+from fastapi import HTTPException, Request
+
+log = logging.getLogger("geo_cascadia")
+
+COOKIE = "gc_session"
+SESSION_HOURS = 8
+FAIL_MAX = 5                    # failed sign-ins per user name within FAIL_WINDOW_S
+FAIL_MAX_IP = 20                # ... and per address (an office shares one address: a higher limit)
+FAIL_WINDOW_S = 15 * 60
+SESSION_CACHE_S = 60            # a session is re-read from the database at most once a minute (sign-out clears it at once)
+ROLE_LABEL = {"head": "Head office", "zonal": "Zonal office", "field": "Field"}
+
+
+# ------------------------------------------------------------------------------------------------ passwords, tokens
+def hash_password(pw: str) -> str:
+    return bcrypt.hashpw(pw.encode("utf-8"), bcrypt.gensalt(12)).decode("ascii")
+
+
+def check_password(pw: str, h: str) -> bool:
+    try:
+        return bcrypt.checkpw(pw.encode("utf-8"), h.encode("ascii"))
+    except (ValueError, TypeError):
+        return False
+
+
+_DUMMY = None
+
+
+def dummy_check(pw):
+    """same cost as a real check when the user name is unknown (no timing hint that a name exists)"""
+    global _DUMMY
+    _DUMMY = _DUMMY or hash_password(secrets.token_urlsafe(12))
+    check_password(pw, _DUMMY)
+
+
+def token_hash(token: str) -> str:
+    return hashlib.sha256(token.encode("utf-8")).hexdigest()
+
+
+# ------------------------------------------------------------------------------------------------ the signed-in user
+@dataclass
+class Principal:
+    role: str                                   # head | zonal | field | offline
+    id: Optional[int] = None
+    username: Optional[str] = None
+    name: Optional[str] = None
+    title: Optional[str] = None
+    corporation_id: Optional[str] = None
+    zone_id: Optional[str] = None
+    corporation_name: Optional[str] = None
+    zone_name: Optional[str] = None
+    expires_at: float = 0.0
+
+    def public(self):
+        return {"id": self.id, "username": self.username, "name": self.name, "title": self.title, "role": self.role,
+                "role_label": ROLE_LABEL.get(self.role, self.role), "corporation_id": self.corporation_id,
+                "corporation_name": self.corporation_name, "zone_id": self.zone_id, "zone_name": self.zone_name}
+
+
+OFFLINE = Principal(role="offline", name="Offline (read only)")
+
+
+# ------------------------------------------------------------------------------------------------ failed sign-ins
+class RateLimit:
+    def __init__(self, max_fails=FAIL_MAX, window_s=FAIL_WINDOW_S, max_ip=FAIL_MAX_IP):
+        self.max, self.max_ip, self.window, self._f, self._lock = max_fails, max_ip, window_s, {}, threading.Lock()
+
+    def _recent(self, key, now):
+        xs = [t for t in self._f.get(key, []) if now - t < self.window]
+        self._f[key] = xs
+        return xs
+
+    def wait_s(self, *keys):
+        """seconds until another try is allowed (0 = allowed now)"""
+        now = time.monotonic()
+        with self._lock:
+            w = 0.0
+            for k in keys:
+                xs = self._recent(k, now)
+                n = self.max_ip if k.startswith("ip:") else self.max
+                if len(xs) >= n:
+                    w = max(w, self.window - (now - xs[-n]))
+            return w
+
+    def fail(self, *keys):
+        now = time.monotonic()
+        with self._lock:
+            for k in keys:
+                self._recent(k, now).append(now)
+
+    def reset(self, *keys):
+        with self._lock:
+            for k in keys:
+                self._f.pop(k, None)
+
+
+# ------------------------------------------------------------------------------------------------ corporations, zones
+ORG_FILE = ("org", "zones.json")
+
+
+class Org:
+    """corporations, zones and the area -> zone map (database; data/org/zones.json is the editable seed). An area that is
+    in neither falls to the 'Unassigned' zone of the corporation whose city it lies in (D53 city boxes), else none."""
+
+    def __init__(self, data_dir):
+        self.path = os.path.join(data_dir, *ORG_FILE)
+        self._lock = threading.Lock()
+        self.loaded = 0.0
+        self.corps, self.zones, self.areas, self.fallback, self.cities = {}, {}, {}, {}, []
+
+    def load(self, pool):
+        with pool.connection() as c:
+            corps = {r[0]: {"id": r[0], "name": r[1], "city": r[2]} for r in c.execute("select id, name, city from corporations")}
+            zones = {r[0]: {"id": r[0], "corporation_id": r[1], "name": r[2], "ord": r[3]}
+                     for r in c.execute("select id, corporation_id, name, ord from zones")}
+            areas = dict(c.execute("select area_slug, zone_id from area_zones").fetchall())
+            try:                                            # the D53 city boxes (s, w, n, e); none without migration 008
+                cities = c.execute("select city, ST_YMin(box), ST_XMin(box), ST_YMax(box), ST_XMax(box) from map_cities").fetchall()
+            except Exception:                               # noqa: BLE001
+                cities = []
+        with self._lock:
+            self.corps, self.zones, self.areas, self.cities, self.loaded = corps, zones, areas, cities, time.monotonic()
+
+    def ensure(self, pool):
+        """reload at most every 5 minutes (a Settings change reloads at once); raises when the database is down"""
+        if pool is not None and (not self.loaded or time.monotonic() - self.loaded > 300):
+            self.load(pool)
+
+    def zone_of(self, slug, bundle=None):
+        z = self.areas.get(slug)
+        if z:
+            return z
+        if slug in self.fallback:
+            return self.fallback[slug]
+        if bundle is None:
+            return None
+        if not self.cities:                                  # not loaded yet: decide later, never cache a guess
+            return None
+        w, s, e, n = bundle["bbox"]
+        la, lo = (s + n) / 2, (w + e) / 2
+        city = next((c for c, bs, bw, bn, be in self.cities if bs <= la <= bn and bw <= lo <= be), None)
+        corp = next((c for c in self.corps.values() if city and c["city"] == city), None)
+        z = f"{corp['id']}_unassigned" if corp else None
+        self.fallback[slug] = z
+        return z
+
+    def corp_of(self, zone_id):
+        return (self.zones.get(zone_id) or {}).get("corporation_id")
+
+    def write_file(self):
+        """keep data/org/zones.json in step with a change made in the app"""
+        try:
+            with open(self.path, encoding="utf-8") as f:
+                doc = json.load(f)
+        except (OSError, ValueError):
+            doc = {}
+        doc["areas"] = dict(sorted(self.areas.items()))
+        tmp = self.path + ".tmp"
+        with open(tmp, "w", encoding="utf-8") as f:
+            json.dump(doc, f, ensure_ascii=False, indent=2)
+            f.write("\n")
+        os.replace(tmp, self.path)
+
+
+# ------------------------------------------------------------------------------------------------ sessions
+class Sessions:
+    def __init__(self):
+        self._cache, self._lock = {}, threading.Lock()
+
+    def forget(self, th=None, user_id=None):
+        with self._lock:
+            if th:
+                self._cache.pop(th, None)
+            if user_id is not None:
+                for k in [k for k, (p, _) in self._cache.items() if p.id == user_id]:
+                    self._cache.pop(k, None)
+
+    def lookup(self, pool, org, token):
+        th = token_hash(token)
+        now = time.time()
+        with self._lock:
+            hit = self._cache.get(th)
+        if hit and now - hit[1] < SESSION_CACHE_S and hit[0].expires_at > now:
+            return hit[0]
+        with pool.connection() as c:
+            row = c.execute("""select u.id, u.username, u.name, u.title, u.role, u.corporation_id, u.zone_id,
+                                      extract(epoch from s.expires_at)
+                               from sessions s join users u on u.id = s.user_id
+                               where s.token_hash = %s and s.expires_at > now() and u.active""", (th,)).fetchone()
+        if not row:
+            self.forget(th)
+            return None
+        p = principal_from(row, org)
+        with self._lock:
+            self._cache[th] = (p, now)
+        return p
+
+    def create(self, pool, user_id):
+        token = secrets.token_urlsafe(32)
+        with pool.connection() as c:
+            c.execute("delete from sessions where expires_at < now() - interval '1 day'")
+            c.execute("insert into sessions (token_hash, user_id, expires_at) values (%s, %s, now() + make_interval(hours => %s))",
+                      (token_hash(token), user_id, SESSION_HOURS))
+        return token
+
+    def end(self, pool, token):
+        th = token_hash(token)
+        self.forget(th)
+        with pool.connection() as c:
+            c.execute("delete from sessions where token_hash = %s", (th,))
+
+
+def principal_from(row, org):
+    uid, username, name, title, role, corp, zone, exp = row
+    return Principal(role=role, id=uid, username=username, name=name, title=title, corporation_id=corp, zone_id=zone,
+                     corporation_name=(org.corps.get(corp) or {}).get("name"), zone_name=(org.zones.get(zone) or {}).get("name"),
+                     expires_at=float(exp or 0))
+
+
+def current(request: Request) -> Optional[Principal]:
+    """the signed-in user, OFFLINE when the database is down, or None (signed out). Cached on the request."""
+    if hasattr(request.state, "principal"):
+        return request.state.principal
+    app = request.app
+    D = app.state.data
+    p = None
+    if not D.db_online:
+        p = OFFLINE
+    else:
+        token = request.cookies.get(COOKIE)
+        if token:
+            try:
+                app.state.org.ensure(D.pool)
+                p = app.state.sessions.lookup(D.pool, app.state.org, token)
+            except Exception as e:                          # noqa: BLE001 - the database went away: read-only views
+                D.mark_offline(e)
+                p = OFFLINE
+        elif not D.probe():                                 # signed out: is it "sign in" or "nobody can sign in"?
+            p = OFFLINE
+    request.state.principal = p
+    return p
+
+
+# ------------------------------------------------------------------------------------------------ area / item access
+def area_zone(request: Request, slug):
+    org = request.app.state.org
+    z = org.zone_of(slug)
+    if z is None and slug not in org.fallback:
+        try:
+            res, _ = request.app.state.data.read(lambda s: s.bundle(slug))
+            z = org.zone_of(slug, res)
+        except Exception:                                   # noqa: BLE001
+            z = None
+    return z
+
+
+def can_area(request: Request, p: Principal, slug) -> bool:
+    if p.role == "offline":
+        return True
+    if p.role == "field":
+        return False
+    z = area_zone(request, slug)
+    if p.role == "head":
+        return z is not None and request.app.state.org.corp_of(z) == p.corporation_id
+    return z is not None and z == p.zone_id
+
+
+def visible_slugs(request: Request, p: Principal, slugs):
+    if p.role == "field":
+        return sorted({a for (_, a, _) in assigned(request, p)} & set(slugs))
+    return [s for s in slugs if can_area(request, p, s)]
+
+
+def assigned(request: Request, p: Principal):
+    """field: {(item_type, area slug, ref_id): review item id} assigned to this user (read once per REQUEST: the
+    principal itself is cached across requests, an assignment can change at any time)"""
+    got = getattr(request.state, "assigned", None)
+    if got is None:
+        D = request.app.state.data
+        with D.pool.connection() as c:
+            rows = c.execute("""select r.item_type, a.slug, r.ref_id, r.id from review_items r join areas a on a.id = r.area_id
+                                where r.assigned_to = %s""", (p.id,)).fetchall()
+        got = request.state.assigned = {(t, a, ref): i for t, a, ref, i in rows}
+    return got
+
+
+def item_area(request: Request, item_id):
+    D = request.app.state.data
+    with D.pool.connection() as c:
+        row = c.execute("""select a.slug, r.assigned_to from review_items r join areas a on a.id = r.area_id
+                           where r.id = %s""", (item_id,)).fetchone()
+    return row
+
+
+def need_item(request: Request, item_id):
+    """the review item must be in the user's zone / corporation, or (Field) assigned to them; 404 when it doesn't exist"""
+    p = need_principal(request)
+    if p.role == "offline":
+        from .store import OfflineError
+        raise OfflineError("The database is not reachable: review is not available (read only).")
+    row = item_area(request, item_id)
+    if not row:
+        raise HTTPException(404, f"review item {item_id} not found")
+    slug, assigned_to = row
+    if p.role == "field":
+        if assigned_to != p.id:
+            raise forbidden("This review item is not assigned to you.")
+    elif not can_area(request, p, slug):
+        raise forbidden("This review item is outside your " + ("corporation." if p.role == "head" else "zone."))
+    return slug
+
+
+def need_area(request: Request, slug):
+    p = need_principal(request)
+    if not can_area(request, p, slug):
+        raise forbidden(outside(p))
+    return p
+
+
+def need_principal(request: Request) -> Principal:
+    p = current(request)
+    if p is None:
+        raise HTTPException(401, detail="Sign in to use the app.")
+    return p
+
+
+def outside(p):
+    if p.role == "field":
+        return "Field users see only the review items assigned to them."
+    return "This area is outside your " + ("corporation." if p.role == "head" else "zone.")
+
+
+def forbidden(msg):
+    return HTTPException(403, detail=f"Not allowed: {msg}")
+
+
+# ------------------------------------------------------------------------------------------------ the policy table
+@dataclass(frozen=True)
+class Rule:
+    roles: frozenset = frozenset()       # head / zonal / field
+    area: Optional[str] = None           # path parameter holding the area slug: checked against the user's zone
+    offline: bool = False                # allowed for the OFFLINE principal (database down, read only)
+    field_obj: Optional[tuple] = None    # Field may call it for an assigned object: (area param, kind | kind param, id param)
+    why: str = ""                        # the plain 403 message
+    public: bool = False
+    worker: bool = False
+
+
+H, Z, F = "head", "zonal", "field"
+HZ, HZF, HO = frozenset({H, Z}), frozenset({H, Z, F}), frozenset({H})
+PUBLIC = Rule(public=True)
+WORKER = Rule(worker=True)
+VIEW = Rule(HZ, area="slug", offline=True, why="Field users see only the review items assigned to them.")
+HEAD_ONLY = Rule(HO, why="Only Head office can do this.")
+JOBS = Rule(HO, why="Only Head office can see and start analyses (Jobs).")
+REPORT = Rule(HZ, area="slug", offline=True, why="Field users can't download reports.")
+REVIEW_ITEM = Rule(HZF, why="")          # checked in the handler (need_item)
+
+
+def _view_obj(kind):
+    return Rule(HZ | {F}, area="area", offline=True, field_obj=("area", kind, "id"),
+                why="Field users see only the review items assigned to them.")
+
+
+POLICY = {
+    # meta / sign-in
+    ("GET", "/health"): PUBLIC, ("GET", "/config/public"): PUBLIC,
+    ("POST", "/auth/login"): PUBLIC, ("POST", "/auth/logout"): PUBLIC, ("GET", "/auth/me"): PUBLIC,
+    ("GET", "/docs"): PUBLIC, ("GET", "/docs/oauth2-redirect"): PUBLIC, ("GET", "/openapi.json"): PUBLIC, ("GET", "/redoc"): PUBLIC,
+    ("GET", "/mapdata"): Rule(HZ, offline=True, why="Field users see only the review items assigned to them."),
+    ("GET", "/model-card"): Rule(HZ, offline=True, why="Field users can't open Trust."),
+    # areas (listed per user in the handler)
+    ("GET", "/areas"): Rule(HZF, offline=True),
+    ("GET", "/areas/{slug}"): VIEW,
+    ("DELETE", "/areas/{slug}"): Rule(HO, area="slug", why="Only Head office can remove an analysed area."),
+    ("GET", "/areas/{slug}/geojson"): VIEW, ("GET", "/areas/{slug}/camera-buildings"): VIEW,
+    ("GET", "/areas/{slug}/street-names"): VIEW,
+    ("PUT", "/areas/{slug}/street-names"): Rule(HO, area="slug", why="Only Head office can change street names."),
+    ("GET", "/areas/{slug}/buildings"): VIEW, ("GET", "/areas/{slug}/assets"): VIEW, ("GET", "/areas/{slug}/unmapped"): VIEW,
+    ("GET", "/buildings/{area}/{id}"): _view_obj("building"), ("GET", "/assets/{area}/{id}"): _view_obj("asset"),
+    ("GET", "/areas/{slug}/imagery"): VIEW,
+    ("GET", "/areas/{slug}/evidence/{kind}/{obj_id}"): Rule(HZ | {F}, area="slug", offline=True,
+                                                            field_obj=("slug", "{kind}", "obj_id"),
+                                                            why="Field users see only the review items assigned to them."),
+    ("GET", "/photos/{pano_id}"): Rule(HZF, offline=True),
+    ("GET", "/areas/{slug}/drive"): VIEW, ("GET", "/areas/{slug}/minimap"): VIEW,
+    ("GET", "/areas/{slug}/report.pdf"): REPORT, ("GET", "/areas/{slug}/report.xlsx"): REPORT,
+    ("GET", "/areas/{slug}/report.geojson"): REPORT, ("GET", "/areas/{slug}/report.shp.zip"): REPORT,
+    ("GET", "/areas/{slug}/osm"): VIEW, ("GET", "/areas/{slug}/overture"): VIEW, ("GET", "/areas/{slug}/overture/missed"): VIEW,
+    ("GET", "/areas/{slug}/lighting"): VIEW,
+    ("GET", "/areas/{slug}/hood"): Rule(HZ, area="slug", offline=True, why="Field users can't open Under the Hood."),
+    ("GET", "/areas/{slug}/hood/examples"): Rule(HZ, area="slug", offline=True, why="Field users can't open Under the Hood."),
+    # Trust (the per-area parts are filtered to the user's areas in the handlers)
+    ("GET", "/trust"): Rule(HZ, offline=True, why="Field users can't open Trust."),
+    ("GET", "/trust/sign-links"): Rule(HZ, offline=True, why="Field users can't open Trust."),
+    ("GET", "/trust/register"): Rule(HZ, offline=True, why="Field users can't open Trust."),
+    ("GET", "/trust/consistency"): Rule(HZ, offline=True, why="Field users can't open Trust."),
+    # questions (the body's area is checked in the handler)
+    ("POST", "/query"): Rule(HZ, offline=True, why="Field users see only the review items assigned to them."),
+    # review (each item is checked in the handler: zone, or assigned to the Field user)
+    ("GET", "/review"): Rule(HZF),
+    ("GET", "/review/{item_id}"): REVIEW_ITEM, ("PATCH", "/review/{item_id}"): REVIEW_ITEM,
+    ("POST", "/review/{item_id}/undo"): REVIEW_ITEM, ("GET", "/review/{item_id}/events"): REVIEW_ITEM,
+    ("GET", "/review/{item_id}/events/{event_id}/photo"): REVIEW_ITEM, ("GET", "/review/{item_id}/photo"): REVIEW_ITEM,
+    ("POST", "/review/{item_id}/assign"): Rule(HZ, why="Only Head office and Zonal office assign review items."),
+    # organisation (D69)
+    ("GET", "/org"): Rule(HO, why="Only Head office can change settings."),
+    ("PUT", "/org/areas/{slug}"): Rule(HO, why="Only Head office can assign areas to zones."),
+    ("GET", "/org/assignees"): Rule(HZ, why="Only Head office and Zonal office assign review items."),
+    ("GET", "/org/users"): Rule(HO, why="Only Head office can manage users."),
+    ("POST", "/org/users"): Rule(HO, why="Only Head office can manage users."),
+    ("PATCH", "/org/users/{user_id}"): Rule(HO, why="Only Head office can manage users."),
+    # analyses (Analyse, the cost cap and its approval, the Jobs page)
+    ("POST", "/jobs/preview"): JOBS, ("POST", "/jobs/plan-estimate"): JOBS, ("GET", "/jobs/plan-estimate/{key}"): JOBS,
+    ("POST", "/jobs"): JOBS, ("GET", "/jobs"): JOBS, ("POST", "/jobs/clear-test"): JOBS, ("GET", "/jobs/{job_id}"): JOBS,
+    ("GET", "/jobs/{job_id}/minimap"): JOBS, ("POST", "/jobs/{job_id}/cancel"): JOBS, ("DELETE", "/jobs/{job_id}"): JOBS,
+    ("POST", "/jobs/{job_id}/approve"): Rule(HO, why="Only Head office can approve an analysis over the cost cap."),
+    ("POST", "/jobs/{job_id}/retry"): JOBS, ("GET", "/worker/status"): JOBS,
+    # the analysis worker: its own X-Worker-Token, unchanged
+    ("POST", "/worker/next"): WORKER, ("POST", "/worker/mapdata"): WORKER, ("POST", "/worker/register"): WORKER,
+    ("POST", "/worker/known"): WORKER, ("POST", "/worker/heartbeat"): WORKER, ("POST", "/worker/progress"): WORKER,
+    ("POST", "/worker/fail"): WORKER, ("POST", "/worker/result"): WORKER,
+}
+
+
+def guard(request: Request):
+    """app-wide dependency: role + zone for every route, before the handler runs"""
+    route = request.scope.get("route")
+    path = getattr(route, "path", None)
+    method = request.method
+    if method in ("HEAD", "OPTIONS"):
+        return
+    rule = POLICY.get((method, path))
+    if rule is None:
+        raise forbidden("this request is not open to any role.")
+    if rule.public or rule.worker:
+        return
+    p = current(request)
+    if p is None:
+        raise HTTPException(401, detail="Sign in to use the app.")
+    if p.role == "offline":
+        if not rule.offline:
+            from .store import OfflineError
+            raise OfflineError("The database is not reachable, so nobody can sign in: only the areas can be viewed, read "
+                               "only. Review, analyses, users and settings come back with the database.")
+        return
+    pp = request.path_params
+    if p.role not in rule.roles:
+        if p.role == "field" and rule.field_obj:
+            a_key, kind, id_key = rule.field_obj
+            kind = pp.get(kind[1:-1]) if kind.startswith("{") else kind
+            if (kind, pp.get(a_key), pp.get(id_key)) in assigned(request, p):
+                return
+        raise forbidden(rule.why or "your role can't do this.")
+    if p.role == "field" and rule.field_obj:            # Field in the role list via field_obj only
+        a_key, kind, id_key = rule.field_obj
+        kind = pp.get(kind[1:-1]) if kind.startswith("{") else kind
+        if (kind, pp.get(a_key), pp.get(id_key)) not in assigned(request, p):
+            raise forbidden(rule.why)
+        return
+    if rule.area and not can_area(request, p, pp.get(rule.area)):
+        raise forbidden(outside(p))

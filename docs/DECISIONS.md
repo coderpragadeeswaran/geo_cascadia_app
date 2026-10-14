@@ -2640,3 +2640,31 @@ Details, the full string list, numbers and limits: explainer 07, D66 entry.
 
 Old → new table, limits and files: explainer 08, D68 entry.
 
+
+## 2026-10-15 — roles and three D68 follow-ups (branch roles, test copy)
+
+### D69. Sign-in and roles (Head office / Zonal office / Field); Overture Places matching taken out of the app
+- **One "checked" number:** "373 checked · about 770 visible from these streets (Overture estimate)" everywhere (key
+  numbers, What stands out, Under the Hood, PDF / Excel). "How do we know?" accounts for every checked building: Ward 29
+  360 in Overture's visible set + 13 whose Overture outline sits behind another outline (a camera still photographed
+  them) + 0 with no outline.
+- **Overture Places matching removed from the app** (owner, 15 Oct; replaces the planned near-pair recount): no drawer
+  line, no "Businesses not / also in Overture" questions, no report column (Excel, GIS, PDF), no panels on Under the
+  Hood or Trust. Why: too few matches (4 in Ward 29) and many Overture points placed on the road. Kept: the coverage
+  score and its map layers, and one line on Under the Hood › Signs read ("26 businesses listed in Overture sit inside
+  buildings we analysed, but we did not read their sign"). The matching code and data files stay, not shown.
+- **Study (no app change):** 15 of Ward 29's 331 "in OSM, but no photo faced it" buildings (seed 69): 7 gap between
+  camera stops, 3 Overture splits one OSM building, 2 set back but first-hit, 3 other, 0 cross-street ray; 9 of the 15
+  are met first by only 1–3 street rays (seen through a narrow gap). `docs/studies/d69_not_faced/`.
+- **Roles** (migration 013; `backend/app/auth.py`, `orgapi.py`): Corporation → Zones → areas (`data/org/zones.json`,
+  editable; Settings writes it). Head office: its corporation, Analyse, job approval, reports, users, zones. Zonal
+  office: its zone, review, Assign to (its zone's Field users), its zone's reports; no Analyse, no users. Field: only the
+  items assigned to it; Yes / No / Not sure (= appeal with a note); never Jobs, Trust, Under the Hood, reports or owner
+  names. Every route has a rule in `auth.POLICY` (deny by default, checked by a test); 403 with a plain message; worker
+  routes keep X-Worker-Token. bcrypt hashes; server-side sessions, httpOnly SameSite=Lax cookie, 8 h; 5 failed
+  sign-ins per user name (20 per address) in 15 min → 429. Decisions record the signed-in user (`reviewer_user_id`);
+  older history rows unchanged.
+- **Offline:** nobody can sign in; the areas read-only only (no review, jobs, users, settings: 503 offline).
+- Demo users: `tools/seed_org.py`, passwords only in the git-ignored `data/org/demo_users.local.json`.
+
+Details, numbers, limits and files: explainer 08, D69 entry.

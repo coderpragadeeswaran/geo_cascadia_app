@@ -133,7 +133,9 @@ export interface ReviewItem {
   /** D59: the reviewer's corrected value saved with the decision (never over our value or the register) */
   corrected?: { floors?: number; use?: string; name?: string } | null
 }
-export type ReviewRow = ReviewItem & { area: string; object: Record<string, string | number | null> }
+export type ReviewRow = ReviewItem & { area: string; object: Record<string, string | number | null>
+  /** D69: the Field user the item is assigned to (null = not assigned) */
+  assigned_to?: { id: number; name: string; title: string | null } | null }
 /** How the rule-based parser read a question (docs/QUERY.md): what it understood, what it ignored, synonyms applied */
 export interface Understanding {
   status: 'ok' | 'partial' | 'not_understood'
@@ -194,9 +196,9 @@ export interface AreaDetail extends AreaCard {
   streets: { name: string; osm_name: string | null; length_m: number | null }[]
   /** run_report.json as built by tools/build_run_report.py (pipeline-internal counts; timings are from resumed runs, D1) */
   run_report: Record<string, unknown> | null
-  /** D68: "We checked X of about Y buildings along these streets (Overture estimate)" */
+  /** D68 / D69: "373 checked · about 770 visible from these streets (Overture estimate)"; `how` explains the numbers */
   overture_coverage?: { available: boolean; x_analysed?: number; y_overture?: number; missed?: number; sentence?: string; rule?: string;
-    x_visible?: number; y_visible?: number; within_line?: string;
+    x_visible?: number; y_visible?: number; within_line?: string; how?: string;
     reasons?: { key: string; label: string; n: number }[]; release?: string }
 }
 /** POST /jobs/preview: the street under a click, resolved without creating a job (design pass B §3) */

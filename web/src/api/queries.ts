@@ -1,3 +1,4 @@
+import { useCan } from './auth'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useRef } from 'react'
 import type { Position } from 'geojson'
@@ -32,6 +33,8 @@ export interface OvertureCoverage {
   y_analysed?: number; missed?: number; reasons?: OvertureReason[]; sentence?: string; rule?: string
   /** D68 fix: Y = Overture buildings visible from the streets (first outline a sideways ray hits); X = those we analysed */
   y_visible?: number; x_visible?: number; behind_front_row?: number
+  /** D69: "How do we know?" — our checked buildings vs Overture's visible set */
+  how?: string
   /** the first estimate as a smaller line: "N buildings within 40 m, including those behind the front row" */
   within_line?: string
   /** visible missed outlines by distance from the street line */
@@ -51,12 +54,11 @@ export interface OverturePlaces {
 export const useOverture = (slug: string | null) =>
   useQuery({
     queryKey: ['overture', slug],
-    queryFn: () => api<{ coverage: OvertureCoverage; places: OverturePlaces; recall: OvertureRecall; attribution: string }>(`/areas/${slug}/overture`),
+    queryFn: () => api<{ coverage: OvertureCoverage; signs_unread: OvertureSignsUnread; attribution: string }>(`/areas/${slug}/overture`),
     enabled: !!slug, staleTime: 5 * 60_000,
   })
-/** D68 fix 4: Overture businesses along these streets that our camera did not name, by where Overture's point lies */
-export interface OvertureRecall { available: boolean; not_named?: number; note?: string
-  by_where?: { key: 'in_analysed' | 'in_other_outline' | 'no_outline'; label: string; n: number }[] }
+/** D69: the one Overture Places line still shown (Under the Hood > Signs read) */
+export interface OvertureSignsUnread { available: boolean; n?: number; line?: string; attribution?: string }
 export interface OvertureMissedProps { id: string; reason: OvertureReason['key']; reason_label: string; source: string | null; visible: boolean }
 /** visible missed outlines; behind = also those behind the front row (a separate layer, off by default) */
 export const useOvertureMissed = (slug: string | null, on: boolean, behind = false) =>
@@ -82,7 +84,8 @@ export const useAssets = (slug: string | null) =>
 export const useUnmapped = (slug: string | null) =>
   useQuery({ queryKey: ['unmapped', slug], queryFn: () => api<{ rows: UnmappedBusiness[] }>(`/areas/${slug}/unmapped`).then((r) => r.rows), enabled: !!slug, staleTime: 30_000 })
 export const useReviewRows = (slug: string | null) =>
-  useQuery({ queryKey: ['review', slug], queryFn: () => api<{ rows: ReviewRow[] }>(`/review${slug ? `?area=${slug}&` : '?'}page_size=500`).then((r) => r.rows), staleTime: 10_000 })
+  useQuery({ queryKey: ['review', slug], queryFn: () => api<{ rows: ReviewRow[] }>(`/review${slug ? `?area=${slug}&` : '?'}page_size=500`).then((r) => r.rows), staleTime: 10_000,
+    enabled: !!useCan().review })                     // D69: no review offline, nor for a role without it
 
 /** extras 3 + 4: our businesses vs OpenStreetMap, and OSM building:levels vs our floor counts (GET /areas/{slug}/osm) */
 export const useOsmReference = (slug: string | null) =>
@@ -91,9 +94,7 @@ export const useObjectDetail = (area: string | null, kind: 'building' | 'asset' 
   useQuery({
     queryKey: ['detail', area, kind, id],
     queryFn: () => api<{ review_item: ReviewItem | null; building?: Building; asset?: Asset; front_wall?: FrontWall | null; position_check?: PositionCheck | null
-      floor_confidence?: FloorConfidence; osm_levels?: OsmLevels
-      /** D68: the matching Overture place (open data, not an official register), when there is one */
-      overture_place?: { name: string; category: string | null; distance_m: number; outcome: 'same'; label: string } | null }>(`/${kind === 'building' ? 'buildings' : 'assets'}/${area}/${encodeURIComponent(id!)}`),
+      floor_confidence?: FloorConfidence; osm_levels?: OsmLevels }>(`/${kind === 'building' ? 'buildings' : 'assets'}/${area}/${encodeURIComponent(id!)}`),
     enabled: !!(area && kind && id),
   })
 
@@ -141,6 +142,7 @@ export const useModelCard = () =>
 export const useActiveJobs = () =>
   useQuery({
     queryKey: ['jobs', 'active'],
+    enabled: !!useCan().jobs,                         // D69: Head office only (the API refuses everyone else)
     queryFn: () => api<{ jobs: Job[]; worker_online: boolean; worker: WorkerStatus }>('/jobs?active=1'),
     // P6: live progress and the worker light: every 5 s while a street is being analysed, else 10 s
     refetchInterval: (q) => (q.state.data?.jobs.some((j) => j.status === 'running') ? 5_000 : 10_000),

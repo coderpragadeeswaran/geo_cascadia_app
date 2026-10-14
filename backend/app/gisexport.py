@@ -28,7 +28,7 @@ LAYERS = [  # (layer / file name, table key in report.content, geometry kind)
 SHORT = {  # full column name -> Shapefile field name (<= 10 characters, unique per layer)
     "Building ID": "bldg_id", "Street": "street", "Approx. location (lat, lon)": "location", "Use seen": "use_seen",
     "Floors seen": "floors", "Floor-count confidence": "floor_conf", "OSM building:levels (cross-check)": "osm_levels",
-    "Sign text": "sign_text", "In OpenStreetMap (shops)": "in_osm", "In Overture Places": "in_overtur",
+    "Sign text": "sign_text", "In OpenStreetMap (shops)": "in_osm",
     "Confidence": "confidence", "Finding": "finding",
     "Register record (SYNTHETIC)": "reg_synth", "Review status": "review", "Google Maps": "gmaps_url",
     "Asset ID": "asset_id", "What": "what", "Position": "position",

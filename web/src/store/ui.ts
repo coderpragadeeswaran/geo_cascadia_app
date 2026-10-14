@@ -13,8 +13,8 @@ export type LayerKey =
 export type MapTypeMode = 'map' | 'satellite'
 export type { Mode }
 export type Subject = 'buildings' | 'assets' | 'unmapped'
-export type Page = 'explore' | 'review' | 'hood' | 'trust' | 'jobs'
-export const PAGES: Page[] = ['explore', 'review', 'hood', 'trust', 'jobs']
+export type Page = 'explore' | 'review' | 'hood' | 'trust' | 'jobs' | 'settings'   // D69: settings = Head office only
+export const PAGES: Page[] = ['explore', 'review', 'hood', 'trust', 'jobs', 'settings']
 
 export interface Camera { lat: number; lng: number; zoom: number; heading: number; tilt: number; bounds: [number, number, number, number] | null }
 

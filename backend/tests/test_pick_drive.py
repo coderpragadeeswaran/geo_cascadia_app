@@ -61,8 +61,11 @@ def test_busy_overpass_offers_the_nearest_analysed_street_or_says_busy(no_overpa
         streetpick.pick(str(tmp_path), BUNDLES, 11.1, 77.0)               # far from every analysed street
 
 
-def test_preview_endpoint_uses_the_picker(client, no_overpass):
+def test_preview_endpoint_uses_the_picker(online, offline, no_overpass):
     lat, lon = mid_point("ward29", "Sri Ganapathy Gardens 3rd Street (approx.)")
+    # D69: Analyse is Head office only and needs a signed-in user, so offline mode refuses it
+    assert offline.post("/jobs/preview", json={"lat": lat, "lon": lon}).status_code == 503
+    client = online
     r = client.post("/jobs/preview", json={"lat": lat, "lon": lon})
     assert r.status_code == 200
     p = r.json()
@@ -138,7 +141,7 @@ def test_named_street_shown_while_its_full_length_loads(monkeypatch, tmp_path):
     assert streetpick.pick(str(tmp_path), [], lat, lon).get("osm_details") is None
 
 
-def test_preview_answers_pending_never_503_while_slow(monkeypatch, offline):
+def test_preview_answers_pending_never_503_while_slow(monkeypatch, online):     # D69: Head office (signed in)
     import threading
     gate = threading.Event()
     def ask(url, query, wait_s=0.0):                                     # slow, then failing: nothing is ever cached
@@ -146,7 +149,7 @@ def test_preview_answers_pending_never_503_while_slow(monkeypatch, offline):
         raise streetpick.OverpassBusy("test")
     monkeypatch.setattr(streetpick, "_ask_mirror", ask)
     monkeypatch.setattr(streetpick, "BUDGET_S", 0.3)
-    r = offline.post("/jobs/preview", json={"lat": 11.45, "lon": 77.45})
+    r = online.post("/jobs/preview", json={"lat": 11.45, "lon": 77.45})
     assert r.status_code == 202 and r.json()["status"] == "pending"
     gate.set()
     _wait_background()

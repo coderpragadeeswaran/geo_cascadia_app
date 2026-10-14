@@ -45,3 +45,14 @@ class Settings:
         """Safe summary for logs: which settings are present, never their values."""
         return {k: bool(getattr(self, k)) for k in ("database_url", "supabase_url", "supabase_service_key",
                                                      "maps_browser_key", "map_id", "worker_token")}
+
+
+# the live project, by the SHA-256 of its 20-letter ref (the ref itself is kept out of the repo)
+LIVE_REF_SHA256 = "1bb47e8b9b1301ea328cd53eb751be534738cbd90749e1fc589a664943dc71eb"
+
+
+def points_at_live(*urls):
+    import hashlib
+    import re
+    refs = {m for u in urls for m in re.findall(r"(?<![a-z])[a-z]{20}(?![a-z])", u or "")}
+    return any(hashlib.sha256(r.encode()).hexdigest() == LIVE_REF_SHA256 for r in refs)

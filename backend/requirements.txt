@@ -19,3 +19,4 @@ uharfbuzz>=0.40      # D55: Tamil text shaping in the PDF (fpdf2 set_text_shapin
 openpyxl>=3.1        # D55 area report (Excel)
 pypdfium2>=4.0       # tests only: reads the report PDF back (tests/test_report.py) and renders pages to PNG for checks
 pyshp>=2.3           # extras: zipped Shapefile export of the report (pure Python)
+bcrypt==4.2.1           # D69: password hashes (sign-in)

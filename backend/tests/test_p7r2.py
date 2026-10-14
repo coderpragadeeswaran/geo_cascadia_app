@@ -86,13 +86,15 @@ def test_name_picks_apply_without_touching_sources(tmp_path, monkeypatch):
     assert namepick.read_picks(str(tmp_path)) == {}
 
 
-def test_street_names_endpoint_and_pick_validation(offline):
+def test_street_names_endpoint_and_pick_validation(offline, online):
     r = offline.get("/areas/unnamed_road_off_4th_street_5772fa/street-names").json()
     if not r["available"]:
         return                                                                         # candidates not generated here
     row = r["streets"][0]
     assert {s["source"] for s in row["sources"]} == {"osm", "google", "f2", "register", "places"}
-    bad = offline.put("/areas/unnamed_road_off_4th_street_5772fa/street-names", json={"raw": row["raw"], "name": "Invented Road"})
+    # D69: changing a street name needs Head office (signed in); offline it is refused before validation
+    assert offline.put("/areas/unnamed_road_off_4th_street_5772fa/street-names", json={"raw": row["raw"], "name": "x"}).status_code == 503
+    bad = online.put("/areas/unnamed_road_off_4th_street_5772fa/street-names", json={"raw": row["raw"], "name": "Invented Road"})
     assert bad.status_code == 422
 
 

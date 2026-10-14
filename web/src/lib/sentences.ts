@@ -15,11 +15,13 @@ export interface Sentence {
   tone?: 'no_record' | 'discrepancy' | 'dark' | 'unknown' | 'review' | 'unmapped' | 'neutral'
   /** what a click does */
   action?: { kpi?: string; street?: string; page?: 'review'; layer?: 'overtureMissed' }
+  /** D69: a "How do we know?" fold under the row (plain text) */
+  how?: string
 }
 
 /** D68: the Overture coverage summary the sentence needs (GET /areas/{slug} overture_coverage) */
 export interface CoverageBrief { available: boolean; x_analysed?: number; y_overture?: number; missed?: number; reasons?: { key: string; label: string; n: number }[]
-  x_visible?: number; y_visible?: number; within_line?: string }
+  x_visible?: number; y_visible?: number; within_line?: string; how?: string }
 
 
 const byStreet = <T extends { street?: string | null }>(xs: T[]) => {
@@ -35,8 +37,9 @@ export function areaSentences(r: Records, k: Kpis, gaps: GapProps[], cov?: Cover
   if (cov?.available && cov.y_visible) {
     const why = (cov.reasons ?? []).filter((x) => x.n > 0).map((x) => `${fmt.format(x.n)} ${x.key === 'overture_only' ? 'with no OpenStreetMap / Microsoft outline' : x.key === 'not_faced' ? 'never faced by a planned photo' : 'photographed, no result kept'}`)
     out.push({ key: 'coverage', tone: 'neutral', action: { layer: 'overtureMissed' },
-      text: `We checked ${fmt.format(cov.x_visible ?? 0)} of about ${fmt.format(cov.y_visible)} buildings visible from these streets (Overture estimate)`,
-      sub: `${cov.missed ? `${fmt.format(cov.missed)} not analysed: ${why.join(', ')}. Click to show them on the map. ` : ''}${cov.within_line ?? ''}` })
+      // D69: one "checked" number everywhere (the key-number card's), next to Overture's visible count
+      text: `${fmt.format(cov.x_analysed ?? 0)} checked · about ${fmt.format(cov.y_visible)} visible from these streets (Overture estimate)`, how: cov.how,
+      sub: `${cov.missed ? `${fmt.format(cov.missed)} visible Overture buildings not analysed: ${why.join(', ')}. Click to show them on the map. ` : ''}${cov.within_line ?? ''}` })
   }
   const noRec = r.buildings.filter((b) => b.match_status === 'no_record')
   if (noRec.length) {

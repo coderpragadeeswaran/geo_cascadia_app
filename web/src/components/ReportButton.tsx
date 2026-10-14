@@ -36,7 +36,7 @@ export function ReportButton({ area, street, className, compact = false }: { are
     setErr(null)
     try {
       const q = street ? `?street=${encodeURIComponent(street)}` : ''
-      const r = await fetch(`${API_URL}/areas/${encodeURIComponent(area)}/report.${kind}${q}`)
+      const r = await fetch(`${API_URL}/areas/${encodeURIComponent(area)}/report.${kind}${q}`, { credentials: 'include' })   // D69: the session cookie
       if (!r.ok) throw new Error(r.status >= 500 ? 'server error' : `the API answered ${r.status}`)
       const name = /filename="([^"]+)"/.exec(r.headers.get('content-disposition') ?? '')?.[1] ?? `report.${kind}`
       const url = URL.createObjectURL(await r.blob())

@@ -240,4 +240,175 @@ sign wasn't read / inside an outline we didn't analyse / no outline): Ward 29 **
 
 ---
 
+## 15 Oct 2026 · D69 — Sign-in and roles (Head office / Zonal office / Field); one "checked" number; Overture Places matching taken out of the app
+
+Done in the test copy (every database write checked against its project ref first), branch `roles` (from `overture`).
+
+### What
+1. **One "checked" number.** The key numbers said 373 buildings checked; the Overture card said "360 of about 770".
+   Everywhere now: **"373 checked · about 770 visible from these streets (Overture estimate)"** (key numbers, What
+   stands out, Under the Hood › Coverage, PDF, Excel). A "How do we know?" fold accounts for every checked building.
+2. **Overture Places matching removed from the app** (owner's change of plan, 15 Oct; it replaces the planned
+   recount of "Businesses not in Overture"). Gone: the drawer line "Also in Overture Places", the questions
+   "Businesses not / also in Overture" (and the "Show: Businesses vs Overture Places" option), the "In Overture Places"
+   column (Excel, GIS, PDF) and the Excel rows, and the panels on Under the Hood and Trust. Kept: the coverage score and
+   its two map layers, and ONE line on Under the Hood › Signs read: **"26 businesses listed in Overture sit inside
+   buildings we analysed, but we did not read their sign."** The matching code and the data files stay (not shown).
+3. **A study of the 331** Ward 29 buildings "in OSM, but no planned photo faced it" (15 at random; nothing in the app
+   changed).
+4. **Sign-in and roles** modelled on a Tamil Nadu city corporation: Corporation → Zones → analysed areas.
+   - **Head office** (Commissioner / Deputy Commissioner / Assistant Commissioner, Revenue): every area of its
+     corporation; Analyse (cost cap as before), approve jobs over the cap, reports, Settings (areas → zones, users).
+   - **Zonal office** (Zonal Assistant Commissioner, Assistant Revenue Officer): only its zone's areas; view, review
+     (Yes / No / Not sure), "Assign to" its zone's Field users, its zone's reports. No Analyse, no Jobs, no users.
+   - **Field** (Bill Collector, Revenue Inspector): only the review items assigned to it; Yes / No / Not sure. Never
+     other items, owner names, Jobs, Trust, Under the Hood or reports.
+
+### Why
+- Two different "checked" numbers on one screen read as a contradiction; the difference (13) needed saying, not hiding.
+- Overture Places: too few real matches to be useful (**4 "same business" in Ward 29**), and many Overture points are
+  placed on the road rather than on the building (of the 154 Overture businesses our camera did not name in Ward 29,
+  92 sit in no building outline at all). A cross-check that mostly says "not found" for placement reasons misleads more
+  than it helps. The one line kept is the part that holds up: Overture points that DO fall inside a building we analysed.
+- Roles: a corporation works by zone; a bill collector should see the job in front of them, not the whole city.
+
+### How it works
+- **Part 1 (`tools/overture_compare.py`, `backend/app/overture.py`).** For each of our analysed buildings: does any
+  Overture outline that is visible from the street overlap it (the 50 % rule)? Ward 29: 360 yes; **13 have an Overture
+  outline that the street test never reaches first** (another Overture outline stands in front of it, but a camera
+  photographed it: cameras stand at the photo positions, not on the centre line, and look at wider angles); 0 have no
+  Overture outline. Other areas: Vadakku Masi Veethi 36 / 2 / 11 (Overture also splits there: 40 of its visible
+  outlines overlap 36 of ours), Rathinapuri 47 / 4 / 0, Trichy 65 / 1 / 0, the rest 0–1 behind. The API's
+  `/areas/{slug}/overture` and the Hood answer now carry `coverage` + `signs_unread` only; `/query` no longer passes the
+  Overture source (an `overture_businesses` filter answers 422).
+- **Study** (`tools/study_not_faced.py` → `docs/studies/d69_not_faced/`: README, 15 SVG plans, rows.json). 15 of 331
+  drawn with `random.Random(69)` from the pool sorted by id. Rules written before looking, first that applies:
+  Overture splits one OSM building / reached by a cross-street ray / gap between camera stops (> 10 m along the street)
+  / set back (> 10 m) but first-hit / other.
+- **Database (migration 013):** `corporations`, `zones`, `users` (bcrypt hash, role, corporation, zone, active),
+  `sessions` (SHA-256 of the token, expires_at), `area_zones`; `review_items.assigned_to / assigned_by / assigned_at /
+  reviewer_user_id`; `review_events.reviewer_user_id`. RLS on, as for every table.
+- **Zones file:** `data/org/zones.json` (editable): CCMC with North / South / East / West / Central / Unassigned;
+  Tiruchirappalli, Tiruppur and Madurai corporations with "Unassigned". Ward 29 → CCMC North; the other Coimbatore
+  areas → CCMC Unassigned (their zones are not known); an area not in the file falls to the Unassigned zone of the
+  corporation whose city box (D53) holds it. `tools/seed_org.py` loads the file and creates the demo users; Settings
+  (Head office) changes an area's zone in the database and writes the file back.
+- **Sign-in (`backend/app/orgapi.py`):** `POST /auth/login` → random token in a cookie `gc_session` (httpOnly,
+  SameSite=Lax, Max-Age 8 h; Secure under https); `POST /auth/logout`; `GET /auth/me` (who, role, zone, and `can`, what
+  the app shows). Wrong password and unknown user give the same answer (same bcrypt cost). Rate limit: 5 failed tries
+  per user name, 20 per address, in 15 minutes → 429 "Too many failed sign-ins. Try again in N minutes."
+- **Enforced on the API (`backend/app/auth.py`):** an app-wide dependency runs before every handler and looks the route
+  up in `POLICY` (method + path → roles, which path parameter holds the area, offline allowed or not). **A route with
+  no rule is refused** (a test checks every route has one). Area routes check the zone (Head office: its
+  corporation); Field reaches a building / asset / evidence photo only when that object is in one of its assigned
+  items; review item routes check the item's area or the assignment; `/areas`, `/review`, `/trust/register` and
+  `/trust/consistency` list only what the user may see; `/query` checks the body's area. 401 "Sign in to use the
+  app." / 403 "Not allowed: <plain reason>". Worker routes keep their X-Worker-Token, unchanged.
+- **Review:** a decision records the signed-in user (`reviewer` = their name, `reviewer_user_id` = their id); a typed
+  name is ignored; Undo restores the user of the decision that is current again. Older history rows are unchanged.
+  "Assign to" (`POST /review/{id}/assign`, `GET /org/assignees`): Head office for any item of its corporation, Zonal
+  office for its zone, only to an active Field user of the item's zone.
+- **Web:** sign-in page (Night Survey sheet, sodium button); "Signed in as <name> · <role> · <zone>" and sign-out in
+  the Explore top bar, initials + role on the rail; the rail shows only what the role may open (Settings for Head
+  office); a page the role may not open shows the API's own refusal ("Jobs isn't open to you · Not allowed: Only Head
+  office can see and start analyses (Jobs). The server answered 403."); Analyse hidden unless Head office; street-name
+  edits Head office only; Review: "Assign to" box, "Reviewing as <name> (signed in)" (the name dialog is gone); Field:
+  its own phone-first page (list → item: evidence photo, the question, Yes / No / Not sure + note; Not sure = sent back
+  with the note); a 401 anywhere returns to the sign-in page; signing out drops every cached answer.
+- **Offline (database down):** nobody can sign in, so the app opens without the sign-in page in read-only mode: the
+  rail shows Explore, Under the hood and Trust and an "OFFLINE" mark; the top bar keeps its "Offline" badge; the map,
+  key numbers and reports work from the JSON copy; Review / Jobs / Settings answer 503 "The database is not reachable,
+  so nobody can sign in: only the areas can be viewed, read only. Review, analyses, users and settings come back with
+  the database." (shown on the page when opened by address).
+
+### Key numbers
+- Part 1: Ward 29 "373 checked · about 770 visible from these streets"; 360 + 13 + 0 = 373; 410 visible Overture
+  buildings not analysed (79 no OSM / Microsoft outline, 331 not faced); 1,161 within 40 m.
+- Signs read line: Ward 29 26; Trichy 50; Vadakku Masi Veethi 8; Sanganur Road 4; Rathinapuri 3; 3rd Street 1; others 0.
+- Study split (15): **gap between camera stops 7 · Overture splits one OSM building 3 · set back but first-hit 2 ·
+  other 3 · reached by a cross-street ray 0.** By eye: 9 of the 15 are met first by only 1–3 of the street rays (seen
+  through a narrow gap between two Overture outlines), so part of the 331 is the visible-from-the-street estimate being
+  generous, not the camera plan missing a building in plain view.
+- Roles (live): commissioner sees 7 areas (CCMC); north.zonal 1 (Ward 29); south.zonal 0; north.field1 only its 3
+  assigned items (no area cards).
+- Demo users (`tools/seed_org.py`; passwords only in the git-ignored `data/org/demo_users.local.json`): commissioner
+  (Head office, CCMC), north.zonal (Zonal office, North), north.field1 (Field, North), south.zonal (Zonal office, South),
+  trichy.commissioner, tiruppur.commissioner, madurai.commissioner (Head office of the other three corporations).
+  Three Ward 29 review items (188, 189, 190) are assigned to north.field1 for the demo.
+
+### Limits
+- The role rules are as asked; they are not taken from a real corporation's delegation rules. "Not sure" is stored as
+  the existing "sent back" (appeal) with the note "Not sure: …", not as a new status.
+- Only Ward 29's zone is known; every other area is in its corporation's "Unassigned" zone (Head office only) until
+  someone sets it.
+- No single user sees every corporation, so the regression and the tests sign in as each corporation's Head office.
+- Rate limiting and the 1-minute session cache are in the API process's memory: they reset when the API restarts, and
+  would need a shared store with more than one API process.
+- Users with history can't be deleted (review_events is append-only); they are switched off instead.
+- With a side panel open, the top bar's "Signed in as …" line shortens to "Sig…" (full text on hover; the rail keeps
+  the initials and role).
+- The Field page shows the evidence photo above the question; on a phone the question is one scroll down.
+
+### Checks (15 Oct, test copy)
+- Live API calls: the Part 1 numbers and lines above; `/overture` has no places; the drawer has no Overture line;
+  "Businesses not / also in Overture" are answered as ordinary building questions; the Excel has no Overture column;
+  the role table below, the cookie attributes (HttpOnly, Max-Age=28800, SameSite=lax), "6 wrong passwords → 401 ×5
+  then 429", no owner names in any Field answer.
+- Backend: new `test_d69_roles.py` (30: every route has a rule; role × endpoint matrix for Head / Zonal North / Zonal
+  South / Field / signed out; zone isolation; Field sees only its assigned item, nothing else, no owner names; assign
+  rules; a decision records the user and Undo restores it; cookie attributes; expired session → 401; sign-out ends it;
+  rate limit per user name and per address; same answer for wrong password and unknown user; Settings moves an area
+  and writes zones.json back; offline answers). Whole suite: 583 passed, 1 failed (the offline write message, intended
+  wording change; assertion updated, then passes). Existing tests changed where the rule changed: offline review /
+  jobs / Analyse now refused; reviewer = the signed-in user; area lists per corporation.
+- `npm run typecheck` and `npm run build`: pass.
+- `tools/regression.py --only ABD` (signed in as each corporation's Head office; C skipped: it asks Google's Street
+  View search): ALL PASSED, 67 checks (70 before minus the three removed Overture questions); D over all 10 areas.
+  **No other expected answer changed.**
+- Screenshots (`web/scripts/roles-shots.ts`, 1366 × 768, Night and Daylight) → `docs/screenshots/roles/`: sign-in page;
+  Explore as Head office and as Zonal office; What stands out with "How do we know?" open; Under the Hood › Signs read;
+  Review as Zonal with "Assign to"; Field list (1366 × 768 and 390 × 844) and one item on the phone; "Jobs isn't open to
+  you" (Zonal); Settings (zones, users); offline Explore. **4 Google map loads** (the Explore shots: 2 roles × 2
+  themes); every other shot ran with Google blocked; Street View, Places and Geocoding blocked throughout.
+
+### Role × endpoint (what each role can do)
+| | Head office | Zonal office | Field | offline |
+|---|---|---|---|---|
+| Areas, map, key numbers, questions | its corporation | its zone | — | all, read only |
+| A building / evidence photo | its corporation | its zone | its assigned items only | all |
+| Under the Hood, Trust | yes | yes | no | yes |
+| Reports (PDF, Excel, GIS) | its corporation | its zone | no | yes |
+| Review list / decide / undo / history | its corporation | its zone | assigned items | no |
+| Assign to | its corporation | its zone | no | no |
+| Analyse, Jobs, approve over the cap, worker status | yes | no | no | no |
+| Street names (change) | yes | no | no | no |
+| Settings: areas → zones, users | yes | no | no | no |
+| Worker routes | X-Worker-Token, unchanged | | | |
+
+### Files changed
+- Backend: new `app/auth.py`, `app/orgapi.py`, `migrations/013_roles.sql`, `tests/test_d69_roles.py`; `app/main.py`,
+  `app/review.py`, `app/overture.py`, `app/report.py`, `app/gisexport.py`, `app/views.py`, `requirements.txt` (bcrypt);
+  tests `conftest.py` (signed-in clients), `test_d68.py`, `test_offline.py`, `test_p5.py`, `test_p6.py`, `test_d40.py`,
+  `test_d64_m3_level2.py`, `test_m3_level1.py`, `test_p7r2.py`, `test_pick_drive.py`, `test_report.py`,
+  `test_review_fixes.py`, `test_sign_use.py`, `test_ui_polish2.py`.
+- Tools: new `seed_org.py`, `study_not_faced.py`; `overture_compare.py` (our buildings vs the visible set),
+  `regression.py` (signs in; three Overture questions removed).
+- Data / docs: new `data/org/zones.json`, `docs/studies/d69_not_faced/`; `data/areas/<slug>/overture.json` (10 areas,
+  the new field); `.gitignore` (`data/org/*.local.json`); README (sign-in and roles), CLAUDE.md unchanged this time,
+  DECISIONS D69.
+- Web: new `api/auth.ts`, `components/Login.tsx`, `components/AssignTo.tsx`, `pages/Settings.tsx`, `pages/Field.tsx`,
+  `scripts/roles-shots.ts`; removed `components/OverturePanels.tsx`; `App.tsx`, `api/client.ts`, `api/queries.ts`,
+  `api/types.ts`, `api/p5.ts`, `components/Rail.tsx`, `TopBar.tsx`, `AskBar.tsx`, `StreetNames.tsx`, `ReportButton.tsx`,
+  `EvidenceDrawer.tsx`, `QueryPanel.tsx`, `Panel.tsx`, `lib/sentences.ts`, `labels.ts`, `useAreaData.ts`,
+  `map/MapView.tsx`, `pages/Review.tsx`, `Hood.tsx`, `Trust.tsx`, `store/ui.ts`.
+
+### Lines that are now out of date in 00–07
+- 03_APP_AND_FLOWS.md: the app opens on a sign-in page; Review asks for no typed name (the signed-in user); Field users
+  get their own page; the rail depends on the role.
+- 04_BACKEND_DB_WORKER.md: every route needs a session (except /health, /config/public, /auth/*, the worker routes);
+  offline mode has no review list any more.
+- 08, D68: the drawer line, the questions, the report column and the Places panels are gone (above).
+
+---
+
 [← 07 Updates, part 2](07_updates_2.md) · [Start here](00_START_HERE.md) · (this is the last file) →

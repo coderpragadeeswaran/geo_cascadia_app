@@ -123,9 +123,9 @@ def click_cache():
         os.remove(os.path.join(d, f))
 
 
-def test_preview_of_a_street_with_gaps_is_not_a_500(offline, gap_road, click_cache):
+def test_preview_of_a_street_with_gaps_is_not_a_500(online, gap_road, click_cache):   # D69: Head office only (signed in)
     la, lo = ll(450)
-    r = offline.post("/jobs/preview", json={"lat": la, "lon": lo})
+    r = online.post("/jobs/preview", json={"lat": la, "lon": lo})
     assert r.status_code == 200, r.text
     # D57: the clicked piece, the other two offered as `elsewhere`
     assert r.json()["polygon"]["type"] == "Polygon" and abs(r.json()["elsewhere"]["length_m"] - 400) <= 2
@@ -157,11 +157,11 @@ def test_pipeline_area_takes_a_multipolygon(gap_road, tmp_path):
 
 
 # ------------------------------------------------------------------------------------------ 2. a 500 the browser can read
-def test_server_error_is_json_with_cors(offline, monkeypatch):
+def test_server_error_is_json_with_cors(online, monkeypatch):   # D69: Head office only (signed in)
     def boom(*a, **k):
         raise AttributeError("'MultiPolygon' object has no attribute 'exterior'")
     monkeypatch.setattr(streetpick, "pick", boom)
-    r = offline.post("/jobs/preview", json={"lat": LAT0, "lon": LON0}, headers={"Origin": "http://localhost:5173"})
+    r = online.post("/jobs/preview", json={"lat": LAT0, "lon": LON0}, headers={"Origin": "http://localhost:5173"})
     assert r.status_code == 500
     assert r.json()["detail"] == "server error (AttributeError)" and r.json()["server_error"] is True
     assert r.headers.get("access-control-allow-origin") == "http://localhost:5173"   # else fetch fails → "not reachable"

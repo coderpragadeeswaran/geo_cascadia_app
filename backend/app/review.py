@@ -12,7 +12,7 @@ from psycopg.types.json import Jsonb
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, UploadFile
 from pydantic import BaseModel, Field
 
-from . import storage, views
+from . import auth, storage, views
 from .store import Data
 
 router = APIRouter(tags=["review"])
@@ -57,26 +57,51 @@ def get_data(request: Request) -> Data:
 
 
 @router.get("/review")
-def review_list(area: Optional[str] = None, status: Optional[str] = None,
+def review_list(request: Request, area: Optional[str] = None, status: Optional[str] = None,
                 item_type: Optional[str] = None, street: Optional[str] = None, priority: Optional[int] = None,
                 reason: Optional[str] = None, page: int = 1, page_size: int = 100, D: Data = Depends(get_data)):
     """Review items ordered by priority (1 = most urgent). Filters combine (AND): status, item_type, street, priority and
-    reason (one of the pipeline's reason strings). Offline mode lists the export's queue (ids are null)."""
+    reason (one of the pipeline's reason strings). D69: only the signed-in user's items: Head office its corporation,
+    Zonal office its zone, Field the items assigned to it. Each row carries `assigned_to` ({id, name} or null).
+    Needs the database (offline mode has no review)."""
+    p = auth.need_principal(request)
+    if area:
+        if p.role == "field":
+            pass                                              # filtered to the assigned items below
+        else:
+            auth.need_area(request, area)
+    mine = auth.assigned(request, p) if p.role == "field" else None
+
     def fn(s):
-        slugs = [area] if area else s.slugs()
+        slugs = [area] if area else auth.visible_slugs(request, p, s.slugs())
         rows = []
         for slug in slugs:
             b = s.bundle(slug)
             if b is None:
                 raise HTTPException(404, f"area {slug!r} not found")
             rows += [views.review_row(b, q) for q in b["review_queue"]
-                     if (not status or q["status"] == status) and (not item_type or q["item_type"] == item_type)
+                     if (mine is None or (q["item_type"], slug, q["ref_id"]) in mine)
+                     and (not status or q["status"] == status) and (not item_type or q["item_type"] == item_type)
                      and (not street or q["street"] == street) and (priority is None or q["priority"] == priority)
                      and (not reason or reason in (q.get("reasons") or []))]
         rows.sort(key=lambda r: (r["priority"] if r["priority"] is not None else 99))
-        return views.page(rows, page, page_size)
+        out = views.page(rows, page, page_size)
+        who = assignments(s, [r["id"] for r in out["rows"] if r.get("id") is not None])
+        for r in out["rows"]:
+            r["assigned_to"] = who.get(r.get("id"))
+        return out
     res, off = D.read(fn)
     return {"offline": off, **res}
+
+
+def assignments(s, ids):
+    """{review item id: {id, name, title}} of the Field user each item is assigned to (live, not cached)"""
+    if not ids or not getattr(s, "pool", None):
+        return {}
+    with s.pool.connection() as c:
+        rows = c.execute("""select r.id, u.id, u.name, u.title from review_items r join users u on u.id = r.assigned_to
+                            where r.id = any(%s)""", (ids,)).fetchall()
+    return {r[0]: {"id": r[1], "name": r[2], "title": r[3]} for r in rows}
 
 
 def _find(s, item_id):
@@ -91,8 +116,9 @@ def _find(s, item_id):
 
 
 @router.get("/review/{item_id}")
-def review_item(item_id: int, D: Data = Depends(get_data)):
+def review_item(item_id: int, request: Request, D: Data = Depends(get_data)):
     """One review item (needs the database: offline items have no ids)."""
+    auth.need_item(request, item_id)
     b, item = D.write(lambda s: _find(s, item_id))
     return {"offline": False, **views.review_row(b, item)}
 
@@ -104,14 +130,14 @@ with prev as (select id, area_id, ref_id, status, reviewer, note, appeal_photo_u
              where id = %(id)s for update),
 r as (
     update review_items r set status = %(status)s, reviewer = %(reviewer)s, note = %(note)s, appeal_photo_url = %(path)s,
-           corrected = %(corrected)s, updated_at = now()
+           corrected = %(corrected)s, reviewer_user_id = %(uid)s, updated_at = now()
     from prev where r.id = prev.id
     returning r.id, r.area_id, r.item_type, r.ref_id, r.status, r.reviewer, r.note, r.appeal_photo_url, r.updated_at, r.corrected),
 e as (
     insert into review_events (item_id, area_id, ref_id, action, status, previous_status, previous_reviewer, previous_note,
-                               previous_photo, reviewer, note, photo, previous_corrected, corrected)
+                               previous_photo, reviewer, note, photo, previous_corrected, corrected, reviewer_user_id)
     select prev.id, prev.area_id, prev.ref_id, %(action)s, r.status, prev.status, prev.reviewer, prev.note,
-           prev.appeal_photo_url, r.reviewer, r.note, r.appeal_photo_url, prev.corrected, r.corrected
+           prev.appeal_photo_url, r.reviewer, r.note, r.appeal_photo_url, prev.corrected, r.corrected, %(uid)s
     from prev join r on r.id = prev.id
     returning id),
 b as (update buildings t set review_status = r.status from r where r.item_type = 'building' and t.area_id = r.area_id and t.id = r.ref_id),
@@ -135,14 +161,18 @@ prev as (select i.id, i.area_id, i.ref_id, i.status, i.reviewer, i.note, i.appea
          from review_items i, ev where i.id = %(id)s for update of i),
 r as (
     update review_items r set status = ev.previous_status, reviewer = ev.previous_reviewer, note = ev.previous_note,
-           appeal_photo_url = ev.previous_photo, corrected = ev.previous_corrected, updated_at = now()
+           appeal_photo_url = ev.previous_photo, corrected = ev.previous_corrected, updated_at = now(),
+           -- D69: the signed-in user of the decision that is current again (undo goes newest first), else none
+           reviewer_user_id = (select x.reviewer_user_id from review_events x where x.item_id = prev.id and x.id < ev.id
+                               and x.action <> 'undo' and not exists (select 1 from review_events y where y.undoes = x.id)
+                               order by x.id desc limit 1)
     from prev, ev where r.id = prev.id
     returning r.id, r.area_id, r.item_type, r.ref_id, r.status, r.reviewer, r.note, r.appeal_photo_url, r.updated_at, r.corrected),
 e as (
     insert into review_events (item_id, area_id, ref_id, action, status, previous_status, previous_reviewer, previous_note,
-                               previous_photo, reviewer, note, undoes, previous_corrected, corrected)
+                               previous_photo, reviewer, note, undoes, previous_corrected, corrected, reviewer_user_id)
     select prev.id, prev.area_id, prev.ref_id, 'undo', r.status, prev.status, prev.reviewer, prev.note, prev.appeal_photo_url,
-           %(reviewer)s, r.note, %(event)s, prev.corrected, r.corrected
+           %(reviewer)s, r.note, %(event)s, prev.corrected, r.corrected, %(uid)s
     from prev join r on r.id = prev.id
     returning id),
 b as (update buildings t set review_status = r.status from r where r.item_type = 'building' and t.area_id = r.area_id and t.id = r.ref_id),
@@ -169,7 +199,8 @@ def _apply(s, item_id, row):
 
 @router.patch("/review/{item_id}")
 def review_decide(item_id: int, request: Request, action: str = Form(..., description="approve | reject | appeal"),
-                  reviewer: str = Form(..., max_length=120, description="who decided (asked once in the browser, no login)"),
+                  reviewer: Optional[str] = Form(None, max_length=120, description="ignored since D69: the decision "
+                                                 "records the signed-in user"),
                   note: Optional[str] = Form(None, max_length=2000, description="reject (optional) or appeal (required)"),
                   photo: Optional[UploadFile] = File(None, description="appeal only: jpeg/png/webp, ≤ 8 MB"),
                   corrected: Optional[str] = Form(None, max_length=1000, description='approve / reject: the reviewer\'s '
@@ -182,9 +213,9 @@ def review_decide(item_id: int, request: Request, action: str = Form(..., descri
     `event_id` (its history row), which is what Undo needs. One SQL statement; the cached area is patched in place."""
     if action not in ACTIONS:
         raise HTTPException(422, f"action must be one of {list(ACTIONS)} (to undo, POST /review/{{item_id}}/undo)")
-    reviewer = (reviewer or "").strip()
-    if not reviewer:
-        raise HTTPException(422, "a reviewer name is needed")
+    auth.need_item(request, item_id)
+    me = auth.need_principal(request)
+    reviewer = me.name                                # D69: the signed-in user, not a typed name
     note = (note or "").strip() or None
     has_photo = photo is not None and bool(photo.filename)
     if action == "approve" and note:
@@ -212,7 +243,8 @@ def review_decide(item_id: int, request: Request, action: str = Form(..., descri
             path = storage.upload_photo(settings, b["slug"], item_id, content, photo.content_type)
         with s.pool.connection() as c:
             row = c.execute(DECIDE_SQL, {"status": ACTIONS[action], "action": action, "reviewer": reviewer, "note": note,
-                                         "path": path, "id": item_id, "corrected": Jsonb(fixed) if fixed else None}).fetchone()
+                                         "path": path, "id": item_id, "corrected": Jsonb(fixed) if fixed else None,
+                                         "uid": me.id}).fetchone()
         if not row:
             raise HTTPException(404, f"review item {item_id} not found")
         return _apply(s, item_id, row)
@@ -224,21 +256,23 @@ def review_decide(item_id: int, request: Request, action: str = Form(..., descri
 class UndoIn(BaseModel):
     item_id: int = Field(description="the review item the toast names (must match the path)")
     event_id: int = Field(description="the decision to undo (event_id returned by the decision)")
-    reviewer: Optional[str] = Field(None, max_length=120, description="who pressed Undo (recorded on the undo event)")
+    reviewer: Optional[str] = Field(None, max_length=120, description="ignored since D69: the signed-in user is recorded")
 
 
 @router.post("/review/{item_id}/undo")
-def review_undo(item_id: int, body: UndoIn, D: Data = Depends(get_data)):
+def review_undo(item_id: int, body: UndoIn, request: Request, D: Data = Depends(get_data)):
     """Undo exactly one decision on exactly one item: the item goes back to what it was before that decision (status,
     reviewer, note, photo link, corrected value). Needs the item id twice (path + body) and the decision's event id; refused (409) when
     that decision is not the item's latest event. Nothing else is touched. The undo event records who pressed Undo."""
     if body.item_id != item_id:
         raise HTTPException(422, "item_id in the body must match the item in the path")
-    who = (body.reviewer or "").strip() or None
+    auth.need_item(request, item_id)
+    me = auth.need_principal(request)
+    who = me.name
 
     def fn(s):
         with s.pool.connection() as c:
-            row = c.execute(UNDO_SQL, {"id": item_id, "event": body.event_id, "reviewer": who}).fetchone()
+            row = c.execute(UNDO_SQL, {"id": item_id, "event": body.event_id, "reviewer": who, "uid": me.id}).fetchone()
             if not row:
                 ev = c.execute("select item_id, action from review_events where id = %s", (body.event_id,)).fetchone()
                 if not ev or ev[0] != item_id or ev[1] == "undo":
@@ -255,9 +289,11 @@ EVENT_COLS = ("id", "action", "status", "previous_status", "reviewer", "previous
 
 
 @router.get("/review/{item_id}/events")
-def review_events(item_id: int, D: Data = Depends(get_data)):
+def review_events(item_id: int, request: Request, D: Data = Depends(get_data)):
     """The item's history (append-only), newest first: who, what, when, and whether it was undone later. `has_photo` = a
     photo was uploaded with this decision (open it with /review/{id}/events/{event_id}/photo, a signed URL)."""
+    auth.need_item(request, item_id)
+
     def fn(s):
         with s.pool.connection() as c:
             rows = c.execute(f"select {', '.join(EVENT_COLS)}, photo is not null from review_events where item_id = %s "
@@ -274,6 +310,8 @@ def review_events(item_id: int, D: Data = Depends(get_data)):
 @router.get("/review/{item_id}/events/{event_id}/photo")
 def review_event_photo(item_id: int, event_id: int, request: Request, D: Data = Depends(get_data)):
     """Short-lived signed URL (10 min) for the photo uploaded with one decision. The bucket is private."""
+    auth.need_item(request, item_id)
+
     def fn(s):
         with s.pool.connection() as c:
             return c.execute("select photo from review_events where id = %s and item_id = %s", (event_id, item_id)).fetchone()
@@ -286,7 +324,35 @@ def review_event_photo(item_id: int, event_id: int, request: Request, D: Data = 
 @router.get("/review/{item_id}/photo")
 def review_photo(item_id: int, request: Request, D: Data = Depends(get_data)):
     """Short-lived signed URL for the appeal photo (bucket is private)."""
+    auth.need_item(request, item_id)
     _, item = D.write(lambda s: _find(s, item_id))
     if not item.get("appeal_photo_path"):
         raise HTTPException(404, "no photo for this item")
     return {"offline": False, "url": storage.signed_url(request.app.state.settings, item["appeal_photo_path"]), "expires_in": 600}
+
+
+class AssignIn(BaseModel):
+    user_id: Optional[int] = Field(None, description="a Field user of the item's zone; null = not assigned")
+
+
+@router.post("/review/{item_id}/assign")
+def review_assign(item_id: int, body: AssignIn, request: Request, D: Data = Depends(get_data)):
+    """D69: Head office (any item of its corporation) or Zonal office (items of its zone) assigns a review item to one of
+    the Field users of the item's zone, or clears the assignment. The Field user then sees it in their list."""
+    slug = auth.need_item(request, item_id)
+    me = auth.need_principal(request)
+    zone = auth.area_zone(request, slug)
+
+    def fn(s):
+        with s.pool.connection() as c:
+            if body.user_id is not None:
+                u = c.execute("select role, zone_id, active, name from users where id = %s", (body.user_id,)).fetchone()
+                if not u or u[0] != "field" or not u[2]:
+                    raise HTTPException(422, "assign to an active Field user")
+                if u[1] != zone:
+                    raise auth.forbidden("that Field user works in another zone.")
+            c.execute("""update review_items set assigned_to = %s, assigned_by = %s, assigned_at = case when %s::int is null
+                         then null else now() end where id = %s""", (body.user_id, me.id, body.user_id, item_id))
+        return assignments(s, [item_id]).get(item_id)          # after the commit (another connection)
+    who = D.write(fn)
+    return {"offline": False, "id": item_id, "assigned_to": who}

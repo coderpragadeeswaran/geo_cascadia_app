@@ -133,9 +133,10 @@ def test_corrected_value_rules_through_the_api(online, review_area):
         assert online.post(f"/review/{iid}/undo", json={"item_id": iid, "event_id": yes["event_id"], "reviewer": TEST_REVIEWER}).json()["corrected"] is None
 
 
-def test_offline_review_rows_carry_an_empty_corrected(offline):
-    rows = offline.get("/review?area=ward29&page_size=5").json()["rows"]
-    assert rows and all("corrected" in r and r["corrected"] is None for r in rows)
+def test_review_rows_carry_corrected(online):
+    """D69: offline mode has no review any more (nobody can sign in), so this is checked online: every row has the key"""
+    rows = online.get("/review?area=ward29&page_size=5").json()["rows"]
+    assert rows and all("corrected" in r for r in rows)
 
 
 # ------------------------------------------------------------------------------------------------ 3. sign text on boxes

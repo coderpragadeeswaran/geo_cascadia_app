@@ -5,6 +5,7 @@
  *  reloaded; source files are never changed. Needs the database (offline = read only). */
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
+import { useCan } from '@/api/auth'
 import { ApiError, api } from '@/api/client'
 import { fmt } from '@/lib/utils'
 import { useUi } from '@/store/ui'
@@ -28,6 +29,7 @@ export const useStreetNames = (slug: string | null | undefined) =>
 export function StreetNames({ slug }: { slug: string }) {
   const qc = useQueryClient()
   const offline = useUi((s) => s.offline)
+  const canEdit = !!useCan().edit_street_names            // D69: Head office only
   const { data, isPending, isError } = useStreetNames(slug)
   const [all, setAll] = useState(false)
   const [busy, setBusy] = useState<string | null>(null)
@@ -74,7 +76,8 @@ export function StreetNames({ slug }: { slug: string }) {
                   value={pick} onChange={(e) => setChoice((c) => ({ ...c, [r.raw]: e.target.value }))}>
                   {nameChoices(r).map((x) => <option key={x} value={x}>{x}{x === r.default ? ' (default: street picker rule)' : ''}</option>)}
                 </select>
-                <button className="btn btn-line" disabled={offline || busy === r.raw || pick === shown} onClick={() => save(r, pick)}>
+                <button className="btn btn-line" disabled={offline || !canEdit || busy === r.raw || pick === shown} onClick={() => save(r, pick)}
+                  title={canEdit ? undefined : 'Only Head office can change street names'}>
                   {busy === r.raw ? 'Saving…' : offline ? 'Offline — read only' : 'Use this name'}</button>
               </div>
             </li>

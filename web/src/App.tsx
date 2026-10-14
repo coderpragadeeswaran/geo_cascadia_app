@@ -1,7 +1,12 @@
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { APIProvider } from '@vis.gl/react-google-maps'
 import { motion } from 'framer-motion'
+import { ShieldAlert } from 'lucide-react'
 import { lazy, Suspense, useEffect, useState } from 'react'
-import { useConfig, useFollowJobs } from '@/api/queries'
+import { useCan, useMe } from '@/api/auth'
+import { api, ApiError } from '@/api/client'
+import { useAreas, useConfig, useFollowJobs } from '@/api/queries'
+import { Login } from '@/components/Login'
 import { CommandPalette } from '@/components/CommandPalette'
 import { Explore } from '@/components/Explore'
 import { Rail } from '@/components/Rail'
@@ -15,16 +20,25 @@ const ReviewPage = lazy(() => import('@/pages/Review'))
 const HoodPage = lazy(() => import('@/pages/Hood'))
 const TrustPage = lazy(() => import('@/pages/Trust'))
 const JobsPage = lazy(() => import('@/pages/Jobs'))
+const SettingsPage = lazy(() => import('@/pages/Settings'))
+const FieldApp = lazy(() => import('@/pages/Field'))
 
 /** Maps JS channel. 'quarterly' (stable): deck.gl 9.4 interleaved rendering draws nothing on weekly 3.66 (checked 2026-09-25). */
 const MAPS_VERSION = 'quarterly'
 
 export default function App() {
-  useFollowJobs()
   const cfg = useConfig()
+  const me = useMe()
+  const qc = useQueryClient()
+  // D69: any 401 (the session expired or was ended) sends the app back to the sign-in page
+  useEffect(() => {
+    const f = () => qc.invalidateQueries({ queryKey: ['me'] })
+    window.addEventListener('gc:signed-out', f)
+    return () => window.removeEventListener('gc:signed-out', f)
+  }, [qc])
 
-  if (cfg.isPending) return <Splash />
-  if (cfg.isError || !cfg.data) {
+  if (cfg.isPending || me.isPending) return <Splash />
+  if (cfg.isError || !cfg.data || me.isError || !me.data) {
     return (
       <Splash>
         <div className="t-small ink2 mt-6 max-w-md text-center">
@@ -33,6 +47,10 @@ export default function App() {
       </Splash>
     )
   }
+  // D69: signed out -> the sign-in page; offline (database down) -> nobody can sign in: the read-only areas, as before
+  if (!me.data.signed_in && !me.data.offline) return <Login />
+  // Field staff: only their assigned items, a phone-friendly list (no map, no other page)
+  if (me.data.user?.role === 'field') return <Suspense fallback={<Splash />}><FieldApp /></Suspense>
   // P7 R3 (C5): with no Maps browser key or Map ID the app still opens without the map and the Street View photos;
   // Review, Under the Hood, Trust and Jobs work from the API, and Explore says what is missing
   const mapId = cfg.data.maps_js_key ? cfg.data.map_id : ''
@@ -40,6 +58,7 @@ export default function App() {
   const shell = (
     <TooltipProvider>
       <main className="grid h-full grid-cols-[64px_minmax(0,1fr)]">
+        <SessionEffects />
         <Rail />
         {/* the map is home: one map instance stays mounted under every page (D3) */}
         <div className="relative min-w-0 overflow-hidden" data-map-stage>
@@ -82,11 +101,55 @@ function Pages() {
   const page = useUi((s) => s.page)
   // P5 fix: Live 360° on Review shows through the page (the evidence column turns transparent); the map stays one instance
   const see = useUi((s) => s.page === 'review' && !!s.dive)
+  const can = useCan()
   if (page === 'explore') return null
-  const P = page === 'review' ? ReviewPage : page === 'hood' ? HoodPage : page === 'trust' ? TrustPage : JobsPage
+  // D69: a page the role may not open says so (with the API's own answer); the API refuses it either way
+  const allowed = { review: can.review, hood: can.hood, trust: can.trust, jobs: can.jobs, settings: can.settings }[page]
+  if (!allowed) return <div className="surface absolute inset-0 z-40"><NotAllowed page={page} /></div>
+  const P = page === 'review' ? ReviewPage : page === 'hood' ? HoodPage : page === 'trust' ? TrustPage : page === 'settings' ? SettingsPage : JobsPage
   return (
     <div className={see ? 'pointer-events-none absolute inset-0 z-40' : 'surface absolute inset-0 z-40'}>
       <Suspense fallback={<p className="t-small ink3 p-10">Loading…</p>}><P /></Suspense>
+    </div>
+  )
+}
+
+/** D69: the jobs follower (Head office only), the area kept inside what this user may see, the reviewer = the user */
+function SessionEffects() {
+  useFollowJobs()
+  const user = useMe().data?.user
+  const { data: areas } = useAreas()
+  const area = useUi((s) => s.area)
+  useEffect(() => { if (user) useUi.getState().setReviewer(user.name) }, [user])
+  useEffect(() => {
+    if (!areas?.length || areas.some((a) => a.slug === area)) return
+    useUi.getState().setArea((areas.find((a) => a.slug === 'ward29') ?? areas[0]).slug)
+  }, [areas, area])
+  return null
+}
+
+const PROBE: Record<string, (area: string | null) => string> = {
+  jobs: () => '/jobs', settings: () => '/org', review: () => '/review?page_size=1',
+  hood: (a) => `/areas/${a ?? 'ward29'}/hood`, trust: () => '/trust',
+}
+const PAGE_NAME: Record<string, string> = { jobs: 'Jobs', settings: 'Settings', review: 'Review', hood: 'Under the hood', trust: 'Trust' }
+
+/** D69: "not allowed" — shows the API's own refusal for this page, so the message is the rule that is enforced */
+function NotAllowed({ page }: { page: string }) {
+  const area = useUi((s) => s.area)
+  const go = useUi((s) => s.go)
+  const offline = useMe().data?.offline
+  const probe = useQuery({ queryKey: ['not-allowed', page, area], queryFn: () => api(PROBE[page]?.(area) ?? '/org'), retry: false })
+  const msg = probe.error instanceof ApiError ? probe.error.message : probe.isPending ? 'Checking…' : 'Your role can’t open this page.'
+  return (
+    <div className="flex h-full items-center justify-center p-10">
+      <div className="sheet max-w-lg p-6" role="alert">
+        <div className="flex items-center gap-2.5"><ShieldAlert className="size-5" style={{ color: 'var(--ns-sodium)' }} />
+          <h1 className="t-title" style={{ fontSize: 20 }}>{PAGE_NAME[page] ?? 'This page'} isn’t open to you</h1></div>
+        <p className="t-body mt-3">{msg}</p>
+        {probe.error instanceof ApiError && <p className="t-small ink3 mt-1">The server answered {probe.error.status}{offline ? ' (offline, read only)' : ''}.</p>}
+        <button className="btn btn-line mt-4" onClick={() => go('explore')}>Back to the map</button>
+      </div>
     </div>
   )
 }

@@ -617,8 +617,8 @@ def overture_answer(text, mode, ov_at, phrase=None, explain=True):
     out.update(rows=rows, total=len(rows),
                note=(f"We read {queryparse.plural(n['ours'], 'business name', 'business names')} here; Overture Places lists "
                      f"{n['overture']} shops, offices and services along these streets: {n['same_business']} the same business, "
-                     f"{n['near_different_name']} near each other with another name, {n['only_ours']} seen by our camera only, "
-                     f"{n['only_overture']} in Overture only. {p['label']}."),
+                     f"{n['near_different_name']} where an Overture place at the building has another name, {n['only_ours']} with no "
+                     f"Overture place nearby, {n['only_overture']} in Overture only. {p['label']}."),
                overture={"mode": mode, "counts": n, "rule": p["rule"], "points": points, "attribution": overture.ATTRIBUTION})
     if not rows:
         first = (("Overture places along these streets", n["overture"]) if mode == "only_overture"

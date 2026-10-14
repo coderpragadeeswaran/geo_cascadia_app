@@ -86,6 +86,18 @@ All commands from the repo root, in PowerShell:
    on it. Commit the updated `data/areas/*/photo_check.json` (Under the Hood's one-line note per area).
 3. Run the checks below (Tests) once.
 
+### Sign-in and roles (D69)
+The app opens on a sign-in page. Roles follow a city corporation: **Head office** (its whole corporation; Analyse,
+reports, Settings: areas → zones and users), **Zonal office** (its zone; review and "Assign to"), **Field** (only the
+review items assigned to it, a phone-friendly list). The API enforces every rule (`backend/app/auth.py`).
+One-time setup after `backend\migrate.py` (migration 013):
+```powershell
+backend\.venv\Scripts\python tools\seed_org.py      # corporations, zones, area -> zone (data/org/zones.json), demo users
+```
+Demo user names: `commissioner`, `north.zonal`, `north.field1`, `south.zonal` (and one Head office per other
+corporation). Their passwords are in `data/org/demo_users.local.json`, which is git-ignored; `--reset-passwords` makes new
+ones. When the database is down nobody can sign in: the app shows the areas read-only, without review, jobs or settings.
+
 ### On the day, in this order
 0. **Worker files changed in D53 (local map data):** re-paste the worker cell, and upload `geo_cascadia_pkg_p7c.zip`
    (`tools\build_pkg_zip.py`) to `/MyDrive/alldataset` once. The worker refuses an older package.

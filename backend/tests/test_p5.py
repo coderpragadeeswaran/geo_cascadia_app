@@ -45,9 +45,9 @@ def _undo(online, iid, ev):
 def test_reviewer_name_saved_with_every_decision(online, review_area):
     item = _pending(online, review_area)[0]
     iid = item["id"]
-    assert online.patch(f"/review/{iid}", data={"action": "approve"}).status_code == 422             # name required
-    assert online.patch(f"/review/{iid}", data={"action": "approve", "reviewer": "  "}).status_code == 422
-    r = online.patch(f"/review/{iid}", data={"action": "reject", "reviewer": TEST_REVIEWER})
+    # D69: the decision records the signed-in user (a typed name is ignored); signed out it is refused
+    assert online.anonymous().patch(f"/review/{iid}", data={"action": "approve"}).status_code == 401
+    r = online.patch(f"/review/{iid}", data={"action": "reject", "reviewer": "someone typed this"})
     assert r.status_code == 200, r.text
     try:
         assert r.json()["reviewer"] == TEST_REVIEWER

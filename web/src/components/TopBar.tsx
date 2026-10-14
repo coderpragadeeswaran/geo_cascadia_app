@@ -1,7 +1,8 @@
 /** Explore top bar on the map scrim (docs/DESIGN.md): wordmark · area · the ask bar · Analyse · status · worker · 3D · layers. */
 import { useQueryClient } from '@tanstack/react-query'
 import { useMap } from '@vis.gl/react-google-maps'
-import { Check, ChevronDown, CloudOff, Crosshair } from 'lucide-react'
+import { Check, ChevronDown, CloudOff, Crosshair, LogOut } from 'lucide-react'
+import { signOut, useCan, useMe } from '@/api/auth'
 import { useActiveJobs, useAreas } from '@/api/queries'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { Tip } from '@/components/ui/tooltip'
@@ -22,6 +23,7 @@ export function TopBar() {
         <AreaSwitcher />
       </div>
       {!analyse && !drive ? <AskBar /> : <div className="flex-1" />}
+      <SignedIn />
       <nav className="flex shrink-0 items-center gap-1" aria-label="Map actions">
         <AnalyseButton />
         <OfflineBadge />
@@ -65,9 +67,27 @@ function AreaSwitcher() {
   )
 }
 
+/** D69: "signed in as <name> · <role> · <zone>" and Sign out */
+function SignedIn() {
+  const u = useMe().data?.user
+  const qc = useQueryClient()
+  if (!u) return null
+  return (
+    <span className="flex min-w-0 shrink items-center gap-1" aria-label="Signed in">
+      <span className="t-small ink2 min-w-0 max-w-[330px] truncate" title={`Signed in as ${u.name} · ${u.role_label} · ${u.zone_name ?? u.corporation_name}`}>
+        Signed in as <b className="font-[560] text-ink">{u.name}</b> · {u.role_label}{u.zone_name ? ` · ${u.zone_name}` : ''}
+      </span>
+      <Tip label={`Sign out (${u.name})`}>
+        <button className="btn btn-icon" aria-label="Sign out" onClick={() => signOut(qc)}><LogOut /></button>
+      </Tip>
+    </span>
+  )
+}
+
 function AnalyseButton() {
   const on = useUi((s) => s.analyse)
   const offline = useUi((s) => s.offline)
+  if (!useCan().analyse) return null                    // D69: Head office only (the API refuses everyone else)
   return (
     <Tip label={offline ? 'Offline — read-only: new analyses need the database' : on ? 'Leave Analyse (Esc)' : 'Analyse a new street: point at it on the map'}>
       <button data-tour="analyse" className={cn('btn', on ? 'btn-solid' : 'btn-sodium')} onClick={() => useUi.getState().setAnalyse(!on)} aria-pressed={on}>

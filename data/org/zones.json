@@ -1,0 +1,55 @@
+{
+  "_about": "D69: Corporation -> Zones -> analysed areas. Editable; loaded into the database by tools/seed_org.py. Head office changes an area's zone in the app (Settings), which updates the database and this file. An area not listed here falls to the 'Unassigned' zone of the corporation whose city it lies in (city boxes of D53).",
+  "corporations": [
+    {
+      "id": "ccmc",
+      "name": "Coimbatore City Municipal Corporation",
+      "city": "coimbatore",
+      "zones": [
+        "North",
+        "South",
+        "East",
+        "West",
+        "Central",
+        "Unassigned"
+      ]
+    },
+    {
+      "id": "tcmc",
+      "name": "Tiruchirappalli City Municipal Corporation",
+      "city": "trichy",
+      "zones": [
+        "Unassigned"
+      ]
+    },
+    {
+      "id": "tpcmc",
+      "name": "Tiruppur City Municipal Corporation",
+      "city": "tiruppur",
+      "zones": [
+        "Unassigned"
+      ]
+    },
+    {
+      "id": "mcmc",
+      "name": "Madurai City Municipal Corporation",
+      "city": "madurai",
+      "zones": [
+        "Unassigned"
+      ]
+    }
+  ],
+  "areas": {
+    "rathinapuri_sanganoor_main_road_9520da": "ccmc_unassigned",
+    "sanganur_road_086d14": "ccmc_unassigned",
+    "tiruppur_uthukuli_road": "tpcmc_unassigned",
+    "trichy_bharathidasan_salai": "tcmc_unassigned",
+    "unnamed_road_between_bharathiar_road_and_923057": "ccmc_unassigned",
+    "unnamed_road_near_5th_street_6eeca4": "ccmc_unassigned",
+    "unnamed_road_off_4th_street_5772fa": "ccmc_unassigned",
+    "unnamed_road_off_kattabomman_street_295e9b": "ccmc_unassigned",
+    "vadakku_masi_veethi_f17937": "mcmc_unassigned",
+    "ward29": "ccmc_north",
+    "ward29_v1": "ccmc_north"
+  }
+}

@@ -31,3 +31,6 @@ geo_cascadia_pkg*.zip
 
 # P8: field-check exports (tools/review_route.py), regenerable
 data/exports/
+
+# D69: demo user passwords (never in the repo)
+data/org/*.local.json

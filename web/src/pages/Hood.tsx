@@ -7,12 +7,12 @@
 import { AlertTriangle, ArrowRight, GitCompareArrows, MapPin } from 'lucide-react'
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react'
 import { useHood, useHoods, type Hood as HoodData, type Routing as RoutingData, type RouteRow, type StreetRow, type RoutingMeasured, type MeasuredPath } from '@/api/p5'
+import { HowWeKnow } from '@/components/HowWeKnow'
 import { useAreas } from '@/api/queries'
 import { Card, CountUp, jumpTo, REDUCED, SectionNav, T, useDetail, useInView, useScrollSpy } from '@/components/Detail'
 import { ExampleSheet } from '@/components/ExampleSheet'
 import { GeoMini } from '@/components/GeoMini'
 import { OsmLevelsSummary, OsmShopsSummary } from '@/components/OsmPanels'
-import { OverturePlacesSummary } from '@/components/OverturePanels'
 import { StreetNames, useStreetNames } from '@/components/StreetNames'
 import { AlignedBars, Donut, Funnel, SegBar, StageTimeline } from '@/components/viz'
 import { KPI_DEFS, kpiFilter } from '@/lib/derive'
@@ -30,7 +30,7 @@ const NAV: [string, string][] = [
   ['detection', '04 · Objects detected'], ['signs', '05 · Signs read'], ['routed', '06 · Local or cloud AI'], ['buildings', '07 · Floors and use'],
   ['positions', '08 · Positions'], ['matched', '09 · Matched'], ['findings', '10 · Findings'], ['flow', 'Whole pipeline'],
   ['dropped', 'What got dropped'], ['streets-table', 'Street by street'], ['street-names', 'Street names'], ['routing', 'Routing and cost'], ['cost', 'Time and cost'],
-  ['osm', 'Businesses vs OpenStreetMap'], ['overture', 'Businesses vs Overture Places'],
+  ['osm', 'Businesses vs OpenStreetMap'],
 ]
 
 export default function Hood() {
@@ -139,7 +139,7 @@ function Story({ h, pick }: { h: HoodData; pick: Pick }) {
     { id: 'signs', title: 'Signs read', figure: n.sign_crops, unit: noun(n.sign_crops, 'sign crop'),
       plain: `Every sign was cut out and read by OCR on the machine first. ${fmt.format(n.signs_ocr)} were read directly; ${fmt.format(n.signs_vlm)} were unclear and went to the cloud model; ${fmt.format(n.signs_no_text)} had no readable name. ${plural(n.named, 'building')} got a name from a sign; ${fmt.format(n.named_good)} of those were read clearly (the “shop names read clearly” number on the map; the rest are partly readable or unconfirmed Tamil) and ${fmt.format(n.named_google)} are also on Google Maps. ${n.unmapped_kept ? `${plural(n.unmapped_kept, 'business', 'businesses')} were found on no analysed building.` : ''} A sign stays with the building its photo was aimed at, unless its own line of sight clearly hits another building${n.signs_relinked ? ` (${plural(n.signs_relinked, 'sign')} moved that way)` : ''}.`,
       tech: `ocr.json tiers: 2 OCR ${n.signs_ocr}, 3 VLM ${n.signs_vlm}, 1 no text ${n.signs_no_text}, 0 watermark ${n.signs_watermark}${n.signs_skipped ? `, −1 skipped ${n.signs_skipped}` : ''}. Name gate ${pipe.name_gate ?? '—'}: a VLM name is kept only if OCR supports it. vlm_unmapped.json: ${n.unmapped_checked} checked, ${n.unmapped_not_business} not a business → ${n.unmapped_kept} kept. D44: sign_links.json (each sign box's own ray ±4°: moves only when all three hit the same other outline first and none touches the aimed one); ${n.signs_relinked ?? 0} differ from the photo's planned outline.`,
-      visual: (run) => <><Funnel run={run} onPick={pick} rows={h.sign_funnel} /><OvertureRecallLine h={h} /></>,
+      visual: (run) => <><Funnel run={run} onPick={pick} rows={h.sign_funnel} /><OvertureSignsLine h={h} /></>,
       examples: [exBtn('signs.ocr', 'Read by OCR'), exBtn('signs.vlm', 'Sent to the cloud model'), exBtn('signs.no_text', 'No readable text'), ...(n.unmapped_kept ? [exBtn('unmapped.kept', 'Businesses not on the map')] : [])] },
     { id: 'routed', title: 'Local or cloud AI', figure: n.use_local, figure2: n.use_vlm, unit: 'local / cloud',
       plain: `A small local model decides each building’s use first; only when it is unsure does the cloud model look, and a readable shop sign counts when there is no clear photo. Building use: ${fmt.format(use.local)} local, ${fmt.format(use.vlm)} cloud, ${fmt.format(use.sign)} from a shop sign (no clear photo), ${fmt.format(use.unknown)} not known.`,
@@ -222,10 +222,6 @@ function Story({ h, pick }: { h: HoodData; pick: Pick }) {
         tech="GET /areas/{slug}/osm (osmref.shops): local osm_pois within 30 m of the analysed streets, names by one Overpass id look-up (osm_tags.json); one-to-one within 25 m, a same_business name first, then the nearest." />}>
         <OsmShopsSummary area={h.area} />
         <div className="mt-4"><OsmLevelsSummary area={h.area} brief /></div>
-      </Section>
-      <Section id="overture" title="Businesses vs Overture Places" lead={<T plain="A second real, outside reference: the business names we read against Overture Places, open map data from Overture Maps Foundation (Meta, Microsoft, Foursquare and others). It is not an official register."
-        tech="GET /areas/{slug}/overture (tools/overture_compare.py, docs/OVERTURE_RULES.md): relevant places within 30 m of the analysed streets; same business = normalised-name ratio ≥ 0.80 or containment (≥ 5 letters, the shorter with a word outside the generic list in data/overture/config.json) within 40 m; near = 15 m; one to one, best first." />}>
-        <OverturePlacesSummary area={h.area} />
       </Section>
     </div>
   )
@@ -492,38 +488,29 @@ function OvertureCoverageLine({ h }: { h: HoodData }) {
     <div className="mt-3" aria-label="Buildings checked, Overture estimate">
       <p className="t-small ink2"><b className="text-ink">{c.sentence}</b></p>
       <div className="mt-1.5 h-1.5 w-full max-w-[420px] overflow-hidden rounded-full" style={{ background: 'var(--ns-line)' }}
-        title={`${fmt.format(c.x_visible ?? 0)} of the ${fmt.format(c.y_visible ?? 0)} Overture buildings visible from the streets overlap one of our buildings`}>
+        title={`${fmt.format(c.x_visible ?? 0)} of Overture's ${fmt.format(c.y_visible ?? 0)} buildings visible from the streets overlap one of our ${fmt.format(c.x_analysed ?? 0)} checked buildings`}>
         <div className="h-full rounded-full" style={{ width: `${bar}%`, background: 'var(--ns-sodium)' }} />
       </div>
       {!!c.missed && (
         <ul className="t-small ink2 mt-1.5 space-y-0.5">
-          <li>{fmt.format(c.missed)} of the buildings visible from these streets were not analysed:</li>
+          <li>{fmt.format(c.missed)} of Overture's buildings visible from these streets were not analysed:</li>
           {(c.reasons ?? []).filter((r) => r.n > 0).map((r) => <li key={r.key} className="pl-3">· {fmt.format(r.n)} {r.label}</li>)}
           {c.missed_by_street_m && <li className="ink3">By distance from the street: {fmt.format(c.missed_by_street_m['0-10'])} within 10 m, {fmt.format(c.missed_by_street_m['10-20'])} at 10–20 m, {fmt.format(c.missed_by_street_m['20-40'])} at 20–40 m.</li>}
         </ul>
       )}
       {c.within_line && <p className="t-small ink3 mt-1 text-[13px]">{c.within_line}</p>}
+      {c.how && <HowWeKnow><p className="t-small ink2">{c.how}</p></HowWeKnow>}
       <p className="t-small ink3 mt-1"><T plain={`Overture Maps release ${c.release}. ${c.attribution}. Open data, not an official register; layer “Buildings not analysed (Overture)” shows them.`}
         tech={<>{c.rule}</>} /></p>
     </div>
   )
 }
 
-/** D68 fix 4: a recall check against Overture Places (open data): businesses listed there that our camera did not name */
-function OvertureRecallLine({ h }: { h: HoodData }) {
-  const r = h.overture?.recall
-  if (!r?.available || r.not_named == null) return null
-  return (
-    <div className="mt-4" aria-label="Recall check against Overture Places">
-      <p className="t-small ink2"><b className="text-ink">Businesses listed in Overture along these streets that our camera did not name: {fmt.format(r.not_named)}</b></p>
-      {!!r.not_named && (
-        <ul className="t-small ink2 mt-1 space-y-0.5">
-          {(r.by_where ?? []).map((x) => <li key={x.key} className="pl-3">· {fmt.format(x.n)} {x.label}</li>)}
-        </ul>
-      )}
-      <p className="t-small ink3 mt-1">{r.note} © Overture Maps Foundation.</p>
-    </div>
-  )
+/** D69: the one Overture Places line kept (the matching itself is no longer shown: too few matches, points on the road) */
+function OvertureSignsLine({ h }: { h: HoodData }) {
+  const r = h.overture?.signs_unread
+  if (!r?.available || !r.line) return null
+  return <p className="t-small ink2 mt-4" aria-label="Overture businesses inside analysed buildings">{r.line} <span className="ink3">Overture Places is open data, not an official register. {r.attribution}.</span></p>
 }
 
 /** D60: how many of the analysis photos Google still serves (tools/check_photos.py, free metadata calls) */

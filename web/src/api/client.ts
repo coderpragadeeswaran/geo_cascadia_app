@@ -12,7 +12,8 @@ export class ApiError extends Error {
 export async function api<T>(path: string, init?: RequestInit): Promise<T> {
   let res: Response
   try {
-    res = await fetch(`${API_URL}${path}`, init)
+    // D69: the session is an httpOnly cookie, sent with every call (the API is on another port, same site)
+    res = await fetch(`${API_URL}${path}`, { credentials: 'include', ...init })
   } catch (e) {
     if (init?.signal?.aborted) throw e                 // cancelled by the caller: not an outage
     useUi.getState().setApiReachable(false)
@@ -21,6 +22,8 @@ export async function api<T>(path: string, init?: RequestInit): Promise<T> {
   useUi.getState().setApiReachable(true)
   const body = await res.json().catch(() => ({}))
   if (typeof body?.offline === 'boolean') useUi.getState().setOffline(body.offline)
+  // D69: the session ended (expired, or signed out elsewhere): the app goes back to the sign-in page
+  if (res.status === 401 && path !== '/auth/login' && typeof window !== 'undefined') window.dispatchEvent(new Event('gc:signed-out'))
   if (!res.ok) throw new ApiError(body?.detail ?? `HTTP ${res.status}`, res.status, body?.offline)
   return body as T
 }

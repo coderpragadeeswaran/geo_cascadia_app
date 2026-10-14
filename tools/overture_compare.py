@@ -247,6 +247,19 @@ def coverage(slug, ctx=None):
     band = lambda d: "0-10" if d <= 10 else "10-20" if d <= 20 else "20-40"
     bands, bands_all = Counter(band(m["street_m"]) for m in mv), Counter(band(m["street_m"]) for m in missed)
     ctx["matched"] = matched                              # Overture index -> our building id (the recall check uses it)
+    # D69: each of OUR analysed buildings against Overture's visible set (explains "373 checked" vs X): in the visible set /
+    # its Overture outline is hidden behind another outline (no ray meets it first) / no Overture outline overlaps it
+    otree = STRtree([o["g"] for o in ov]) if ov else None
+    ours = Counter()
+    ours_ids = {"behind": [], "no_overture": []}
+    for bid, g, p in ana:
+        shape = g if g is not None else p
+        hits = [int(j) for j in otree.query(shape)] if otree is not None else []
+        hits = [j for j in hits if (g is not None and overlaps(ov[j]["g"], g)) or ov[j]["g"].contains(p)]
+        k = "visible" if any(j in vis_i for j in hits) else "behind" if hits else "no_overture"
+        ours[k] += 1
+        if k != "visible":
+            ours_ids[k].append(bid)
     return {"release": meta["release"], "fetched": meta["fetched"], "reach_m": REACH_M,
             "visible_rule": {k: v for k, v in VIS.items() if not k.startswith("_")},
             "x_analysed": len(B),
@@ -260,6 +273,7 @@ def coverage(slug, ctx=None):
             "missed_within_40m_by_reason": {k: reasons_all.get(k, 0) for k in ("overture_only", "not_faced", "other")},
             "missed_within_40m_by_street_m": {k: bands_all.get(k, 0) for k in ("0-10", "10-20", "20-40")},
             "y_by_source": dict(Counter(ov[i]["source"] or "unknown" for i in vis_near)),
+            "ours_vs_visible": {k: ours.get(k, 0) for k in ("visible", "behind", "no_overture")}, "ours_not_visible_ids": ours_ids,
             "missed_buildings": missed}
 
 

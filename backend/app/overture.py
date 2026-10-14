@@ -39,7 +39,8 @@ def coverage(doc):
             "missed": c["missed"], "missed_by_reason": c["missed_by_reason"],
             "missed_by_street_m": c.get("missed_by_street_m") or {},
             "reasons": [{"key": k, "label": REASONS[k], "n": c["missed_by_reason"].get(k, 0)} for k in REASONS],
-            "sentence": sentence(c), "within_line": within_line(c),
+            "sentence": sentence(c), "within_line": within_line(c), "how": how(c),
+            "ours_vs_visible": c.get("ours_vs_visible"),
             "rule": (f"Overture buildings visible from the analysed streets: every {v['step_m']:g} m along each street line a "
                      f"ray is cast to each side, straight out and at ±{v['oblique_deg']:g}° (like the camera plan), up to "
                      f"{v['reach_m']:g} m; a building counts when it is the first outline a ray hits (every Overture outline "
@@ -50,7 +51,27 @@ def coverage(doc):
 
 
 def sentence(c):
-    return f"We checked {c['x_visible']:,} of about {c['y_visible']:,} buildings visible from these streets (Overture estimate)."
+    """D69: one "checked" number everywhere: ours (the key-number card's), next to Overture's visible count"""
+    return f"{c['x_analysed']:,} checked · about {c['y_visible']:,} visible from these streets (Overture estimate)."
+
+
+def how(c):
+    """D69 "How do we know?": why our checked count and Overture's numbers are not the same thing"""
+    o = c.get("ours_vs_visible") or {}
+    n_vis, n_beh, n_none = o.get("visible", 0), o.get("behind", 0), o.get("no_overture", 0)
+    parts = [f"Of the {c['x_analysed']:,} buildings we checked, {n_vis:,} are among the {c['y_visible']:,} that Overture's "
+             "outlines show visible from the street."]
+    if n_beh:
+        parts.append(f"{n_beh:,} {'has' if n_beh == 1 else 'have'} an Overture outline that the street test never reaches "
+                     "first: in Overture's map another outline stands in front of it, but a camera still photographed it "
+                     "(cameras stand at the photo positions, not on the street's centre line, and look at wider angles).")
+    if n_none:
+        parts.append(f"{n_none:,} {'has' if n_none == 1 else 'have'} no Overture outline at all.")
+    if c["x_visible"] != n_vis:
+        parts.append(f"Counted on Overture's side, {c['x_visible']:,} of its visible outlines overlap one of ours: Overture can "
+                     "split one building into two outlines or join two into one.")
+    parts.append(f"The other {c['missed']:,} visible Overture buildings were not checked (reasons below).")
+    return " ".join(parts)
 
 
 def within_line(c):
@@ -89,6 +110,18 @@ NEAR_LABEL = "an Overture place at this building with a different name (often an
 RECALL = {"in_analysed": "inside a building we analysed, but its sign wasn't read",
           "in_other_outline": "inside a building outline we didn't analyse",
           "no_outline": "not inside any building outline"}
+
+
+def signs_unread(doc):
+    """D69: the one Overture Places line still shown (Under the Hood > Signs read): Overture businesses whose point lies
+    inside a building we analysed, where we read no sign naming them. The matching itself is no longer shown."""
+    r = ((doc or {}).get("places") or {}).get("recall")
+    if not r:
+        return {"available": False}
+    n = r["by_where"].get("in_analysed", 0)
+    return {"available": True, "n": n, "attribution": ATTRIBUTION,
+            "line": f"{n:,} {'business' if n == 1 else 'businesses'} listed in Overture {'sits' if n == 1 else 'sit'} inside "
+                    "buildings we analysed, but we did not read their sign."}
 
 
 def recall(doc):

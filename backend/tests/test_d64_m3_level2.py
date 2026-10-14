@@ -139,7 +139,7 @@ def test_hidden_rerun_job_end_to_end(online, W, jobs):  # noqa: F811
     assert r.status_code == 200, r.text
     slug = r.json()["job"]["area_slug"]
     assert os.path.isfile(os.path.join(ROOT, "data", "areas", slug, loader.HIDDEN_FILE))
-    assert all(a["slug"] != slug for a in online.get("/areas").json()["areas"])
+    assert all(a["slug"] != slug for a in online.all_areas())
     assert online.get(f"/areas/{slug}").status_code == 200
     with online.app.state.data.pool.connection() as c:
         assert c.execute("select hidden from areas where slug = %s", (slug,)).fetchone()[0] is True

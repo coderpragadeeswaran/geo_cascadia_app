@@ -193,8 +193,8 @@ def test_result_is_loaded_as_a_new_area_then_deleted(online, W, jobs):
     src = online.get("/areas/tiruppur_uthukuli_road").json()
     new = online.get(f"/areas/{slug}").json()
     assert new["summary"]["buildings"] == src["summary"]["buildings"] and new["summary"]["assets"] == src["summary"]["assets"]
-    card = next(a for a in online.get("/areas").json()["areas"] if a["slug"] == slug)
-    assert card["live"] is True and card["coverage"] == next(a for a in online.get("/areas").json()["areas"]
+    card = next(a for a in online.all_areas() if a["slug"] == slug)
+    assert card["live"] is True and card["coverage"] == next(a for a in online.all_areas()
                                                              if a["slug"] == "tiruppur_uthukuli_road")["coverage"]
     assert len(online.get(f"/review?area={slug}&page_size=500").json()["rows"]) == \
         len(online.get("/review?area=tiruppur_uthukuli_road&page_size=500").json()["rows"])
@@ -206,7 +206,7 @@ def test_result_is_loaded_as_a_new_area_then_deleted(online, W, jobs):
     assert online.delete(f"/areas/{slug}?confirm=wrong").status_code == 422
     d = online.delete(f"/areas/{slug}?confirm={slug}")
     assert d.status_code == 200 and not os.path.isdir(folder)
-    assert all(a["slug"] != slug for a in online.get("/areas").json()["areas"])
+    assert all(a["slug"] != slug for a in online.all_areas())
     assert online.get(f"/jobs/{j['id']}").status_code == 404                  # F8: its job left the list with it
     assert online.get(f"/review?area={slug}&page_size=5").status_code == 404
     assert time.time() - t0 < 120
@@ -301,7 +301,7 @@ def test_delete_area_removes_it_everywhere(online, W, jobs):                    
     slug = _upload(online, W, j["id"]).json()["job"]["area_slug"]
     assert online.get(f"/review?area={slug}&page_size=5").json()["rows"]
     assert online.delete(f"/areas/{slug}?confirm={slug}").status_code == 200
-    assert slug not in [a["slug"] for a in online.get("/areas").json()["areas"]]
+    assert slug not in [a["slug"] for a in online.all_areas()]
     assert online.get(f"/areas/{slug}").status_code == 404
     assert online.get(f"/areas/{slug}/hood").status_code == 404
     assert online.get(f"/review?area={slug}&page_size=5").status_code == 404
@@ -327,10 +327,10 @@ def test_clear_test_jobs_removes_test_areas_only(online, W, jobs):              
     dry = online.post("/jobs/clear-test", json={"dry_run": True}).json()
     assert j["id"] in [x["id"] for x in dry["jobs"]] and slug in [a["slug"] for a in dry["areas"]]
     assert not set(ORIGINALS) & {a["slug"] for a in dry["areas"]}
-    real = [a["slug"] for a in online.get("/areas").json()["areas"] if a.get("live") and a["slug"] != slug]
+    real = [a["slug"] for a in online.all_areas() if a.get("live") and a["slug"] != slug]
     r = online.post("/jobs/clear-test", json={"dry_run": False, "ids": [j["id"]]}).json()
     assert r["removed"] == [j["id"]]
-    slugs = [a["slug"] for a in online.get("/areas").json()["areas"]]
+    slugs = [a["slug"] for a in online.all_areas()]
     assert slug not in slugs and set(ORIGINALS) <= set(slugs) and set(real) <= set(slugs)
     assert not os.path.isdir(os.path.join(ROOT, "data", "areas", slug))
 

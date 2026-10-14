@@ -3,6 +3,7 @@
 import { useQueryClient } from '@tanstack/react-query'
 import { AnimatePresence, motion } from 'framer-motion'
 import { ArrowRight, Inbox, X } from 'lucide-react'
+import { HowWeKnow } from '@/components/HowWeKnow'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { GapProps } from '@/api/types'
 import { KPI_DEFS, kpis, matchAsset, matchBuilding, matchUnmapped } from '@/lib/derive'
@@ -104,7 +105,12 @@ function OverviewPanel() {
       <PanelHead eyebrow="What stands out" title={areaName} />
       <ReportButton area={area} className="px-5 pb-3" />
       <div className="min-h-0 flex-1 overflow-y-auto pb-4">
-        {areaSentences(records, k, gp, detail?.overture_coverage).map((s) => <SentenceRow key={s.key} s={s} onClick={() => act(s)} />)}
+        {areaSentences(records, k, gp, detail?.overture_coverage).map((s) => (
+          <div key={s.key}>
+            <SentenceRow s={s} onClick={() => act(s)} />
+            {s.how && <HowWeKnow className="px-5 pb-2 pl-[46px]"><p className="t-small ink2">{s.how}</p></HowWeKnow>}
+          </div>
+        ))}
         <div className="t-micro px-5 pb-1 pt-5">By street</div>
         <ul>
           {lines.map((l) => (

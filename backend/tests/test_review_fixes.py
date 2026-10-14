@@ -302,13 +302,14 @@ def _sathy_click():
     return lat, lon
 
 
-def test_plan_estimate_needs_the_server_key(offline):
-    """P7.2: the estimate is the real camera plan; without a Google server key it says so (never a length formula)"""
+def test_plan_estimate_needs_the_server_key(online):
+    """P7.2: the estimate is the real camera plan; without a Google server key it says so (never a length formula).
+    D69: Analyse is Head office only, so this runs signed in."""
     lat, lon = _sathy_click()
-    r = offline.post("/jobs/plan-estimate", json={"lat": lat, "lon": lon})
+    r = online.post("/jobs/plan-estimate", json={"lat": lat, "lon": lon})
     assert r.status_code == 200 and r.json()["status"] == "failed" and "no Google key" in r.json()["error"]
-    assert offline.get(f"/jobs/plan-estimate/{r.json()['key']}").json()["status"] == "failed"
-    assert offline.post("/jobs/estimate", json={"length_m": 1000}).status_code in (404, 405)
+    assert online.get(f"/jobs/plan-estimate/{r.json()['key']}").json()["status"] == "failed"
+    assert online.post("/jobs/estimate", json={"length_m": 1000}).status_code in (404, 405)
 
 
 def test_trimmed_job_uses_only_the_stretch(online):

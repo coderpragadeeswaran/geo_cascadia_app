@@ -243,7 +243,7 @@ def test_report_offline_builds_and_says_so(offline):
 def test_camera_only_count_is_shown_next_to_the_building_count(api):
     """D56: "+ N seen only by camera" comes from building_positions.json no_footprint, is the same in the area card, Hood
     and the report, and is never added to the building count"""
-    cards = {a["slug"]: a for a in api.get("/areas").json()["areas"]}
+    cards = {a["slug"]: a for a in api.all_areas()}                                 # D69: each corporation's Head office
     expect = {"ward29": 9, "trichy_bharathidasan_salai": 79, "tiruppur_uthukuli_road": 11}     # D65: inside the area only
     for slug, n in expect.items():
         assert cards[slug]["counts"]["camera_only_buildings"] == n
