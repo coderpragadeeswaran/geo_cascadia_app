@@ -6,7 +6,7 @@ from typing import Optional
 from fastapi import APIRouter, HTTPException, Request, Response
 from pydantic import BaseModel, Field
 
-from . import auth
+from . import audit, auth
 
 router = APIRouter()
 USERNAME = re.compile(r"^[a-z0-9][a-z0-9._-]{1,39}$")
@@ -40,6 +40,12 @@ def login(body: LoginIn, request: Request, response: Response):
     keys = (f"u:{name}", f"ip:{ip}")
     wait = app.state.ratelimit.wait_s(*keys)
     if wait > 0:
+        try:
+            with pool.connection() as c:
+                known = c.execute("select id from users where username = %s", (name,)).fetchone()
+            _audit_who(request, pool, known[0] if known else None)
+        except Exception:                                    # noqa: BLE001
+            pass
         raise HTTPException(429, detail=f"Too many failed sign-ins. Try again in {max(1, round(wait / 60))} minute"
                                         f"{'' if round(wait / 60) <= 1 else 's'}.")
     try:
@@ -53,14 +59,28 @@ def login(body: LoginIn, request: Request, response: Response):
         auth.dummy_check(body.password or "")
     if not ok:
         app.state.ratelimit.fail(*keys)
+        _audit_who(request, pool, row[0] if row else None, inactive=bool(row) and not row[2])
         raise HTTPException(401, detail="That user name and password don't match.")
     app.state.ratelimit.reset(f"u:{name}")
-    token = app.state.sessions.create(pool, row[0])
+    token = app.state.sessions.create(pool, row[0], app.state.org)
     response.set_cookie(auth.COOKIE, token, max_age=auth.SESSION_HOURS * 3600, httponly=True, samesite="lax",
                         secure=request.url.scheme == "https", path="/")
     app.state.org.ensure(pool)
     p = app.state.sessions.lookup(pool, app.state.org, token)
+    audit.note(request, who=p)                                # D70
     return {"offline": False, "signed_in": True, "user": p.public(), "can": can(p)}
+
+
+def _audit_who(request, pool, user_id, inactive=False):
+    """D70: a failed / refused sign-in is traced to the account it tried (never the typed text of an unknown name, which
+    could be a password typed in the wrong box, and never the password)"""
+    if user_id is None:
+        audit.note(request, user_name_known=False)
+        return
+    with pool.connection() as c:
+        r = c.execute("select id, username, name, title, role, corporation_id, zone_id, 0 from users where id = %s",
+                      (user_id,)).fetchone()
+    audit.note(request, who=auth.principal_from(r, request.app.state.org), **({"account": "switched off"} if inactive else {}))
 
 
 @router.post("/auth/logout", tags=["auth"])
@@ -68,6 +88,7 @@ def logout(request: Request, response: Response):
     token = request.cookies.get(auth.COOKIE)
     if token and request.app.state.data.db_online:
         try:
+            auth.current(request)                           # D70: who signs out (read before the session ends)
             request.app.state.sessions.end(request.app.state.data.pool, token)
         except Exception:                                   # noqa: BLE001 - the cookie is cleared either way
             pass
@@ -94,7 +115,7 @@ def can(p):
             "jobs": r == "head", "review": r in ("head", "zonal", "field"), "assign": r in ("head", "zonal"),
             "hood": r in ("head", "zonal", "offline"), "trust": r in ("head", "zonal", "offline"),
             "reports": r in ("head", "zonal", "offline"), "settings": r == "head", "manage_users": r == "head",
-            "edit_street_names": r == "head", "field_list": r == "field"}
+            "edit_street_names": r == "head", "field_list": r == "field", "audit": r in ("head", "zonal")}
 
 
 # ------------------------------------------------------------------------------------------------ organisation
@@ -138,9 +159,12 @@ def set_area_zone(slug: str, body: AreaZoneIn, request: Request):
         c.execute("""insert into area_zones (area_slug, zone_id, updated_by) values (%s, %s, %s)
                      on conflict (area_slug) do update set zone_id = excluded.zone_id, updated_at = now(),
                      updated_by = excluded.updated_by""", (slug, body.zone_id, p.id))
+    before = o.zone_of(slug)
     o.load(pool)
     o.fallback.pop(slug, None)
     o.write_file()
+    audit.note(request, zone_name=o.zones[body.zone_id]["name"], zone_id=body.zone_id,
+               from_zone=(o.zones.get(before) or {}).get("name"))
     return {"offline": False, "slug": slug, "zone_id": body.zone_id, "zone_name": o.zones[body.zone_id]["name"]}
 
 
@@ -203,6 +227,7 @@ def create_user(body: UserIn, request: Request):
                            values (%s, %s, %s, %s, %s, %s, %s) returning id""",
                         (uname, body.name.strip(), body.title, body.role, p.corporation_id, zone,
                          auth.hash_password(body.password))).fetchone()[0]
+    audit.note(request, object_id=uid, target_user=uname, new_role=body.role, new_zone=zone)        # D70 (no password)
     return {"offline": False, "id": uid, "username": uname}
 
 
@@ -220,7 +245,12 @@ def update_user(user_id: int, body: UserPatch, request: Request):
     pool = _pool(request)
     o = request.app.state.org
     with pool.connection() as c:
-        row = c.execute("select role, corporation_id from users where id = %s", (user_id,)).fetchone()
+        row = c.execute("select role, corporation_id, username from users where id = %s", (user_id,)).fetchone()
+        if row:
+            changed = ([("switched off" if body.active is False else "switched on")] if body.active is not None else []) + \
+                      ([f"zone {(o.zones.get(body.zone_id) or {}).get('name', body.zone_id)}"] if body.zone_id is not None else []) + \
+                      (["new password"] if body.password else [])
+            audit.note(request, target_user=row[2], changed=changed)          # D70: what changed, never the password
         if not row or row[1] != p.corporation_id:
             raise HTTPException(404, "no such user in your corporation")
         if user_id == p.id and body.active is False:

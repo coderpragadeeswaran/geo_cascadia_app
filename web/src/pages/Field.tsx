@@ -3,13 +3,14 @@
  *  Yes, No, Not sure (sent back to the zonal office with a note). No map, no other page: the API refuses the rest anyway. */
 import { useQueryClient } from '@tanstack/react-query'
 import { ArrowLeft, Check, ChevronRight, HelpCircle, Loader2, LogOut, Moon, Sun, Undo2, X } from 'lucide-react'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { signOut, useMe, whoLine } from '@/api/auth'
 import { ApiError } from '@/api/client'
 import { useObjectDetail, useReviewRows } from '@/api/queries'
 import type { ReviewRow } from '@/api/types'
 import { EvidenceViews } from '@/components/EvidenceViews'
 import { QuestionBlock } from '@/components/ReviewAsk'
+import { logOpen } from '@/lib/audit'
 import { reviewLabel, useLabel } from '@/lib/labels'
 import { patchReviewCaches, saveDecision, undoDecision, type Decision } from '@/lib/review'
 import { reviewQuestions } from '@/lib/reviewQuestions'
@@ -32,6 +33,7 @@ export default function Field() {
   const { data: rows, isPending, isError, refetch } = useReviewRows(null)
   const [open, setOpen] = useState<number | null>(null)
   const cur = rows?.find((r) => r.id === open) ?? null
+  useEffect(() => { if (open != null) logOpen({ kind: 'review_item', id: String(open) }) }, [open])   // D70: the item opened
   const waiting = rows?.filter((r) => r.status === 'pending').length ?? 0
   return (
     <div className="h-full overflow-y-auto" style={{ background: 'var(--ns-bg0)' }}>

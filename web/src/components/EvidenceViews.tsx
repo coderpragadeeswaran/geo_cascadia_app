@@ -8,6 +8,7 @@ import { useConfig, useEvidence } from '@/api/queries'
 import type { EvidenceBox, EvidenceViewData } from '@/api/types'
 import { cn, monthText, monthsAgo, OLD_PHOTO_MONTHS, plural } from '@/lib/utils'
 import { useUi } from '@/store/ui'
+import { logOpen } from '@/lib/audit'
 import { Crosshair, EvidencePhoto, PhotoScale } from './EvidencePhoto'
 import { Fact, HowWeKnow } from './HowWeKnow'
 import { placeLabels } from '@/lib/labelLayout'
@@ -187,10 +188,14 @@ export function EvidenceViews({ kind, id, at, target, maxPhoto = 300 }: {
           <button key={x.key} onClick={() => setI(k)} aria-pressed={k === i} className="btn h-7">{x.label}</button>
         ))}
         <div className="flex-1" />
-        {hasMap && (live || dive) && <button className={cn('btn', dive ? 'btn-solid' : 'btn-sodium')} onClick={() => setDive(dive || !live ? null : { pano: live.pano_id, heading: live.heading, pitch: live.pitch, fov: live.fov, at })}>
+        {hasMap && (live || dive) && <button className={cn('btn', dive ? 'btn-solid' : 'btn-sodium')} onClick={() => {
+          if (!dive && live) logOpen({ kind: 'evidence_photo', area, id, of: kind, photo: 'live 360°' })     // D70
+          setDive(dive || !live ? null : { pano: live.pano_id, heading: live.heading, pitch: live.pitch, fov: live.fov, at })
+        }}>
           <Rotate3d /> {dive ? 'Back to map' : 'Live 360°'}
         </button>}
-        {hasMap && !live && !dive && <LiveNearby camera={v.camera} heading={v.heading} at={at} />}
+        {hasMap && !live && !dive && <LiveNearby camera={v.camera} heading={v.heading} at={at}
+          onOpen={() => logOpen({ kind: 'evidence_photo', area, id, of: kind, photo: 'live 360° nearby' })} />}
       </div>
       {!ok ? (
         <HowWeKnow label="How do we know? (the analysis photo)" summary={<>The analysis used Google panorama <span className="t-data">{v.pano_id}</span>{monthText(v.date) ? ` (${monthText(v.date)})` : ''}. Google no longer serves it, so the {plural(v.boxes.length, 'box', 'boxes')} the detector found on it can’t be drawn.</>}
@@ -230,7 +235,7 @@ export function EvidenceViews({ kind, id, at, target, maxPhoto = 300 }: {
 
 /** D60: no photo of the analysis' panorama nor a current one within 25 m: offer the live 360° view only if Google's
  *  own panorama service finds one within 50 m (asked on click; nothing is requested before) */
-function LiveNearby({ camera, heading, at }: { camera?: { lat: number; lon: number } | null; heading: number; at: { lat: number; lng: number } }) {
+function LiveNearby({ camera, heading, at, onOpen }: { camera?: { lat: number; lon: number } | null; heading: number; at: { lat: number; lng: number }; onOpen?: () => void }) {
   const setDive = useUi((s) => s.setDive)
   const [none, setNone] = useState(false)
   if (!camera) return null
@@ -240,6 +245,7 @@ function LiveNearby({ camera, heading, at }: { camera?: { lat: number; lon: numb
       (d, st) => {
         const id = d?.location?.pano, p = d?.location?.latLng
         if (st !== google.maps.StreetViewStatus.OK || !id || !p) return setNone(true)
+        onOpen?.()
         setDive({ pano: id, heading: google.maps.geometry?.spherical ? google.maps.geometry.spherical.computeHeading(p, at) : heading, pitch: 0, fov: 90, at })
       })
   }

@@ -108,14 +108,23 @@ _SESS = {"cookie": {}, "area": {}}
 _REAL = {m: getattr(requests, m) for m in ("get", "post", "patch", "put", "delete")}
 
 
+def _test_header():
+    """D70: every call carries the server's test-run marker, so its audit rows are marked as test activity"""
+    from app.audit import AddressKey
+    from app.settings import Settings
+    return {"X-GC-Test-Run": AddressKey(Settings().data_dir).test_marker()}
+
+
 def sign_in():
     with open(os.path.join(ROOT, "data", "org", "demo_users.local.json"), encoding="utf-8") as f:
         pw = json.load(f)
     for u in HEADS:
-        r = _REAL["post"](f"{API}/auth/login", json={"username": u, "password": pw[u]["password"]}, timeout=30)
+        r = _REAL["post"](f"{API}/auth/login", json={"username": u, "password": pw[u]["password"]}, timeout=30,
+                          headers=_test_header())
         r.raise_for_status()
         _SESS["cookie"][u] = r.cookies.get("gc_session")
-        for a in _REAL["get"](f"{API}/areas", cookies={"gc_session": _SESS["cookie"][u]}, timeout=120).json()["areas"]:
+        for a in _REAL["get"](f"{API}/areas", cookies={"gc_session": _SESS["cookie"][u]}, timeout=120,
+                              headers=_test_header()).json()["areas"]:
             _SESS["area"][a["slug"]] = u
     say(f"signed in as Head office of {len(HEADS)} corporations ({len(_SESS['area'])} areas)")
 
@@ -129,6 +138,7 @@ def sign_in():
                 area = area or (body.get("area") if isinstance(body, dict) else None)
                 area = area or (re.search(r"[?&]area=([a-z0-9_]+)", path) or [None, None])[1]
                 kw.setdefault("cookies", {"gc_session": _SESS["cookie"][_SESS["area"].get(area, HEADS[0])]})
+                kw["headers"] = {**_test_header(), **(kw.get("headers") or {})}
             return _REAL[m](url, **kw)
         return call
     for m in _REAL:

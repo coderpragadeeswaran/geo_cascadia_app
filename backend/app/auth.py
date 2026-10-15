@@ -193,6 +193,17 @@ class Org:
 class Sessions:
     def __init__(self):
         self._cache, self._lock = {}, threading.Lock()
+        self.on_expired = None              # D70: called (principal, expires_at, address) once per expired session
+
+    def _expired(self, rows, org, addr=None):
+        for uid, username, name, title, role, corp, zone, exp in rows:
+            if self.on_expired:
+                try:
+                    from datetime import datetime, timezone
+                    self.on_expired(principal_from((uid, username, name, title, role, corp, zone, exp), org),
+                                    datetime.fromtimestamp(float(exp), timezone.utc), addr)
+                except Exception:                           # noqa: BLE001 - the audit log never fails a request
+                    log.exception("audit: session expiry not recorded")
 
     def forget(self, th=None, user_id=None):
         with self._lock:
@@ -202,7 +213,7 @@ class Sessions:
                 for k in [k for k, (p, _) in self._cache.items() if p.id == user_id]:
                     self._cache.pop(k, None)
 
-    def lookup(self, pool, org, token):
+    def lookup(self, pool, org, token, addr=None):
         th = token_hash(token)
         now = time.time()
         with self._lock:
@@ -216,18 +227,31 @@ class Sessions:
                                where s.token_hash = %s and s.expires_at > now() and u.active""", (th,)).fetchone()
         if not row:
             self.forget(th)
+            # D70: an expired session met here is ended and logged once ("session expired")
+            with pool.connection() as c:
+                gone = c.execute("""with d as (delete from sessions where token_hash = %s and expires_at <= now()
+                                                returning user_id, expires_at)
+                                     select u.id, u.username, u.name, u.title, u.role, u.corporation_id, u.zone_id,
+                                            extract(epoch from d.expires_at) from d join users u on u.id = d.user_id""",
+                                 (th,)).fetchall()
+            self._expired(gone, org, addr)
             return None
         p = principal_from(row, org)
         with self._lock:
             self._cache[th] = (p, now)
         return p
 
-    def create(self, pool, user_id):
+    def create(self, pool, user_id, org=None):
         token = secrets.token_urlsafe(32)
         with pool.connection() as c:
-            c.execute("delete from sessions where expires_at < now() - interval '1 day'")
+            # D70: every expired session is ended here and logged once ("session expired"), not silently dropped
+            gone = c.execute("""with d as (delete from sessions where expires_at <= now() returning user_id, expires_at)
+                                 select u.id, u.username, u.name, u.title, u.role, u.corporation_id, u.zone_id,
+                                        extract(epoch from d.expires_at) from d join users u on u.id = d.user_id""").fetchall()
             c.execute("insert into sessions (token_hash, user_id, expires_at) values (%s, %s, now() + make_interval(hours => %s))",
                       (token_hash(token), user_id, SESSION_HOURS))
+        if gone and org is not None:
+            self._expired(gone, org)
         return token
 
     def end(self, pool, token):
@@ -258,7 +282,8 @@ def current(request: Request) -> Optional[Principal]:
         if token:
             try:
                 app.state.org.ensure(D.pool)
-                p = app.state.sessions.lookup(D.pool, app.state.org, token)
+                p = app.state.sessions.lookup(D.pool, app.state.org, token,
+                                              request.client.host if request.client else None)
             except Exception as e:                          # noqa: BLE001 - the database went away: read-only views
                 D.mark_offline(e)
                 p = OFFLINE
@@ -329,6 +354,8 @@ def need_item(request: Request, item_id):
     if not row:
         raise HTTPException(404, f"review item {item_id} not found")
     slug, assigned_to = row
+    from . import audit
+    audit.note(request, area=slug)                          # D70: the item's area on its audit row (also when refused)
     if p.role == "field":
         if assigned_to != p.id:
             raise forbidden("This review item is not assigned to you.")
@@ -382,6 +409,7 @@ HEAD_ONLY = Rule(HO, why="Only Head office can do this.")
 JOBS = Rule(HO, why="Only Head office can see and start analyses (Jobs).")
 REPORT = Rule(HZ, area="slug", offline=True, why="Field users can't download reports.")
 REVIEW_ITEM = Rule(HZF, why="")          # checked in the handler (need_item)
+AUDIT = Rule(HZ, why="Field users can't open the Audit log.")
 
 
 def _view_obj(kind):
@@ -437,6 +465,10 @@ POLICY = {
     ("GET", "/org/users"): Rule(HO, why="Only Head office can manage users."),
     ("POST", "/org/users"): Rule(HO, why="Only Head office can manage users."),
     ("PATCH", "/org/users/{user_id}"): Rule(HO, why="Only Head office can manage users."),
+    # the audit log (D70): Head office its corporation, Zonal office its zone (filtered in the handlers); Field never
+    ("GET", "/audit"): AUDIT, ("GET", "/audit/options"): AUDIT, ("GET", "/audit/export.csv"): AUDIT,
+    ("POST", "/audit/verify"): AUDIT,
+    ("POST", "/audit/open"): Rule(HZF),                 # "opened an object": checked in the handler like reading it
     # analyses (Analyse, the cost cap and its approval, the Jobs page)
     ("POST", "/jobs/preview"): JOBS, ("POST", "/jobs/plan-estimate"): JOBS, ("GET", "/jobs/plan-estimate/{key}"): JOBS,
     ("POST", "/jobs"): JOBS, ("GET", "/jobs"): JOBS, ("POST", "/jobs/clear-test"): JOBS, ("GET", "/jobs/{job_id}"): JOBS,

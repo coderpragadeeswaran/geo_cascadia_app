@@ -28,6 +28,7 @@ import { answerOf, correctable, outcomeLine, reviewQuestions, type Corrected } f
 import { propsFor, useAreaData } from '@/lib/useAreaData'
 import { cn, fmt, fmt1, plural } from '@/lib/utils'
 import { useUi } from '@/store/ui'
+import { logOpen } from '@/lib/audit'
 
 const STATUS_TONE: Record<string, MiniPoint['tone']> = { approved: 'discrepancy', rejected: 'no_record', appealed: 'review', pending: 'sodium' }
 const STATUS_COLOR: Record<string, string> = { approved: 'var(--ns-discrepancy)', rejected: 'var(--ns-no-record)', appealed: 'var(--ns-review)', pending: 'var(--ns-sodium)', undo: 'var(--ns-ink3)' }
@@ -109,6 +110,7 @@ export default function Review() {
   const inList = !!cur && list.some((r) => keyOf(r) === keyOf(cur))
   const i = cur ? list.findIndex((r) => keyOf(r) === keyOf(cur)) : -1
   useEffect(() => { setUndone((u) => (u && u.id !== cur?.id ? null : u)); setMsg(null); setNoOpen(false) }, [cur?.id])
+  useEffect(() => { if (cur?.id != null) logOpen({ kind: 'review_item', id: String(cur.id) }) }, [cur?.id])   // D70: the item shown
   useEffect(() => { setSel(null) }, [f])
   // the item a key press acts on is read from refs, never from a stale render (D23 skipped-items fix)
   const curRef = useRef(cur)

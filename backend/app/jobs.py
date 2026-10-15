@@ -26,7 +26,7 @@ from shapely.geometry import mapping, shape
 from shapely.ops import transform
 from shapely.validation import explain_validity
 
-from . import loader, mapdata, minimap, planest, streetpick, views
+from . import audit, loader, mapdata, minimap, planest, streetpick, views
 from .store import Data, OfflineError
 
 log = logging.getLogger("geo_cascadia")
@@ -214,6 +214,7 @@ def job_preview(body: ClickIn, request: Request, D: Data = Depends(get_data)):
     try:
         res = pick_street(request.app.state.settings, D, body.lat, body.lon, pending_ok=True)
     except streetpick.Pending as p:
+        audit.skip(request)                                  # D70: still loading: the final answer is the logged one
         if p.partial:
             # the road is known, its details (full name / length) are still loading: show it now; the browser keeps
             # asking and swaps in the full street. No cost estimate for an incomplete street (it would only add map load).
@@ -222,6 +223,7 @@ def job_preview(body: ClickIn, request: Request, D: Data = Depends(get_data)):
                     "cost_cap_usd": request.app.state.settings.job_cost_cap_usd}
         # hotfix: still looking it up (in the background): 202, the browser asks again; never a 503 for "slow"
         return JSONResponse(status_code=202, content={"offline": not D.db_online, "status": "pending", "retry_after_ms": 800})
+    audit.note(request, street=res.get("street"), length_m=round(res["length_m"]) if res.get("length_m") else None)   # D70
     return {"offline": not D.db_online, **res, "status": "ok", "plan_estimate": _plan(request, res["polygon"], res.get("way_ids"), res.get("lines")),
             "cost_cap_usd": request.app.state.settings.job_cost_cap_usd}
 
@@ -315,6 +317,7 @@ def job_create(body: JobIn, request: Request, D: Data = Depends(get_data)):
             c.execute("insert into jobs (id, kind, input, status, is_test) values (%s, %s, %s, 'queued', %s)",
                       (job_id, kind, json.dumps(inp), body.test))
             return _get_job(c, job_id)
+    audit.note(request, object_id=job_id, street=inp.get("name"), kind=kind)          # D70 (also when refused)
     job = D.write(fn)
     online = worker_online(request.app)
     return {"offline": False, "job": job, "worker_online": online,
@@ -352,6 +355,8 @@ def job_clear_test(body: ClearIn, request: Request, D: Data = Depends(get_data))
         # extras F1: never remove by rule alone. A removal names the exact jobs (the ones the dry run listed and a
         # person confirmed, or the ones a test made); a job that is not named is never touched.
         raise HTTPException(422, "give the ids to remove (from the dry run); nothing is removed by rule alone")
+    if body.dry_run:
+        audit.skip(request)                                  # D70: only the removal itself is logged
 
     def fn(s):
         with s.pool.connection() as c:
@@ -368,6 +373,8 @@ def job_clear_test(body: ClearIn, request: Request, D: Data = Depends(get_data))
                     c.execute("delete from jobs where id = any(%s::uuid[])", (ids,))
         return jobs
     jobs = D.write(fn)
+    if not body.dry_run:
+        audit.note(request, removed=len(jobs))
     return {"offline": False, "dry_run": body.dry_run, "removed": [] if body.dry_run else [j["id"] for j in jobs], "jobs": jobs,
             "areas": [{"slug": j["area_slug"], "name": j["street"]} for j in jobs if j["area_slug"]]}
 
@@ -406,6 +413,7 @@ def job_cancel(job_id: str, request: Request, D: Data = Depends(get_data)):
     def fn(s):
         with s.pool.connection() as c:
             j = _get_job(c, job_id)
+            audit.note(request, street=j.get("street"))                 # D70
             if j["status"] not in ("queued", "running", "expired_token", "needs_approval"):
                 raise HTTPException(409, f"job is already {j['status'].replace('_', ' ')}")
             if j["display_status"] in ("running", "cancelling"):
@@ -418,12 +426,13 @@ def job_cancel(job_id: str, request: Request, D: Data = Depends(get_data)):
 
 
 @router.delete("/jobs/{job_id}", tags=["jobs"])
-def job_remove(job_id: str, D: Data = Depends(get_data)):
+def job_remove(job_id: str, request: Request, D: Data = Depends(get_data)):
     """"Remove from list": a job that ended without a result (failed, cancelled, no Street View). Jobs with an area are
     removed by deleting the area; queued / running / paused jobs are cancelled first."""
     def fn(s):
         with s.pool.connection() as c:
             j = _get_job(c, job_id)
+            audit.note(request, street=j.get("street"))                 # D70
             # also a finished job whose area was deleted before deleting took the job with it (D35 F8)
             if (j["status"] not in REMOVABLE and j["status"] != "done") or j["area_slug"]:
                 raise HTTPException(409, "only jobs that ended without a result can be removed from the list")
@@ -467,6 +476,7 @@ def job_approve(job_id: str, request: Request, D: Data = Depends(get_data)):
     def fn(s):
         with s.pool.connection() as c:
             j = _get_job(c, job_id)
+            audit.note(request, street=j.get("street"))                 # D70
             if j["status"] != "needs_approval":
                 raise HTTPException(409, f"job is {j['status'].replace('_', ' ')}, not waiting for approval")
             c.execute("update jobs set status = 'queued', approved = true, message = null where id = %s", (job_id,))
@@ -481,6 +491,7 @@ def job_retry(job_id: str, request: Request, D: Data = Depends(get_data)):
     def fn(s):
         with s.pool.connection() as c:
             j = _get_job(c, job_id)
+            audit.note(request, street=j.get("street"))                 # D70
             if not j["retryable"]:          # failed with an error: not cancelled, not "no Street View", no area
                 raise HTTPException(409, f"job is {j['display_status'].replace('_', ' ')}: only a failed job can be retried")
             if not j["is_test"]:

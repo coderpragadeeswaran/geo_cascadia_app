@@ -12,7 +12,7 @@ from psycopg.types.json import Jsonb
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, UploadFile
 from pydantic import BaseModel, Field
 
-from . import auth, storage, views
+from . import audit, auth, storage, views
 from .store import Data
 
 router = APIRouter(tags=["review"])
@@ -249,7 +249,10 @@ def review_decide(item_id: int, request: Request, action: str = Form(..., descri
             raise HTTPException(404, f"review item {item_id} not found")
         return _apply(s, item_id, row)
 
+    audit.note(request, decision=action, has_note=bool(note), has_photo=has_photo,
+               corrected=sorted(fixed) if fixed else None)                   # D70: what was decided, never the note text
     b, item, event = D.write(fn)
+    audit.note(request, review_event_id=event)
     return {"offline": False, **views.review_row(b, item), "event_id": event}
 
 
@@ -280,7 +283,9 @@ def review_undo(item_id: int, body: UndoIn, request: Request, D: Data = Depends(
                 raise HTTPException(409, "this decision was already undone, or a later decision on this item must be undone first")
         return _apply(s, item_id, row)
 
+    audit.note(request, undoes=body.event_id)
     b, item, event = D.write(fn)
+    audit.note(request, review_event_id=event)                               # D70: the undo's own history row
     return {"offline": False, **views.review_row(b, item), "event_id": event}
 
 
@@ -355,4 +360,5 @@ def review_assign(item_id: int, body: AssignIn, request: Request, D: Data = Depe
                          then null else now() end where id = %s""", (body.user_id, me.id, body.user_id, item_id))
         return assignments(s, [item_id]).get(item_id)          # after the commit (another connection)
     who = D.write(fn)
+    audit.note(request, assigned_to=(who or {}).get("name"), assigned_to_id=(who or {}).get("id"))   # D70
     return {"offline": False, "id": item_id, "assigned_to": who}

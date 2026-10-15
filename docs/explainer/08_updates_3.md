@@ -411,4 +411,184 @@ Done in the test copy (every database write checked against its project ref firs
 
 ---
 
+## 15 Oct 2026 · D70 — A complete, tamper-evident audit log: every action traced to a signed-in person
+
+Done in the test copy (every database write checked against its project ref first: `vasrdiqjlhksciwavbjw`, the D69
+live-project guard passes), branch `audit` (from `roles`).
+
+### What
+1. **Table `audit_events`** (migration 014), append-only like `review_events`: time, user id, user name, role,
+   corporation, zone, action, object type + id, area, result (ok / denied / failed), short details (JSON), a keyed hash
+   of the client address (never the address), the review history row for a decision or undo — plus the area's
+   corporation and zone at the time (who may see the row) and the hash chain (`prev_hash`, `row_hash`).
+2. **What is logged** (one row per action):
+   - sign-in (ok), failed sign-in (failed; traced to the account it tried), sign-in refused after too many tries
+     (denied), sign-out, session expiry;
+   - opening an object: a building / pole / streetlight / business drawer, an evidence photo (Live 360°), a Review
+     item (Review's current item, a Field item) — opens only, never map pans or hovers;
+   - every review decision (Yes / No / sent back), undo and assignment; decisions and undos carry the
+     `review_events` id;
+   - report downloads (PDF / Excel / GeoJSON / Shapefile) with area and street;
+   - Analyse: preview (the final answer only, not the "still loading" polls), start, approve over the cap, cancel,
+     retry, remove from the list, clear test jobs (not a dry run), delete an area;
+   - Settings: area → zone, user created, user changed (switched off / on, zone, new password — never the password),
+     street display name;
+   - the audit log's own CSV export and integrity check;
+   - **every 403 on any route** (action "Refused request" with what was tried, or the logged action with result
+     denied).
+3. **Audit page** (new rail item "Audit", Head office and Zonal office): filters (person, role, action, area, result,
+   from / to date), newest first, 50 per page; each row: time, who (name · role · zone), what in plain words
+   ("north.zonal opened: review item 188 (Building on 8th Street, Ganapathy), Ward 29, Coimbatore"), result, and a link
+   to the object (map drawer, Review item, Jobs, Settings); **Export CSV** (the filtered list; the export is logged);
+   **Check log integrity** ("Intact: N entries checked", or the first broken entry and why).
+4. **Top bar fix (from D69):** "Signed in as …" no longer shrinks to "Sig…" with a side panel open: two short lines,
+   name, then role · zone, which keep their width (the ask bar gives way); the full line on hover.
+
+### Why
+A city corporation must be able to answer "who looked at, decided, downloaded or changed this, and when" for every
+action, including attempts that were refused, and must be able to show that the record itself was not edited
+afterwards.
+
+### How it works
+- **One place writes rows** (`backend/app/audit.py`): an ASGI middleware sees every request after its answer has gone
+  out and logs the routes in `audit.ACTIONS` (and any 403 / 429 elsewhere). Result: < 400 ok, 403 / 429 denied, anything
+  else failed. Handlers only add details (`audit.note`) or mark a request as not an action (`audit.skip`: a preview
+  still loading, a dry run). Opening an object is reported by the app (`POST /audit/open`), checked exactly like
+  reading that object (Field: only its assigned items), so a refused open is logged as denied.
+- **Never blocks or fails the user's action:** rows go to an in-memory queue and one background thread writes them;
+  any error goes to the API console ("audit: could not write a row for … (ErrorClass)") — the request has already
+  been answered.
+- **Hash chain:** `row_hash = SHA-256(prev_hash | canonical JSON of the row's content)` (sorted keys, time as UTC ISO
+  with microseconds), the first `prev_hash` = 64 zeros. The writer takes `pg_advisory_xact_lock` and reads the last hash
+  and the next id under it, so several API processes still build one chain. **Verify** (`audit.verify`, `POST
+  /audit/verify`) recomputes the chain in id order and reports the first row whose hash or link does not match.
+- **Append-only:** triggers refuse UPDATE, DELETE and TRUNCATE (`audit_events is append-only`). RLS on, as for every
+  table.
+- **Who may see a row:** Head office — rows whose person OR area is in its corporation (+ failed sign-ins with an
+  unknown user name, which belong to no corporation); Zonal office — rows whose person OR area is in its zone; Field —
+  403. So a South zonal user refused on a Ward 29 building is seen by South (who) and North (where), not by another
+  corporation.
+- **Never logged:** passwords, session tokens or their hashes, keys, cookies, the synthetic register's owner names, the
+  review note text, the raw client address. Objects are named by kind + street only ("Building on 8th Street,
+  Ganapathy"). The typed text of an unknown user name is not stored (it could be a password typed in the wrong box). A
+  second guard drops any details key that looks like a secret. The address hash is an HMAC with a key from
+  `AUDIT_ADDRESS_KEY`, else a random key kept in the git-ignored `data/org/audit_key.local.json` (made once).
+- **Session expiry:** an expired session met by a request, or found when anyone signs in, is ended and logged once
+  ("session expired", with the expiry time).
+- **Web:** `pages/Audit.tsx`; `lib/audit.ts` logs drawer opens through one store subscription (clicks, table, ask bar,
+  tour, links; a 1.5 s guard against React's double effects), Live 360° in `EvidenceViews`, Review's and Field's
+  current item; `Explore` opens an object asked for by an Audit link once its area has loaded.
+
+### Key numbers
+- **Rows after the tests, the regression and the live checks: 613** — ok 357, denied 145, failed 111; by pytest users
+  486, by the demo users 91, failed sign-ins with an unknown user name 36. By action: sign-in 165, refused request 94,
+  report download 60, Analyse start 59, review decision 41, review undo 36, opened an object 27, review assignment 20,
+  Analyse preview 16, Analyse cancel 16, area → zone 16, delete an area 9, integrity check 8, Analyse retry 7, Analyse
+  remove 7, sign-out 7, session expired 6, user changed 5, Analyse approve 5, clear test jobs 4, CSV export 3, street
+  name 1, user created 1.
+- **Integrity: intact, 613 entries checked**, first broken none; latest chain hash `65362e698c4d…`.
+- 62 rows carry a `review_events` id; every one exists.
+- Live (API on :8000, demo users): commissioner (Head office, CCMC) saw 231 entries, north.zonal (North) 109 at
+  the time of the screenshots; north.field1 → `/audit` 403 (logged as "tried to open the Audit log — refused").
+- Top bar at 1366 × 768 with What stands out open: "North Zone AC (demo) / Zonal office · North", 177 px wide (was
+  "Sig…"); hover: "Signed in as North Zone AC (demo) · Zonal office · North".
+
+### Limits
+- **Opens are reported by the app.** The API checks each one, but someone calling the data API directly (not through
+  the app) reads a building without an "opened" row; every write, download, refusal and sign-in is logged by the API
+  itself.
+- Rows wait in memory for a moment before they are written: if the API process is killed in that moment, those rows
+  are lost (a full queue of 10,000 also drops rows). Both go to the console.
+- Tamper-evident, not tamper-proof: someone with database owner rights can drop the trigger and rewrite every hash
+  consistently. The page shows the latest chain hash so it can be written down and compared later; sending it outside
+  the database (e.g. a daily email) is not done.
+- One chain for all corporations: "Check log integrity" reports the count of every entry, not only the reader's.
+- Behind a proxy (cloudflared) every address is the proxy's, so the address hash is the same for everyone.
+- Times are stored in UTC and shown in the browser's local time; the date filter uses India days (UTC+5:30).
+- The audit page's own views and filter changes are not logged (only its export and integrity check).
+- Rows written before this change do not exist: the log starts with migration 014 (15 Oct 2026). Older history is
+  only in `review_events`.
+
+### Checks (15 Oct, test copy)
+- **API tests:** new `tests/test_d70_audit.py`, 19 tests: sign-in / sign-out / failed sign-in (traced to the account;
+  the typed text of an unknown name is not stored) / refused after too many tries / session expiry (once); opening a
+  building, an evidence photo, a review item (allowed and refused); decision, undo and assignment each write exactly
+  one row with the right `review_events` id; report download with area, format and street; Analyse start / cancel /
+  retry (409 → failed) / approve (409 → failed) / remove, a dry run writes nothing, preview refused for Zonal, delete
+  of an original area refused; every 403 logged as the attempt; area → zone and user created / changed (no password in
+  the row); the trigger refuses UPDATE, DELETE and TRUNCATE; the chain verifies and a TEMPORARY copy, changed inside a
+  rolled-back transaction, is caught at the changed row (content) and, after deleting a row, at the next one (link) —
+  the real table is never touched; visibility for Head office (CCMC, Tiruchirappalli), Zonal North / South, Field (403)
+  and signed out (401); filters, pagination, newest first; the CSV equals the filtered list and is logged; no
+  password, session token or its hash, key, owner name or raw address in any row.
+- **Whole backend suite:** 606 passed, 1 skipped, 5 failed on the first run — all 5 in the new file: they counted rows
+  that my live API calls and screenshots wrote into the same table at the same time, and one assertion was wrong (a
+  CCMC user refused on a Trichy area is meant to be visible to Tiruchirappalli too). The tests now look only at rows by
+  the pytest users; rerun of D70 + D69: **49 passed**. No other test changed.
+- **Every row scanned** after all runs: no demo or test password, no owner name (379 known), no raw address, no key, no
+  token-like string other than area slugs and the hashes.
+- `npm run typecheck` and `npm run build`: pass.
+- `tools/regression.py --only ABD` (signed in as each corporation's Head office): **ALL PASSED, 67 checks** (as D69);
+  **no expected answer changed**. B's Ward 29 decision + undo wrote their audit rows like any other.
+- **Live API calls** as the demo users (opens, an Excel report of 8th Street, Ganapathy, refused attempts by Zonal
+  South / Field / Zonal North, a wrong password): every answer as expected, each one row, read back in plain words.
+- **Browser check** (`web/scripts/audit-link-check.ts`, Google blocked): an Audit row's "Open" opens that building's
+  drawer on Explore, and that drawer open is logged exactly once (no double row from React's development effects).
+- **Screenshots** (`web/scripts/audit-shots.ts`, 1366 × 768, Night and Daylight) → `docs/screenshots/audit/`: the Audit
+  page as Head office and as Zonal office; filtered (Result = Refused: 77 entries); the integrity result ("Intact: 297 /
+  305 entries checked" at the time); the top bar with a side panel open (+ a close-up of the bar). **2 Google map
+  loads** (the top-bar shots, one per theme); every other shot ran with Google blocked; Street View, Places and Geocoding
+  blocked throughout (164 Google requests blocked). On the top-bar shots the map's own tiles show "no imagery" (the
+  shots block tile hosts too); the bar is what they check.
+
+### Files changed
+- Backend: new `app/audit.py`, `app/auditapi.py`, `migrations/014_audit.sql`, `tests/test_d70_audit.py`;
+  `app/main.py` (middleware, router, report / street name / area delete details), `app/auth.py` (POLICY rows for
+  /audit/*, session expiry, the review item's area), `app/orgapi.py` (sign-in / sign-out, settings details, `can.audit`),
+  `app/review.py` (decision / undo / assign details), `app/jobs.py` (Analyse details, preview and dry-run skips).
+- Web: new `pages/Audit.tsx`, `lib/audit.ts`, `scripts/audit-shots.ts`, `scripts/audit-link-check.ts`; `App.tsx`,
+  `api/auth.ts`, `components/Rail.tsx`, `TopBar.tsx`, `Explore.tsx`, `EvidenceViews.tsx`, `pages/Review.tsx`,
+  `Field.tsx`, `store/ui.ts`.
+- Docs: this entry; DECISIONS D70.
+
+### Lines that are now out of date in 00–07
+- 03_APP_AND_FLOWS.md: the rail has an Audit page (Head office, Zonal office).
+- 04_BACKEND_DB_WORKER.md: every request may write an audit row; table `audit_events` (append-only, hash-chained).
+- 08, D69 Limits: "With a side panel open, the top bar's 'Signed in as …' line shortens to 'Sig…'" is fixed.
+
+### Follow-up (15 Oct): test activity, the manual checklist
+- **`is_test`** (migration 015): rows written by automated tests or test users. Set by the API when the row is written:
+  a `pytest.*` user, the API test client, or a request carrying the server's test-run marker (`X-GC-Test-Run` = an HMAC
+  of the git-ignored audit key, so a browser can't forge it; `tools/regression.py` now sends it on every call). Existing
+  rows: the migration marked the `pytest.*` users' rows (486); `tools/audit_mark_tests.py` marked the test client's rows
+  (36 failed sign-ins with an unknown user name) and the regression run of 15 Oct (08:08:00–08:09:17 India time, the
+  four Head office users, 52 rows; window from its log). `is_test` is a label outside the hash chain: the append-only
+  trigger was off only for those two marking statements (inside their transactions); the chain verified intact before
+  and after (613 entries then).
+- **Audit page and CSV hide test activity by default.** Head office has a "Show test activity" box (footer: "N test
+  entries hidden"; shown rows say "· test activity"; the CSV gets a "test activity" column). Zonal office has no box;
+  `?test=true` from anyone but Head office answers 403 "Not allowed: only Head office can show test activity." (and is
+  logged as refused). "Check log integrity" covers every row, test ones included.
+- **Numbers (end of 15 Oct):** 791 rows, 721 test, **70 visible** (commissioner's page 66, north.zonal's 40). The 70
+  are the demo users' rows from my scripted live checks and screenshots (commissioner 30, north.zonal 20, north.field1
+  9, south.zonal 7, trichy / tiruppur commissioners 2 each): real accounts driven by scripts, so they are not marked.
+  Chain intact, 791 entries checked.
+- **Manual checklist:** `docs/MANUAL_CHECK_UPDATES_3.md` (the owner's checklist for every post-review change) is now in
+  the repo, checked against the live app: sections A–E corrected (names shown in the app, the 7 Coimbatore areas, exact
+  messages, the PDF's first page, the Overture question now answered as an ordinary building question, D67 on branch
+  sign-link-v2), section F rewritten to match what was built (F1–F17, incl. "Show test activity"). CLAUDE.md has the
+  standing rule: every change adds or updates its own section there; the Result column is never filled.
+- Checks: tests `test_d70_audit.py` 21 (+2: test activity hidden / Head-only; the test-run marker) + D69 30: **51 passed**;
+  `npm run typecheck` and `npm run build` pass; screenshots `audit_show_test_*`, `audit_head_*`, `audit_zonal_*` (Night,
+  Daylight, Google blocked, 0 map loads).
+- Limits: rows of real accounts driven by scripts (screenshots, live checks) are not test activity by this rule; a script
+  that should be hidden must send the test-run marker. `is_test` is not covered by the hash chain: someone with database
+  owner rights could flip it (the row stays visible to Head office with "Show test activity", and the chain still
+  verifies its content).
+- Files: new `backend/migrations/015_audit_is_test.sql`, `tools/audit_mark_tests.py`, `docs/MANUAL_CHECK_UPDATES_3.md`;
+  `backend/app/audit.py`, `auditapi.py`, `main.py`, `tests/test_d70_audit.py`, `tools/regression.py`,
+  `web/src/pages/Audit.tsx`, `web/scripts/audit-shots.ts`, `CLAUDE.md` (the manual-check rule).
+
+---
+
 [← 07 Updates, part 2](07_updates_2.md) · [Start here](00_START_HERE.md) · (this is the last file) →

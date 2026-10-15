@@ -2668,3 +2668,31 @@ Old → new table, limits and files: explainer 08, D68 entry.
 - Demo users: `tools/seed_org.py`, passwords only in the git-ignored `data/org/demo_users.local.json`.
 
 Details, numbers, limits and files: explainer 08, D69 entry.
+
+## 2026-10-15 — audit log (branch audit, test copy)
+
+### D70. A complete, tamper-evident audit log; the top bar keeps the name and role with a panel open
+- **`audit_events`** (migration 014), append-only (triggers refuse UPDATE / DELETE / TRUNCATE), hash-chained
+  (`row_hash` = SHA-256 of the previous hash + the row's canonical content; `POST /audit/verify` names the first broken
+  row). Fields: time, user, role, corporation, zone, action, object type + id, area (+ its corporation / zone), result
+  ok / denied / failed, short details, an HMAC of the client address, the `review_events` id of a decision or undo.
+- **Logged** (one row each, by one ASGI middleware after the answer has gone out; a background writer, so logging never
+  blocks or fails the action; errors to the API console): sign-in / failed / refused / sign-out / session expiry;
+  opening a drawer, an evidence photo (Live 360°) or a Review item (reported by the app, checked like reading it);
+  review decisions, undos, assignments; report downloads with area and street; Analyse preview / start / approve /
+  cancel / retry / remove / clear test / delete an area; area → zone, user created / changed, street name; the log's
+  export and integrity check; every 403 on any route. Never: passwords, tokens, keys, owner names, note text, raw
+  addresses, the typed text of an unknown user name.
+- **Audit page** (rail "Audit"): Head office its corporation, Zonal office its zone (a row is shown when the person OR
+  the area is theirs), Field 403. Filters (person, role, action, area, result, dates), newest first, 50 per page, plain
+  words + a link to the object, CSV export (logged), "Check log integrity".
+- Top bar: "Signed in as …" no longer shrinks to "Sig…" with a side panel open (name; role · zone, full line on hover).
+- Checks: 19 new API tests (+ D69's 30: 49 passed); regression A B D ALL PASSED, 67 checks, no answer changed; after all
+  runs 613 rows, chain intact (613 checked). Limit: opens are reported by the app; a direct API read has no "opened" row.
+
+- **Test activity** (migration 015, `is_test`, outside the chain): rows by `pytest.*` users, the API test client or
+  requests with the server's test-run marker (the regression sends it) are hidden on the Audit page and in its CSV;
+  Head office can show them ("Show test activity"); 70 visible of 791 at the end of 15 Oct, chain intact. Manual
+  checklist `docs/MANUAL_CHECK_UPDATES_3.md` in the repo; CLAUDE.md: every change updates its own section.
+
+Details, numbers, limits and files: explainer 08, D70 entry.

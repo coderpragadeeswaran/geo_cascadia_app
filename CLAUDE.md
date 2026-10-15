@@ -2,6 +2,8 @@
 
 > **Every future change is documented as a new dated entry in docs/explainer/08_updates_3.md (what, why, how, files, numbers, limits). Explainer files 00–07 stay untouched.**
 
+> **Every change also adds or updates its section in docs/MANUAL_CHECK_UPDATES_3.md: numbered rows of Do / Expected / Result (empty), with real example IDs, users and numbers from the app, covering only what that change touched. Keep the cost note (Google Street View, Amazon Nova, EC2 separately) up to date. Never fill the Result column.**
+
 > **Before saying a change is done, verify it live: real API calls against the running backend and Playwright screenshots of every changed screen, checked by eye. Unit tests alone are not enough.** (`web/scripts/screenshots.ts`, dev server on :5173 + API on :8000)
 
 # GEO-CASCADIA — Product build spec (read fully before writing code)

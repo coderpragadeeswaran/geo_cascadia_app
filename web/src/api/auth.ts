@@ -11,7 +11,7 @@ export interface User {
 export interface Can {
   explore?: boolean; analyse?: boolean; approve_jobs?: boolean; jobs?: boolean; review?: boolean; assign?: boolean
   hood?: boolean; trust?: boolean; reports?: boolean; settings?: boolean; manage_users?: boolean; edit_street_names?: boolean
-  field_list?: boolean
+  field_list?: boolean; audit?: boolean
 }
 export interface Me { signed_in: boolean; offline: boolean; user: User | null; can: Can; expires_at?: number }
 

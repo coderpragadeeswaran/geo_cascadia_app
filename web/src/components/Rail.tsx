@@ -1,7 +1,7 @@
 /** The slim left rail (docs/DESIGN.md "App structure"): the map is home (Explore + Analyse are modes of the map); the rail
  *  reaches Review, Under the Hood, Trust and Jobs. Active item = sodium bar. Night / Daylight toggle at the bottom. */
 import { useQueryClient } from '@tanstack/react-query'
-import { Activity, CircleHelp, Inbox, ListChecks, LogOut, Map as MapIcon, Moon, Settings2, ShieldCheck, Sun } from 'lucide-react'
+import { Activity, CircleHelp, Inbox, ListChecks, LogOut, Map as MapIcon, Moon, ScrollText, Settings2, ShieldCheck, Sun } from 'lucide-react'
 import { useMap } from '@vis.gl/react-google-maps'
 import { signOut, useCan, useMe, whoLine } from '@/api/auth'
 import { useActiveJobs, useReviewRows } from '@/api/queries'
@@ -17,6 +17,7 @@ const ITEMS: { k: Page; label: string; short: string; Icon: typeof MapIcon; hint
   { k: 'trust', label: 'Trust', short: 'Trust', Icon: ShieldCheck, hint: 'Measured accuracy, limits and what we dropped' },
   { k: 'jobs', label: 'Jobs', short: 'Jobs', Icon: ListChecks, hint: 'Analyses: pre-computed runs and new streets' },
   { k: 'settings', label: 'Settings', short: 'Settings', Icon: Settings2, hint: 'Areas and zones, users (Head office)' },
+  { k: 'audit', label: 'Audit', short: 'Audit', Icon: ScrollText, hint: 'Who did what, when: the tamper-evident log (Head and Zonal office)' },
 ]
 
 export function Rail() {

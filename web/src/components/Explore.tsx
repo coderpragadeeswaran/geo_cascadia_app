@@ -5,7 +5,9 @@ import { AnimatePresence, motion } from 'framer-motion'
 import { ArrowLeft, Sparkles } from 'lucide-react'
 import { useMap } from '@vis.gl/react-google-maps'
 import { useEffect, useRef, useState } from 'react'
+import { flyTo, OBJECT_TILT } from '@/map/camera'
 import { useAnalyse } from '@/map/analyse'
+import { propsFor, useAreaData } from '@/lib/useAreaData'
 import { clearCoverageMask, maskCoverage } from '@/map/coverageMask'
 import { PANEL_W } from '@/map/MapView'
 import { usePanel, useUi } from '@/store/ui'
@@ -44,6 +46,7 @@ export function Explore() {
   const right = panel ? PANEL_W : 0
   return (
     <>
+      <OpenRequested />
       {/* the flashlight guides the pick; once a street is picked, the whole snapped street must be visible */}
       {analyse && !picked && <Flashlight right={right} />}
       {analyse && <CoverageMask picked={picked} />}
@@ -148,4 +151,29 @@ function Footer({ right }: { right: number }) {
       </span>
     </div>
   )
+}
+
+/** D70: a link on the Audit page asked to open an object: once its area's records are in, select it and fly to it */
+function OpenRequested() {
+  const req = useUi((s) => s.openRequest)
+  const area = useUi((s) => s.area)
+  const { records, props } = useAreaData()
+  const map = useMap('main')
+  useEffect(() => {
+    if (!req || req.area !== area || !records || !props.size) return
+    const ui = useUi.getState()
+    const rec = req.kind === 'building' ? records.buildings.find((x) => x.id === req.id)
+      : req.kind === 'asset' ? records.assets.find((x) => x.id === req.id) : records.unmapped.find((x) => x.id === req.id)
+    ui.openObject(null)
+    if (!rec) return
+    const kind = req.kind === 'asset' ? (rec as { type?: string }).type ?? 'pole' : req.kind === 'unmapped' ? 'unmapped_business' : 'building'
+    const p = propsFor(props, kind, req.id)
+    if (!p) return
+    ui.setQuery(null)
+    ui.select(p)
+    // after the area's own fly-to has started (a new area frames itself first)
+    // (no cleanup: clearing the request re-runs this effect, and the fly must still happen)
+    setTimeout(() => { if (map) flyTo(map, { center: { lat: rec.lat, lng: rec.lon }, zoom: 19, tilt: ui.flat ? 0 : OBJECT_TILT }, { instant: ui.flat }) }, 900)
+  }, [req, area, records, props, map])
+  return null
 }

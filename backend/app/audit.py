@@ -1,0 +1,508 @@
+"""D70: the audit log. Every action in the app, traced to a signed-in person: who (user, role, corporation, zone), what
+(action, object, area), the result (ok / denied / failed), short details, a keyed hash of the client address.
+
+- One row per action, written by ONE place: `AuditMiddleware` sees every request after its answer and logs the routes in
+  `ACTIONS` (and every 403 / refused sign-in on any route). Handlers only add details (`note`) or skip a row (`skip`).
+  Sign-in / sign-out / session expiry and "opened an object" are logged through the same path.
+- Never blocks or fails the user's action: rows go to an in-memory queue, written by one background thread; a failed
+  write goes to the API console ("audit: could not write …") and the request has already been answered.
+- Tamper-evident: row_hash = SHA-256(prev_hash | canonical JSON of the row's own content); a database trigger refuses
+  UPDATE / DELETE / TRUNCATE (migration 014). `verify` recomputes the chain and names the first broken row.
+- Never logged: passwords, session tokens, keys, cookies, the synthetic register's owner names, the raw client address
+  (`clean` drops such keys from details as a second guard; labels name objects by kind + street only).
+"""
+import hashlib
+import hmac
+import json
+import logging
+import os
+import queue
+import re
+import secrets
+import threading
+from datetime import datetime, timezone
+from typing import Optional
+
+log = logging.getLogger("geo_cascadia")
+
+GENESIS = "0" * 64
+LOCK_KEY = 707001                       # pg_advisory_xact_lock key: one writer at a time extends the chain
+COLS = ("id", "at", "user_id", "user_name", "role", "corporation_id", "zone_id", "action", "object_type", "object_id",
+        "area", "area_corporation_id", "area_zone_id", "result", "details", "client_hash", "review_event_id")
+SECRET_KEY = re.compile(r"pass|token|secret|cookie|session|owner|api_?key|authori", re.I)
+
+# (method, route path) -> (action, object type, path parameter holding the object id)
+ACTIONS = {
+    ("POST", "/auth/login"): ("auth.login", None, None),
+    ("POST", "/auth/logout"): ("auth.logout", None, None),
+    ("POST", "/audit/open"): ("object.open", None, None),            # object from the body (the handler notes it)
+    ("PATCH", "/review/{item_id}"): ("review.decide", "review_item", "item_id"),
+    ("POST", "/review/{item_id}/undo"): ("review.undo", "review_item", "item_id"),
+    ("POST", "/review/{item_id}/assign"): ("review.assign", "review_item", "item_id"),
+    ("GET", "/areas/{slug}/report.pdf"): ("report.download", "report", None),
+    ("GET", "/areas/{slug}/report.xlsx"): ("report.download", "report", None),
+    ("GET", "/areas/{slug}/report.geojson"): ("report.download", "report", None),
+    ("GET", "/areas/{slug}/report.shp.zip"): ("report.download", "report", None),
+    ("POST", "/jobs/preview"): ("analyse.preview", None, None),
+    ("POST", "/jobs"): ("analyse.start", "job", None),
+    ("POST", "/jobs/{job_id}/approve"): ("analyse.approve", "job", "job_id"),
+    ("POST", "/jobs/{job_id}/cancel"): ("analyse.cancel", "job", "job_id"),
+    ("POST", "/jobs/{job_id}/retry"): ("analyse.retry", "job", "job_id"),
+    ("DELETE", "/jobs/{job_id}"): ("analyse.remove", "job", "job_id"),
+    ("POST", "/jobs/clear-test"): ("analyse.clear_test", None, None),
+    ("DELETE", "/areas/{slug}"): ("area.delete", "area", "slug"),
+    ("PUT", "/org/areas/{slug}"): ("settings.area_zone", "area", "slug"),
+    ("POST", "/org/users"): ("settings.user_create", "user", None),
+    ("PATCH", "/org/users/{user_id}"): ("settings.user_change", "user", "user_id"),
+    ("PUT", "/areas/{slug}/street-names"): ("settings.street_name", "area", "slug"),
+    ("GET", "/audit/export.csv"): ("audit.export", None, None),
+    ("POST", "/audit/verify"): ("audit.verify", None, None),
+}
+AREA_PARAMS = ("slug", "area")
+
+# plain words, for the log page and the CSV
+VERB = {
+    "auth.login": "signed in", "auth.logout": "signed out", "auth.session_expired": "session expired",
+    "object.open": "opened", "review.decide": None, "review.undo": "undid a decision on", "review.assign": None,
+    "report.download": "downloaded", "analyse.preview": "previewed a street to analyse", "analyse.start": "started an analysis",
+    "analyse.approve": "approved an analysis over the cost cap", "analyse.cancel": "cancelled an analysis",
+    "analyse.retry": "retried an analysis", "analyse.remove": "removed an analysis from the list",
+    "analyse.clear_test": "cleared test analyses", "area.delete": "deleted the area",
+    "settings.area_zone": "moved an area to another zone", "settings.user_create": "created the user",
+    "settings.user_change": "changed the user", "settings.street_name": "changed a street's display name",
+    "audit.export": "exported the audit log (CSV)", "audit.verify": "checked the audit log's integrity",
+    "access": "tried to",
+}
+ACTION_LABEL = {
+    "auth.login": "Sign-in", "auth.logout": "Sign-out", "auth.session_expired": "Session expired",
+    "object.open": "Opened an object", "review.decide": "Review decision", "review.undo": "Review undo",
+    "review.assign": "Review assignment", "report.download": "Report download", "analyse.preview": "Analyse: preview",
+    "analyse.start": "Analyse: start", "analyse.approve": "Analyse: approve over the cap", "analyse.cancel": "Analyse: cancel",
+    "analyse.retry": "Analyse: retry", "analyse.remove": "Analyse: remove from list", "analyse.clear_test": "Analyse: clear test jobs",
+    "area.delete": "Delete an area", "settings.area_zone": "Settings: area → zone", "settings.user_create": "Settings: user created",
+    "settings.user_change": "Settings: user changed", "settings.street_name": "Settings: street name",
+    "audit.export": "Audit: CSV export", "audit.verify": "Audit: integrity check", "access": "Refused request",
+}
+DECISION = {"approve": "approved", "reject": "rejected", "appeal": "sent back"}
+# what a refused request was trying to do (route -> plain words); anything else is named by its method + route
+ATTEMPT = {
+    "/areas/{slug}": "open an area", "/areas/{slug}/geojson": "load an area's map", "/areas/{slug}/hood": "open Under the hood",
+    "/buildings/{area}/{id}": "open a building", "/assets/{area}/{id}": "open a pole or streetlight",
+    "/areas/{slug}/evidence/{kind}/{obj_id}": "open an evidence photo", "/review": "open the Review list",
+    "/review/{item_id}": "open a review item", "/jobs": "open Jobs", "/worker/status": "see the analysis worker",
+    "/org": "open Settings", "/org/users": "manage users", "/org/assignees": "assign review items", "/trust": "open Trust",
+    "/model-card": "open Trust", "/query": "ask a question", "/audit": "open the Audit log", "/areas": "list areas",
+}
+
+
+def now():
+    return datetime.now(timezone.utc)
+
+
+def iso(t):
+    return t.astimezone(timezone.utc).isoformat(timespec="microseconds") if t else None
+
+
+def canonical(row):
+    """the row's own content as one canonical string (the values exactly as stored and read back)"""
+    d = {k: row.get(k) for k in COLS}
+    d["at"] = iso(d["at"]) if isinstance(d["at"], datetime) else d["at"]
+    return json.dumps(d, sort_keys=True, separators=(",", ":"), ensure_ascii=False, default=str)
+
+
+def row_hash(prev_hash, row):
+    return hashlib.sha256(f"{prev_hash}|{canonical(row)}".encode("utf-8")).hexdigest()
+
+
+def clean(details):
+    """details: short and secret-free (a second guard; callers never pass such values)"""
+    out = {}
+    for k, v in (details or {}).items():
+        if v is None or SECRET_KEY.search(str(k)):
+            continue
+        if isinstance(v, float):
+            v = format(v, ".6g")
+        elif isinstance(v, (list, tuple)):
+            v = [str(x)[:120] for x in v[:20]]
+        elif isinstance(v, dict):
+            v = clean(v)
+        elif not isinstance(v, (int, bool)):
+            v = str(v)[:300]
+        out[str(k)[:40]] = v
+    return out
+
+
+# ------------------------------------------------------------------------------------------------ the client address
+class AddressKey:
+    """HMAC key for the client address hash: AUDIT_ADDRESS_KEY from the environment, else a random key kept in the
+    git-ignored data/org/audit_key.local.json (made once). Without the key the hash can't be reversed by trying addresses."""
+
+    def __init__(self, data_dir):
+        self.path = os.path.join(data_dir, "org", "audit_key.local.json")
+        self._key = None
+
+    def key(self):
+        if self._key is None:
+            k = os.environ.get("AUDIT_ADDRESS_KEY", "")
+            if not k:
+                try:
+                    with open(self.path, encoding="utf-8") as f:
+                        k = json.load(f)["key"]
+                except (OSError, ValueError, KeyError):
+                    k = secrets.token_hex(32)
+                    os.makedirs(os.path.dirname(self.path), exist_ok=True)
+                    with open(self.path, "w", encoding="utf-8") as f:
+                        json.dump({"key": k, "about": "D70: HMAC key for audit_events.client_hash. Never commit."}, f)
+            self._key = k.encode("utf-8")
+        return self._key
+
+    def test_marker(self):
+        """D70: the value of the X-GC-Test-Run header that marks a request as an automated test (tools/regression.py sends
+        it). Derived from the same secret key, so a browser can't forge it."""
+        return hmac.new(self.key(), b"gc automated test run", hashlib.sha256).hexdigest()
+
+    def hash(self, address):
+        if not address:
+            return None
+        return hmac.new(self.key(), address.encode("utf-8"), hashlib.sha256).hexdigest()[:16]
+
+
+# ------------------------------------------------------------------------------------------------ handler helpers
+def _state(request):
+    return request.scope.setdefault("state", {})
+
+
+def note(request, **kw):
+    """add details / fields to this request's audit row: object_type, object_id, area, review_event_id, result, action,
+    who (a Principal, for sign-in), and anything else as details"""
+    _state(request).setdefault("audit", {}).update(kw)
+
+
+def skip(request):
+    """this request is not an action to log (e.g. a preview still loading, a dry run)"""
+    _state(request)["audit_skip"] = True
+
+
+# ------------------------------------------------------------------------------------------------ the writer
+class AuditLog:
+    def __init__(self, app):
+        self.app = app
+        self.q = queue.Queue(maxsize=10000)
+        self._thread = None
+        self._lock = threading.Lock()
+        self.failed = 0
+        self.address = AddressKey(app.state.settings.data_dir)
+
+    def record(self, ev):
+        """queue one row; never raises (a full queue or any error goes to the console only)"""
+        try:
+            ev.setdefault("at", now())
+            self._start()
+            self.q.put_nowait(ev)
+        except Exception as e:                                   # noqa: BLE001
+            self.failed += 1
+            log.error("audit: could not queue a row for %s (%s)", ev.get("action"), type(e).__name__)
+
+    def flush(self, timeout=15.0):
+        """wait until every queued row is written (tests; shutdown)"""
+        import time
+        end = time.monotonic() + timeout
+        while self.q.unfinished_tasks and time.monotonic() < end:
+            time.sleep(0.02)
+        return not self.q.unfinished_tasks
+
+    def _start(self):
+        if self._thread and self._thread.is_alive():
+            return
+        with self._lock:
+            if not (self._thread and self._thread.is_alive()):
+                self._thread = threading.Thread(target=self._run, name="audit-writer", daemon=True)
+                self._thread.start()
+
+    def _run(self):
+        while True:
+            ev = self.q.get()
+            try:
+                self.write(ev)
+            except Exception as e:                               # noqa: BLE001 - never reaches the user
+                self.failed += 1
+                log.error("audit: could not write a row for %s (%s)", ev.get("action"), type(e).__name__)
+            finally:
+                self.q.task_done()
+
+    def write(self, ev):
+        D = self.app.state.data
+        if D.pool is None or not D.db_online:
+            raise RuntimeError("database offline")
+        row = self.enrich(ev)
+        with D.pool.connection() as c:
+            c.execute("select pg_advisory_xact_lock(%s)", (LOCK_KEY,))
+            last = c.execute("select row_hash from audit_events order by id desc limit 1").fetchone()
+            row["id"] = c.execute("select nextval('audit_events_id_seq')").fetchone()[0]
+            prev = last[0] if last else GENESIS
+            h = row_hash(prev, row)
+            from psycopg.types.json import Jsonb
+            # is_test: a label outside the chain (migration 015), set when the row is written
+            c.execute(f"insert into audit_events ({', '.join(COLS)}, prev_hash, row_hash, is_test) values "
+                      f"({', '.join(['%s'] * len(COLS))}, %s, %s, %s)",
+                      [Jsonb(row[k]) if k == "details" else row[k] for k in COLS] + [prev, h, bool(ev.get("is_test"))])
+        return row["id"]
+
+    # -------------------------------------------------------------------------------------------- labels, zones
+    def enrich(self, ev):
+        """the row as stored: the person's fields, the area's corporation / zone, a plain label for the object"""
+        p = ev.get("who")
+        details = dict(ev.get("details") or {})
+        area = ev.get("area")
+        row = {"at": ev["at"], "user_id": getattr(p, "id", None), "user_name": getattr(p, "username", None),
+               "role": getattr(p, "role", None), "corporation_id": getattr(p, "corporation_id", None),
+               "zone_id": getattr(p, "zone_id", None), "action": ev["action"], "object_type": ev.get("object_type"),
+               "object_id": None if ev.get("object_id") is None else str(ev["object_id"]), "area": area,
+               "area_corporation_id": None, "area_zone_id": None, "result": ev.get("result", "ok"),
+               "client_hash": ev.get("client_hash"), "review_event_id": ev.get("review_event_id")}
+        org = self.app.state.org
+        if row["object_type"] == "review_item" and row["object_id"] and (not area or "label" not in details):
+            area = area or self._item_area(row["object_id"])
+            row["area"] = area
+        if area:
+            try:
+                org.ensure(self.app.state.data.pool)
+                z = org.zone_of(area)
+                b = None
+                if z is None or "label" not in details or "area_name" not in details:
+                    b, _ = self.app.state.data.read(lambda s: s.bundle(area))
+                    z = z or (org.zone_of(area, b) if b else None)
+                row["area_zone_id"], row["area_corporation_id"] = z, org.corp_of(z)
+                if b:
+                    details.setdefault("area_name", short_area(b.get("name")))
+                    lab = object_label(b, row["object_type"], row["object_id"], details.get("of"))
+                    if lab:
+                        details.setdefault("label", lab)
+            except Exception:                                    # noqa: BLE001 - a label is a nicety, never a failure
+                pass
+        row["details"] = clean(details)
+        return row
+
+    def _item_area(self, item_id):
+        try:
+            with self.app.state.data.pool.connection() as c:
+                r = c.execute("select a.slug from review_items r join areas a on a.id = r.area_id where r.id = %s",
+                              (int(item_id),)).fetchone()
+            return r[0] if r else None
+        except Exception:                                        # noqa: BLE001
+            return None
+
+
+def short_area(name):
+    """'Ward 29, Coimbatore (v3)' -> 'Ward 29, Coimbatore' (as the app's area switcher)"""
+    return re.sub(r"\s*\((?:v\d+|demo)\)\s*$", "", name or "").strip() or None
+
+
+KIND_WORD = {"building": "Building", "asset": None, "unmapped": "Business without an outline"}
+
+
+def object_label(b, kind, oid, of=None):
+    """'Building on 8th Street' / 'Streetlight on 2nd Street' / 'Evidence photo of building on …'; never a register field"""
+    if not kind or oid is None:
+        return None
+    if kind in ("building", "asset", "unmapped", "evidence_photo"):
+        kk = of if kind == "evidence_photo" else kind
+        coll = {"building": "buildings", "asset": "assets", "unmapped": "unmapped_businesses"}.get(kk)
+        rec = next((x for x in b.get(coll, []) if str(x.get("id")) == str(oid)), None) if coll else None
+        if not rec:
+            return None
+        word = ("Pole" if rec.get("type") == "pole" else "Streetlight") if kk == "asset" else KIND_WORD[kk]
+        lab = f"{word} on {rec['street']}" if rec.get("street") else word
+        return f"Evidence photo of {lab[0].lower()}{lab[1:]}" if kind == "evidence_photo" else lab
+    if kind == "review_item":
+        q = next((x for x in b.get("review_queue", []) if str(x.get("id")) == str(oid)), None)
+        if not q:
+            return f"Review item {oid}"
+        word = "Building" if q.get("item_type") == "building" else (q.get("asset_cls") or "Pole or streetlight").capitalize()
+        return f"{word} on {q['street']}" if q.get("street") else word
+    if kind == "area":
+        return short_area(b.get("name"))
+    return None
+
+
+# ------------------------------------------------------------------------------------------------ the middleware
+class AuditMiddleware:
+    """logs every request in ACTIONS (and every 403 / 429 anywhere) once, after its answer has gone out"""
+
+    def __init__(self, app):
+        self.app = app
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] != "http":
+            return await self.app(scope, receive, send)
+        scope.setdefault("state", {})
+        status = {"code": 500}
+
+        async def send_(msg):
+            if msg["type"] == "http.response.start":
+                status["code"] = msg["status"]
+            await send(msg)
+        try:
+            await self.app(scope, receive, send_)
+        finally:
+            try:
+                ev = build_event(scope, status["code"])
+                if ev:
+                    scope["app"].state.audit.record(ev)
+            except Exception as e:                               # noqa: BLE001
+                log.error("audit: could not build a row (%s)", type(e).__name__)
+
+
+def result_of(code):
+    return "ok" if code < 400 else "denied" if code in (403, 429) else "failed"
+
+
+TEST_USER_PREFIX = "pytest."
+TEST_HEADER = b"x-gc-test-run"
+
+
+def is_test_request(scope, p=None):
+    """written by an automated test or a test user: a pytest.* user, the API test client, or the server's test-run marker"""
+    import hmac as _h
+    if p is not None and (getattr(p, "username", None) or "").startswith(TEST_USER_PREFIX):
+        return True
+    client = scope.get("client")
+    if client and client[0] == "testclient":
+        return True
+    got = dict(scope.get("headers") or []).get(TEST_HEADER)
+    if got:
+        try:
+            return _h.compare_digest(got.decode("ascii"), scope["app"].state.audit.address.test_marker())
+        except Exception:                                        # noqa: BLE001
+            return False
+    return False
+
+
+def build_event(scope, code):
+    st = scope.get("state") or {}
+    if st.get("audit_skip") or scope.get("method") in ("HEAD", "OPTIONS"):
+        return None
+    route = scope.get("route")
+    path = getattr(route, "path", None)
+    method = scope["method"]
+    extra = dict(st.get("audit") or {})
+    spec = ACTIONS.get((method, path))
+    p = extra.pop("who", None) or st.get("principal")
+    if p is not None and getattr(p, "role", None) == "offline":
+        return None                                              # database down: nobody is signed in, nothing to write
+    if spec is None:
+        if code != 403 or p is None:
+            return None
+        spec = ("access", None, None)
+        extra.setdefault("attempt", ATTEMPT.get(path or "", f"{method} {path or scope.get('path')}"))
+        extra.setdefault("route", f"{method} {path}")
+    action, otype, id_param = spec
+    if action == "report.download":
+        extra.setdefault("format", REPORT_FORMAT.get((path or "").rsplit("/", 1)[-1]))
+        if "street" not in extra:
+            from urllib.parse import parse_qs
+            st_q = parse_qs((scope.get("query_string") or b"").decode("latin-1")).get("street")
+            if st_q:
+                extra["street"] = st_q[0]
+    if p is None and action != "auth.login":
+        return None                                              # signed out (401): no person to trace
+    pp = scope.get("path_params") or {}
+    area = extra.pop("area", None) or next((pp[k] for k in AREA_PARAMS if pp.get(k)), None)
+    app = scope["app"]
+    client = scope.get("client")
+    ev = {"action": extra.pop("action", action), "who": p, "result": extra.pop("result", None) or result_of(code),
+          "object_type": extra.pop("object_type", otype),
+          "object_id": extra.pop("object_id", pp.get(id_param) if id_param else None),
+          "area": area, "review_event_id": extra.pop("review_event_id", None),
+          "client_hash": app.state.audit.address.hash(client[0] if client else None), "details": extra,
+          "is_test": is_test_request(scope, p)}
+    if code >= 400:
+        ev["details"].setdefault("status", code)
+    return ev
+
+
+# ------------------------------------------------------------------------------------------------ verify
+def verify(conn, table="audit_events", batch=2000):
+    """recompute the chain in id order: {intact, checked, first_broken: {id, at, why} | None, last_hash}"""
+    from psycopg import sql
+    if not re.fullmatch(r"[a-z_][a-z0-9_]*", table):
+        raise ValueError("bad table name")
+    q = sql.SQL("select {cols}, prev_hash, row_hash from {t} where id > %s order by id limit %s").format(
+        cols=sql.SQL(", ").join(sql.Identifier(c) for c in COLS), t=sql.Identifier(table))
+    prev, last_id, n = GENESIS, -1, 0
+    while True:
+        rows = conn.execute(q, (last_id, batch)).fetchall()
+        if not rows:
+            break
+        for r in rows:
+            row = dict(zip(COLS, r[:len(COLS)]))
+            stored_prev, stored = r[-2], r[-1]
+            n += 1
+            why = None
+            if stored_prev != prev:
+                why = "the row before it was removed or changed (its link to the previous row doesn't match)"
+            elif row_hash(prev, row) != stored:
+                why = "its content was changed after it was written (its hash doesn't match)"
+            if why:
+                return {"intact": False, "checked": n, "first_broken": {"id": row["id"], "at": iso(row["at"]), "why": why},
+                        "last_hash": prev}
+            prev, last_id = stored, row["id"]
+    return {"intact": True, "checked": n, "first_broken": None, "last_hash": prev}
+
+
+# ------------------------------------------------------------------------------------------------ plain words
+# what a refused action was trying to do (the row ends "— refused")
+TRY = {"object.open": "tried to open", "review.decide": "tried to decide on", "review.undo": "tried to undo a decision on",
+       "review.assign": "tried to assign", "report.download": "tried to download the {fmt} report of",
+       "analyse.preview": "tried to preview a street to analyse", "analyse.start": "tried to start an analysis",
+       "analyse.approve": "tried to approve an analysis over the cost cap", "analyse.cancel": "tried to cancel an analysis",
+       "analyse.retry": "tried to retry an analysis", "analyse.remove": "tried to remove an analysis from the list",
+       "analyse.clear_test": "tried to clear test analyses", "area.delete": "tried to delete the area",
+       "settings.area_zone": "tried to move an area to another zone", "settings.user_create": "tried to create a user",
+       "settings.user_change": "tried to change a user", "settings.street_name": "tried to change a street's display name",
+       "audit.export": "tried to export the audit log", "audit.verify": "tried to check the audit log's integrity"}
+REPORT_FORMAT = {"report.pdf": "PDF", "report.xlsx": "Excel", "report.geojson": "GeoJSON", "report.shp.zip": "Shapefile"}
+
+
+def sentence(r):
+    """'north.zonal approved: Building on 8th Street, Ganapathy, Ward 29, Coimbatore'"""
+    d = r.get("details") or {}
+    who = r.get("user_name") or ("unknown user name" if r["action"] == "auth.login" else "someone")
+    a, res = r["action"], r["result"]
+    obj = d.get("label") or (f"{r['object_type'].replace('_', ' ')} {r['object_id']}" if r.get("object_type") and r.get("object_id") else None)
+    if r.get("object_type") == "review_item" and r.get("object_id"):
+        obj = f"review item {r['object_id']}" + (f" ({d['label']})" if d.get("label") else "")
+    if a.startswith("analyse.") and d.get("street"):
+        obj = d["street"]
+    where = d.get("area_name") or r.get("area")
+    target = ", ".join(x for x in (obj, where) if x) if (obj or where) else ""
+    if a == "auth.login":
+        return {"ok": f"{who} signed in", "failed": f"Sign-in failed for {who}",
+                "denied": f"Sign-in refused for {who}: too many failed tries"}[res]
+    fmt = d.get("format", "")
+    if a == "report.download" and d.get("street"):
+        target = f"{d['street']}, {where}" if where else d["street"]
+    if a == "access":
+        verb = f"tried to {d.get('attempt', 'do something')}"
+    elif res == "denied" and a in TRY:
+        verb = TRY[a].format(fmt=fmt).replace("  ", " ")
+    elif a == "review.decide":
+        verb = DECISION.get(d.get("decision"), "decided")
+    elif a == "review.assign":
+        verb = f"assigned to {d['assigned_to']}" if d.get("assigned_to") else "cleared the assignment of"
+    elif a == "report.download":
+        verb = f"downloaded the {fmt} report of".replace("  ", " ")
+    elif a == "settings.user_change":
+        verb = f"changed the user ({', '.join(d.get('changed') or []) or 'no change'})"
+    else:
+        verb = VERB.get(a) or a
+    if a == "settings.area_zone" and d.get("zone_name"):
+        target = f"{target} → {d['zone_name']} zone" if target else f"→ {d['zone_name']} zone"
+    if a in ("settings.user_create", "settings.user_change") and d.get("target_user"):
+        target = d["target_user"]
+    s = f"{who} {verb}" + (f": {target}" if target else "")
+    if res == "denied":
+        s += " — refused"
+    elif res == "failed":
+        s += " — failed"
+    return s

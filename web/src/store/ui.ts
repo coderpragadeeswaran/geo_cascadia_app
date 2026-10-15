@@ -13,8 +13,10 @@ export type LayerKey =
 export type MapTypeMode = 'map' | 'satellite'
 export type { Mode }
 export type Subject = 'buildings' | 'assets' | 'unmapped'
-export type Page = 'explore' | 'review' | 'hood' | 'trust' | 'jobs' | 'settings'   // D69: settings = Head office only
-export const PAGES: Page[] = ['explore', 'review', 'hood', 'trust', 'jobs', 'settings']
+export type Page = 'explore' | 'review' | 'hood' | 'trust' | 'jobs' | 'settings' | 'audit'   // D69: settings = Head office only; D70: audit
+export const PAGES: Page[] = ['explore', 'review', 'hood', 'trust', 'jobs', 'settings', 'audit']
+/** D70: an object to open on the map once its area has loaded (a link on the Audit page) */
+export interface OpenRequest { area: string; kind: 'building' | 'asset' | 'unmapped'; id: string }
 
 export interface Camera { lat: number; lng: number; zoom: number; heading: number; tilt: number; bounds: [number, number, number, number] | null }
 
@@ -98,6 +100,7 @@ interface UiState {
   /** anchor inside a verifier page (#/trust/detector) */
   section: string | null
   reviewFocus: ReviewFocus | null
+  openRequest: OpenRequest | null
   /** who is reviewing: asked once, remembered in this browser, saved with every decision (no login) */
   reviewer: string | null
   /** Plain / Technical on Under the Hood and Trust, remembered in this browser */
@@ -130,6 +133,8 @@ interface UiState {
   setPaletteOpen: (o: boolean) => void
   go: (page: Page, section?: string | null) => void
   sendToReview: (f: ReviewFocus) => void
+  /** D70: switch to the object's area, go to the map and open its drawer (done by Explore once the area has loaded) */
+  openObject: (r: OpenRequest | null) => void
   setReviewer: (name: string | null) => void
   setDetail: (d: Detail) => void
 }
@@ -169,6 +174,7 @@ export const useUi = create<UiState>((set, get) => ({
   paletteOpen: false,
   ...routeFromHash(),
   reviewFocus: null,
+  openRequest: null,
   reviewer: stored<string | null>('reviewer', null),
   detail: stored<string>('detail', 'plain') === 'technical' ? 'technical' : 'plain',
   frameTick: 0,
@@ -228,6 +234,12 @@ export const useUi = create<UiState>((set, get) => ({
   sendToReview: (reviewFocus) => {
     history.pushState(null, '', '#/review')
     set({ reviewFocus, page: 'review', section: null, dive: null })
+  },
+  openObject: (openRequest) => {
+    if (!openRequest) return set({ openRequest: null })
+    if (get().area !== openRequest.area) get().setArea(openRequest.area)
+    get().go('explore')
+    set({ openRequest })
   },
   setReviewer: (name) => { const reviewer = name?.trim().slice(0, 120) || null; persist('reviewer', reviewer); set({ reviewer }) },
   setDetail: (detail) => { persist('detail', detail); set({ detail }) },

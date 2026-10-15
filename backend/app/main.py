@@ -25,7 +25,7 @@ from .settings import ROOT, Settings
 
 sys.path.insert(0, os.path.join(ROOT, "pipeline"))   # geo_cascadia (import only — never modified)
 
-from . import auth, camonly, drive, evidence, photos, frontwall, gaps, gate1pos, hood, imagery, lighting, loader, mapdata, minimap, namepick, registertest, spatial, trust, views  # noqa: E402
+from . import audit, auth, camonly, drive, evidence, photos, frontwall, gaps, gate1pos, hood, imagery, lighting, loader, mapdata, minimap, namepick, registertest, spatial, trust, views  # noqa: E402
 from . import streetpick as streetpick_mod  # noqa: E402
 from .storage import StorageError  # noqa: E402
 from .store import Data, OfflineError  # noqa: E402
@@ -130,12 +130,18 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
     app.state.org = auth.Org(settings.data_dir)                 # D69: corporations, zones, area -> zone
     app.state.sessions = auth.Sessions()
     app.state.ratelimit = auth.RateLimit()
+    app.state.audit = audit.AuditLog(app)                      # D70: the audit log (one background writer)
+    app.state.sessions.on_expired = lambda p, at, addr=None: app.state.audit.record(
+        {"action": "auth.session_expired", "who": p, "details": {"expired_at": audit.iso(at)},
+         "client_hash": app.state.audit.address.hash(addr),
+         "is_test": (p.username or "").startswith(audit.TEST_USER_PREFIX) or addr == "testclient"})
     # D53: local OpenStreetMap + Microsoft footprints for the covered cities (street click, mini-maps, cost planner)
     mapdata.configure(app.state.data.pool if settings.local_map_data else None)
     import geo_cascadia.area as pipeline_area
     pipeline_area.MAP_SOURCE = (mapdata.pipeline_source(os.path.join(settings.data_dir, "cache", "streetpick"))
                                 if settings.local_map_data else None)
     app.add_middleware(ServerErrorsAsJson)          # added first = innermost: its 500 still passes through CORS
+    app.add_middleware(audit.AuditMiddleware)        # D70: one audit row per logged action, after its answer went out
     app.add_middleware(GZipMiddleware, minimum_size=2000)
     app.add_middleware(CORSMiddleware, allow_origins=settings.cors_origins, allow_methods=["*"], allow_headers=["*"],
                        allow_credentials=True,                            # D69: the session cookie
@@ -158,6 +164,7 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
 
     @app.on_event("shutdown")
     def _close():
+        app.state.audit.flush(5.0)                                   # D70: queued audit rows first
         app.state.data.close()
 
     mc = lambda: app.state.model_card.get()
@@ -211,7 +218,8 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
         return {"offline": off, **res}
 
     @app.delete("/areas/{slug}", tags=["areas"])
-    def area_delete(slug: str, confirm: str = Query(..., description="must repeat the slug"), D: Data = Depends(get_data)):
+    def area_delete(slug: str, request: Request, confirm: str = Query(..., description="must repeat the slug"),
+                    D: Data = Depends(get_data)):
         """Delete an area analysed from the app (demo cleanup): its database rows (review items included), its job and its
         folder. The original areas are never deleted. `confirm` must repeat the slug. Review history rows stay (append-only)."""
         from .jobs import ORIGINAL_AREAS
@@ -221,6 +229,11 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
             raise HTTPException(403, "the original areas can't be deleted")
 
         from .jobs import delete_area
+        try:                                                           # D70: the name, for the audit row
+            b, _ = D.read(lambda s: s.bundle(slug))
+            audit.note(request, area_name=audit.short_area((b or {}).get("name")), label=audit.short_area((b or {}).get("name")))
+        except Exception:                                              # noqa: BLE001
+            pass
         D.write(lambda s: delete_area(s, settings, slug))
         D.json._cache.pop(slug, None)
         return {"offline": False, "deleted": slug}
@@ -286,7 +299,7 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
         name: Optional[str] = Field(None, description="one of the street's candidate names; null = remove the pick")
 
     @app.put("/areas/{slug}/street-names", tags=["areas"])
-    def pick_street_name(slug: str, body: NamePickIn, D: Data = Depends(get_data)):
+    def pick_street_name(slug: str, body: NamePickIn, request: Request, D: Data = Depends(get_data)):
         """Pick the name a street is DISPLAYED with (stored in data/street_name_picks.json; source files untouched). The
         area is reloaded so the map, records and charts all use it. Needs the database (offline mode is read-only)."""
         if not re.fullmatch(r"[a-z0-9_]+", slug) or not os.path.isdir(os.path.join(settings.areas_dir, slug)):
@@ -297,6 +310,7 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
         if row is None:
             raise HTTPException(404, f"street {body.raw!r} not in this area's name list")
         allowed = {s["name"] for s in row["sources"] if s.get("name")} | {row["current"]}
+        audit.note(request, street=body.raw, name=body.name)                 # D70
         if body.name is not None and body.name not in allowed:
             raise HTTPException(422, f"pick one of the street's names: {sorted(allowed)}")
         if not D.db_online and not D.probe():
@@ -440,9 +454,11 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
                                                     os.path.join(settings.data_dir, "cache", "streetpick")))
         return {"offline": off, "area": slug, **res}
 
-    def _report(slug, street, ext):
+    def _report(request, slug, street, ext):
         from fastapi.responses import Response
         from . import report
+        audit.note(request, format={"pdf": "PDF", "xlsx": "Excel", "geojson": "GeoJSON", "zip": "Shapefile"}[ext],
+                   street=street or None)                                    # D70
 
         def fn(s):
             b = need(s, slug)
@@ -464,30 +480,30 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
             "Content-Disposition": f'attachment; filename="{name}"', "Cache-Control": "no-store"})
 
     @app.get("/areas/{slug}/report.pdf", tags=["report"])
-    def area_report_pdf(slug: str, street: Optional[str] = Query(None, description="one street of the area (display name)")):
+    def area_report_pdf(slug: str, request: Request, street: Optional[str] = Query(None, description="one street of the area (display name)")):
         """D55: the area report for officials (PDF): sources with dates, the key numbers as the app shows them, a map drawn
         from our own data (no Google tiles or photos), findings, possible dark stretches by priority, review queue,
         routing and cost, Gate 1 as on Trust, limits. Registers are SYNTHETIC."""
-        return _report(slug, street, "pdf")
+        return _report(request, slug, street, "pdf")
 
     @app.get("/areas/{slug}/report.xlsx", tags=["report"])
-    def area_report_xlsx(slug: str, street: Optional[str] = Query(None, description="one street of the area (display name)")):
+    def area_report_xlsx(slug: str, request: Request, street: Optional[str] = Query(None, description="one street of the area (display name)")):
         """D55: the same tables as the PDF, one sheet each (buildings with findings, assets, possible dark stretches,
         review items) plus an About sheet."""
-        return _report(slug, street, "xlsx")
+        return _report(request, slug, street, "xlsx")
 
     @app.get("/areas/{slug}/report.geojson", tags=["report"])
-    def area_report_geojson(slug: str, street: Optional[str] = Query(None, description="one street of the area (display name)")):
+    def area_report_geojson(slug: str, request: Request, street: Optional[str] = Query(None, description="one street of the area (display name)")):
         """extras 1: the report's tables as GIS features in one GeoJSON file (WGS84): buildings with findings (outlines),
         poles and streetlights (points), possible dark stretches (lines), review items (points), businesses vs
         OpenStreetMap (points); the Excel sheets' columns and values, with a `layer` property."""
-        return _report(slug, street, "geojson")
+        return _report(request, slug, street, "geojson")
 
     @app.get("/areas/{slug}/report.shp.zip", tags=["report"])
-    def area_report_shapefile(slug: str, street: Optional[str] = Query(None, description="one street of the area (display name)")):
+    def area_report_shapefile(slug: str, request: Request, street: Optional[str] = Query(None, description="one street of the area (display name)")):
         """extras 1: the same layers as a zipped Shapefile set (one .shp/.shx/.dbf/.prj/.cpg per layer, WGS84), with
         fields.csv = the key from the 10-character field names to the Excel column names, and README.txt."""
-        return _report(slug, street, "zip")
+        return _report(request, slug, street, "zip")
 
     @app.get("/areas/{slug}/osm", tags=["areas"])
     def area_osm(slug: str, street: Optional[str] = None, D: Data = Depends(get_data)):
@@ -646,10 +662,12 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
             raise HTTPException(422, str(e)) from None
         return {"offline": off, "area": body.area, **res}
 
+    from .auditapi import router as audit_router
     from .jobs import router as jobs_router
     from .orgapi import router as org_router
     from .review import router as review_router
     app.include_router(org_router)                                    # D69: /auth/*, /org/*
+    app.include_router(audit_router)                                  # D70: /audit/*
     app.include_router(review_router)
     app.include_router(jobs_router)
     return app

@@ -67,15 +67,18 @@ function AreaSwitcher() {
   )
 }
 
-/** D69: "signed in as <name> · <role> · <zone>" and Sign out */
+/** D69: who is signed in and Sign out. D70 fix: two short lines (name; role · zone) that keep their width when a side
+ *  panel narrows the bar (the ask bar gives way instead), so the name and role always show; the full line on hover. */
 function SignedIn() {
   const u = useMe().data?.user
   const qc = useQueryClient()
   if (!u) return null
+  const full = `Signed in as ${u.name} · ${u.role_label} · ${u.zone_name ?? u.corporation_name}`
   return (
-    <span className="flex min-w-0 shrink items-center gap-1" aria-label="Signed in">
-      <span className="t-small ink2 min-w-0 max-w-[330px] truncate" title={`Signed in as ${u.name} · ${u.role_label} · ${u.zone_name ?? u.corporation_name}`}>
-        Signed in as <b className="font-[560] text-ink">{u.name}</b> · {u.role_label}{u.zone_name ? ` · ${u.zone_name}` : ''}
+    <span className="flex shrink-0 items-center gap-1" aria-label={full}>
+      <span className="flex max-w-[210px] flex-col leading-[1.15]" title={full}>
+        <b className="truncate text-[14.5px] font-[560] text-ink">{u.name}</b>
+        <span className="t-small ink2 truncate" style={{ fontSize: 13 }}>{u.role_label}{u.zone_name ? ` · ${u.zone_name}` : ''}</span>
       </span>
       <Tip label={`Sign out (${u.name})`}>
         <button className="btn btn-icon" aria-label="Sign out" onClick={() => signOut(qc)}><LogOut /></button>
