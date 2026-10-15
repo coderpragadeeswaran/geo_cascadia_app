@@ -6,6 +6,7 @@ import { AnimatePresence, motion } from 'framer-motion'
 import { ClipboardList, ClipboardPlus, Loader2, X } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { useCan, useMe } from '@/api/auth'
+import { useAreaWards } from '@/api/geo'
 import { api, ApiError } from '@/api/client'
 import {
   bulkWo, createWo, dayText, deptColor, refreshWo, useWoForObject, useWoMap, useWoMeta, whenText,
@@ -56,6 +57,21 @@ export function useAssignees(area: string | null, enabled = true, by: { zone?: s
 /** "North Bill Collector 1 (demo)" / "with North zone office" / "waiting for a zone" */
 export const whoHasIt = (w: WorkOrder) => w.assigned_to ? w.assigned_to.name
   : w.status === 'zone' ? `with ${w.zone_name} zone office` : w.status === 'open' ? 'waiting for a zone' : 'not assigned'
+
+/** geo-admin: how an order was routed: "auto: Ward 29 · Revenue" (the ward + department rule), "chosen by …", or why
+ *  it needs a person (the zonal office's list) */
+export function RouteLabel({ w, compact = false }: { w: WorkOrder; compact?: boolean }) {
+  if (w.needs_person) return compact
+    ? <span className="t-micro block" style={{ color: 'var(--ns-no-record)' }} title={w.needs_person}>needs a person</span>
+    : <span className="t-small block"><b className="font-[560]" style={{ color: 'var(--ns-no-record)' }}>Needs a person.</b> <span className="ink2">{w.needs_person}</span></span>
+  if (!w.route_rule) return compact ? null : <span className="t-small ink3">{w.status === 'open' ? 'not sent to a zone yet' : 'by hand (made before automatic routing)'}</span>
+  return (
+    <span className={cn('t-micro inline-block rounded-[var(--ns-r-hairline)] px-1.5 py-0.5', compact && 'mt-0.5')} data-route-rule
+      title={w.auto ? 'Chosen automatically: the one field person of this department who covers the finding’s ward' : undefined}
+      style={w.auto ? { color: 'var(--ns-sodium)', boxShadow: 'inset 0 0 0 1px var(--ns-sodium)' } : { color: 'var(--ns-ink2)', boxShadow: 'inset 0 0 0 1px var(--ns-line-strong)' }}>
+      {w.route_rule}</span>
+  )
+}
 
 const addDays = (iso: string, d: number) => { const t = new Date(`${iso}T00:00:00`); t.setDate(t.getDate() + d); return t.toLocaleDateString('en-CA') }
 
@@ -114,7 +130,13 @@ function CreateForm({ area, type, id, kinds, onDone }: { area: string; type: WoO
   const [assignee, setAssignee] = useState('')
   const [zone, setZone] = useState('')
   const zones = meta?.zones ?? []
-  const defZone = zones.find((z) => z.name === areaZone?.zone_name)?.id ?? ''
+  // geo-admin: the finding's ward (the server's exact placement): the order goes to that ward's zone and, automatically,
+  // to the one field person of the department who covers the ward
+  const aw = useAreaWards(area).data
+  const pk = type === 'dark_stretch' ? 'dark_stretch' : type
+  const place = aw?.objects[`${pk}:${id}`]
+  const wardZone = place?.ward ? aw?.by_ward.find((x) => x.id === place.ward)?.zone ?? null : null
+  const defZone = place?.ward ? '' : zones.find((z) => z.name === areaZone?.zone_name)?.id ?? ''
   const z = zone || defZone
   useEffect(() => setAssignee(''), [d?.id])
   const [due, setDue] = useState('')
@@ -125,7 +147,7 @@ function CreateForm({ area, type, id, kinds, onDone }: { area: string; type: WoO
     setBusy(true); setErr(null)
     try {
       const w = await createWo({ area, object_type: type, object_id: id, department: d?.id, due_date: due || undefined,
-        ...(head ? { zone_id: z || null } : { assigned_to: assignee ? Number(assignee) : null }) })
+        ...(head ? { zone_id: z || undefined } : { assigned_to: assignee ? Number(assignee) : null }) })
       await refreshWo(qc)
       onDone()
       useUi.getState().go('workorders', String(w.id))
@@ -142,25 +164,27 @@ function CreateForm({ area, type, id, kinds, onDone }: { area: string; type: WoO
         {head ? (
           <label className="flex flex-col gap-1"><span className="t-micro">Send to zone</span>
             <select className={field} style={ring} value={z} onChange={(e) => setZone(e.target.value)} aria-label="Send to zone">
-              {!z && <option value="">Choose a zone</option>}
+              {place?.ward ? <option value="">{wardZone} (Ward {place.number}: automatic)</option> : !z && <option value="">Choose a zone</option>}
               {zones.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}
             </select></label>
         ) : (
           <label className="flex flex-col gap-1"><span className="t-micro">Assign to</span>
             <select className={field} style={ring} value={assignee} onChange={(e) => setAssignee(e.target.value)} aria-label="Assign to">
-              <option value="">Not yet</option>
+              <option value="">{place?.ward ? `Automatic (who covers Ward ${place.number})` : 'Not yet'}</option>
               {(who.data?.users ?? []).map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}
             </select></label>
         )}
         <label className="flex flex-col gap-1"><span className="t-micro">Due</span>
           <input type="date" className={field} style={ring} value={due} min={meta.today} onChange={(e) => setDue(e.target.value)} aria-label="Due date" /></label>
       </div>
-      <p className="t-small ink3 mt-2">Default due date: {d?.due_days} days ({d?.name}). {head
-        ? 'The zone office assigns it to its own field staff.'
-        : who.data && !who.data.users.length ? `No ${d?.name ?? ''} field staff in ${who.data.zone_name ?? 'this'} zone yet.` : `Only ${d?.name ?? ''} field staff are offered.`}</p>
+      <p className="t-small ink3 mt-2">Default due date: {d?.due_days} days ({d?.name}). {place?.ward
+        ? `This finding lies in Ward ${place.number}: the order goes to the ${d?.name ?? ''} field person who covers it; if nobody (or more than one) does, it waits in the zone office’s “Needs a person” list.`
+        : place ? 'This finding is in no ward: the zone office assigns it by hand.'
+          : head ? 'The zone office assigns it to its own field staff.'
+            : who.data && !who.data.users.length ? `No ${d?.name ?? ''} field staff in ${who.data.zone_name ?? 'this'} zone yet.` : `Only ${d?.name ?? ''} field staff are offered.`}</p>
       {err && <p role="alert" className="t-small mt-1" style={{ color: 'var(--ns-no-record)' }}>{err}</p>}
       <div className="mt-2 flex gap-2">
-        <button className="btn btn-solid" onClick={go} disabled={busy || !d || (head && !z)}>{busy ? <Loader2 className="animate-spin" /> : <ClipboardPlus />} {head ? 'Create and send' : 'Create'}</button>
+        <button className="btn btn-solid" onClick={go} disabled={busy || !d || (head && !z && !place?.ward)}>{busy ? <Loader2 className="animate-spin" /> : <ClipboardPlus />} {head ? 'Create and send' : 'Create'}</button>
         <button className="btn" onClick={onDone}>Cancel</button>
       </div>
     </div>
@@ -202,10 +226,11 @@ export function BulkDialog({ area, items, label, onClose }: { area: string; item
   // D72: "assign all to" only when every new order is for one department (its staff only); Head office picks a zone
   const oneDept = pv && pv.by_department.length === 1 ? pv.by_department[0] : null
   const who = useAssignees(area, !head && !!oneDept, { department: oneDept?.id })
-  const z = zone || zones.find((x) => x.id === pv?.zone_id)?.id || ''
+  const byWard = !!pv?.by_zone?.length && (pv.auto_assigned ?? 0) + (pv.needs_person ?? 0) > 0
+  const z = zone || (byWard ? '' : zones.find((x) => x.id === pv?.zone_id)?.id || '')
   const create = async () => {
     setBusy(true); setErr(null)
-    try { setDone(await bulkWo({ area, items, preview: false, ...(head ? { zone_id: z || null } : { assigned_to: assignee ? Number(assignee) : null }) })); await refreshWo(qc) }
+    try { setDone(await bulkWo({ area, items, preview: false, ...(head ? { zone_id: z || undefined } : { assigned_to: assignee ? Number(assignee) : null }) })); await refreshWo(qc) }
     catch (e) { setErr(e instanceof ApiError ? e.message : 'The server didn’t answer.') } finally { setBusy(false) }
   }
   return (
@@ -242,24 +267,27 @@ export function BulkDialog({ area, items, label, onClose }: { area: string; item
                 </ul>
               </div>
             )}
+            {pv.will_create > 0 && byWard && (
+              <p className="t-small ink2 mt-3" aria-label="Routing">By ward: {pv.by_zone!.map((x) => `${x.name} zone ${x.n}`).join(' · ')}. <b className="font-[560]">{fmt.format(pv.auto_assigned ?? 0)}</b> go automatically to the field person covering their ward; <b className="font-[560]">{fmt.format(pv.needs_person ?? 0)}</b> will wait in the zone office’s “Needs a person” list.</p>
+            )}
             {pv.will_create > 0 && head && (
               <label className="mt-4 flex flex-col gap-1"><span className="t-micro">Send all to zone</span>
                 <select className={field} style={ring} value={z} onChange={(e) => setZone(e.target.value)} aria-label="Send all to zone">
-                  {!z && <option value="">Choose a zone</option>}
+                  {byWard ? <option value="">Each to the zone of its ward (automatic)</option> : !z && <option value="">Choose a zone</option>}
                   {zones.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}
                 </select>
-                <span className="t-small ink3">The zone office assigns them to its own field staff.</span></label>
+                <span className="t-small ink3">{byWard ? 'Choosing one zone sends them all there instead.' : 'The zone office assigns them to its own field staff.'}</span></label>
             )}
             {pv.will_create > 0 && !head && (oneDept ? (
               <label className="mt-4 flex flex-col gap-1"><span className="t-micro">Assign all to (optional)</span>
                 <select className={field} style={ring} value={assignee} onChange={(e) => setAssignee(e.target.value)} aria-label="Assign all to">
-                  <option value="">Not yet: assign later</option>
+                  <option value="">{byWard ? 'Automatic: by ward' : 'Not yet: assign later'}</option>
                   {(who.data?.users ?? []).map((u) => <option key={u.id} value={u.id}>{u.name}{u.title ? ` · ${u.title}` : ''}</option>)}
                 </select>
                 <span className="t-small ink3">Only {oneDept.name} field staff are offered.</span></label>
             ) : <p className="t-small ink3 mt-4">These go to more than one department: assign them one by one after creating them.</p>)}
             <div className="mt-4 flex gap-2">
-              <button className="btn btn-solid" disabled={busy || !pv.will_create || (head && !z)} onClick={create}>{busy ? <Loader2 className="animate-spin" /> : <ClipboardPlus />} Create {fmt.format(pv.will_create)}</button>
+              <button className="btn btn-solid" disabled={busy || !pv.will_create || (head && !z && !byWard)} onClick={create}>{busy ? <Loader2 className="animate-spin" /> : <ClipboardPlus />} Create {fmt.format(pv.will_create)}</button>
               <button className="btn" onClick={onClose}>Cancel</button>
             </div>
             <p className="t-small ink3 mt-2">Every work order is written to the audit log. One open work order per object.</p>

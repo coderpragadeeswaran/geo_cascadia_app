@@ -1,0 +1,21 @@
+{
+ "name": "madurai-wards-map",
+ "title": "Madurai Wards Map",
+ "notes": "Wards map of Madurai Municipal Corporation",
+ "license_id": "other-pd",
+ "license_title": "Other (Public Domain)",
+ "url": "livingatlas.esri.in",
+ "author": "Vaidyanathan R",
+ "metadata_created": "2024-05-15T04:10:49.667616",
+ "metadata_modified": "2025-11-27T12:38:43.750614",
+ "resource": {
+  "name": "Madurai Wards Map 2024",
+  "format": "KML",
+  "size": 626915,
+  "url": "https://data.opencity.in/dataset/cc31c08b-1463-43e9-b613-1863e6b3eac1/resource/dbfa5196-71ad-4858-ac88-d874c975da85/download/49412899-c569-474a-9868-c3d4c7d46655.kml",
+  "created": "2025-11-25T15:07:26.300526",
+  "last_modified": "2025-11-25T15:07:26.275068",
+  "description": "Wards map of Madurai as of 2024 with 100 wards."
+ },
+ "fetched": "2026-10-15"
+}

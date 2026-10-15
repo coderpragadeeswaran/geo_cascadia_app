@@ -44,7 +44,7 @@ MATRIX = [
     ("POST", "/jobs/preview", {"lat": 11.0316, "lon": 76.9745}, (None, 403, 403, 403, 401)),  # Head: allowed in its city (D72)
     ("GET", "/worker/status", None, (200, 403, 403, 403, 401)),
     ("GET", "/org", None, (200, 403, 403, 403, 401)),
-    ("GET", "/org/users", None, (200, 403, 403, 403, 401)),
+    ("GET", "/org/users", None, (200, 200, 200, 403, 401)),            # geo-admin: a zonal office: its own Field staff
     ("GET", "/org/assignees?area=ward29", None, (200, 200, 403, 403, 401)),
     ("GET", "/areas/trichy_bharathidasan_salai", None, (403, 403, 403, 403, 401)),   # another corporation
     ("GET", "/areas/sanganur_road_086d14", None, (200, 403, 403, 403, 401)),          # CCMC, zone Unassigned
@@ -207,6 +207,8 @@ def test_head_moves_an_area_to_a_zone_and_back(online):
     path = os.path.join(ROOT, "data", "org", "zones.json")
     before = open(path, encoding="utf-8").read()
     slug = "sanganur_road_086d14"
+    from conftest import restore_area_zone
+    _, back = restore_area_zone(online, slug, path)          # geo-admin: its zone is automatic now: put it back exactly
     try:
         assert head.put(f"/org/areas/{slug}", json={"zone_id": "ccmc_east"}).json()["zone_name"] == "East"
         assert json.load(open(path, encoding="utf-8"))["areas"][slug] == "ccmc_east"
@@ -214,7 +216,7 @@ def test_head_moves_an_area_to_a_zone_and_back(online):
         assert head.put("/org/areas/trichy_bharathidasan_salai", json={"zone_id": "ccmc_east"}).status_code == 403
         assert as_(online, "pytest.zonal.north").put(f"/org/areas/{slug}", json={"zone_id": "ccmc_north"}).status_code == 403
     finally:
-        head.put(f"/org/areas/{slug}", json={"zone_id": "ccmc_unassigned"})
+        back()
     assert open(path, encoding="utf-8").read() == before
 
 

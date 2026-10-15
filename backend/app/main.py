@@ -473,6 +473,7 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
             except KeyError:
                 raise HTTPException(404, f"street {street!r} is not in area {slug!r}") from None
         (c, b), _ = app.state.data.read(fn)
+        c["wards"] = _report_wards(slug)                                    # geo-admin: counts by zone and ward
         if ext in ("geojson", "zip"):
             from . import gisexport
             body = gisexport.geojson(c, b) if ext == "geojson" else gisexport.shapefile_zip(c, b)
@@ -484,6 +485,26 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
             name = report.filename(c, ext)
         return Response(body, media_type=media, headers={
             "Content-Disposition": f'attachment; filename="{name}"', "Cache-Control": "no-store"})
+
+    def _report_wards(slug):
+        """geo-admin: the area's counts by zone and ward for the reports; None when the database is not reachable"""
+        D = app.state.data
+        if not D.db_online or D.pool is None:
+            return None
+        try:
+            from .orgapi import ward_counts
+            with D.pool.connection() as c:
+                g = ward_counts(c, app.state.org, slug)
+                corp = c.execute("""select c.wards_source from corporations c join zones z on z.corporation_id = c.id
+                                    join area_zones az on az.zone_id = z.id where az.area_slug = %s""", (slug,)).fetchone()
+                lic = c.execute("""select w.licence_note from placements p join wards w on w.id = p.ward_id
+                                   where p.area_slug = %s and w.licence_note is not null limit 1""", (slug,)).fetchone()
+            g["source"] = corp[0] if corp else None
+            g["licence"] = lic[0] if lic else None
+            return g
+        except Exception:                                   # noqa: BLE001 - the report never fails for this section
+            logging.getLogger("geo_cascadia").exception("report: ward counts not available")
+            return None
 
     @app.get("/areas/{slug}/report.pdf", tags=["report"])
     def area_report_pdf(slug: str, request: Request, street: Optional[str] = Query(None, description="one street of the area (display name)")):
@@ -678,6 +699,8 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
     app.include_router(review_router)
     app.include_router(jobs_router)
     app.include_router(workorders_router)                             # D71: work orders, the notice list
+    from .platformapi import router as platform_router
+    app.include_router(platform_router)                               # geo-admin: the Platform admin (Add a city)
     return app
 
 

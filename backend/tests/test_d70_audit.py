@@ -278,16 +278,19 @@ def test_area_zone_change_and_users(online, test_passwords):
     path = os.path.join(ROOT, "data", "org", "zones.json")
     before = open(path, encoding="utf-8").read()
     slug = "sanganur_road_086d14"
+    from conftest import restore_area_zone
+    zrow, back = restore_area_zone(online, slug, path)       # geo-admin: its zone is automatic now: put it back exactly
+    was = online.app.state.org.zones[zrow[0]]["name"]
     try:
         m = mark(online)
         assert head.put(f"/org/areas/{slug}", json={"zone_id": "ccmc_east"}).status_code == 200
         row = one(online, m, "settings.area_zone")
-        assert (row["area"], row["details"]["zone_name"], row["details"]["from_zone"]) == (slug, "East", "Unassigned")
+        assert (row["area"], row["details"]["zone_name"], row["details"]["from_zone"]) == (slug, "East", was)
     finally:
-        head.put(f"/org/areas/{slug}", json={"zone_id": "ccmc_unassigned"})
+        back()
     assert open(path, encoding="utf-8").read() == before
 
-    pw = "pytest-Audit-pw-" + test_passwords["pytest.head.ccmc"][:6]
+    pw = "pytest-Audit-pw-9" + test_passwords["pytest.head.ccmc"][:6]   # geo-admin: always meets the password rule
     D = online.app.state.data
     with D.pool.connection() as c:
         old = c.execute("select id from users where username = 'pytest.audit.tmp'").fetchone()

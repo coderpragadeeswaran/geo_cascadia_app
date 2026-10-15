@@ -3,6 +3,7 @@ r"""import_osm_local.py — load OpenStreetMap + Microsoft building footprints f
     backend\.venv\Scripts\python tools\import_osm_local.py                    # load cities not loaded yet
     backend\.venv\Scripts\python tools\import_osm_local.py --refresh          # monthly: replace every city with a new snapshot
     backend\.venv\Scripts\python tools\import_osm_local.py --refresh --cities madurai
+    backend\.venv\Scripts\python tools\import_osm_local.py --cities salem     # a city added by the Platform admin (geo-admin)
 
 Sources (downloaded into data/cache/osm_import/, git-ignored):
 - OpenStreetMap: Geofabrik's southern-zone extract of India (~560 MB, one file for all four cities). Its replication
@@ -375,6 +376,20 @@ def load_city(c, city, osm, ms, snapshot, release):
     return counts, stats
 
 
+def added_cities(c):
+    """geo-admin: a city added on the Platform admin's "Add a city" screen has no entry above: its box is its stored
+    corporation outline's box + 550 m (the same margin as the original cities). A city without an outline is skipped."""
+    try:
+        rows = c.execute("""select city, name, ST_YMin(outline), ST_XMin(outline), ST_YMax(outline), ST_XMax(outline), outline_kind
+                            from corporations where outline is not null""").fetchall()
+    except Exception:                                    # noqa: BLE001 - before migration 018
+        return
+    for city, name, s, w, n, e, kind in rows:
+        if city not in CITIES:
+            CITIES[city] = (name.replace(" City Municipal Corporation", ""), (s - M, w - M, n + M, e + M),
+                            f"the corporation outline ({kind}) + 550 m (added on the Add a city screen)")
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--cities", default="all", help="comma list of " + ", ".join(CITIES) + " (default all)")
@@ -384,12 +399,13 @@ def main():
     ap.add_argument("--max-db-mb", type=float, default=325, help="stop when the database passes this size (default 325 = 65%% of 500 MB)")
     ap.add_argument("--keep", action="store_true", help="keep the downloaded files in data/cache/osm_import/")
     a = ap.parse_args()
+    c = connect()
+    c.autocommit = True
+    added_cities(c)                     # geo-admin: cities added by the Platform admin ("Add a city"), from their outline
     cities = list(CITIES) if a.cities == "all" else [x.strip() for x in a.cities.split(",")]
     bad = [x for x in cities if x not in CITIES]
     if bad:
         raise SystemExit(f"unknown city {bad}; known: {', '.join(CITIES)}")
-    c = connect()
-    c.autocommit = True
     loaded = {r[0] for r in c.execute("select city from map_cities")}
     todo = [x for x in cities if a.refresh or x not in loaded]
     print(f"database size before: {mb(db_size(c))} (limit for this run {a.max_db_mb:.0f} MB)")

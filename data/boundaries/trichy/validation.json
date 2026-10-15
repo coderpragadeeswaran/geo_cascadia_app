@@ -1,0 +1,34 @@
+{
+ "city": "trichy",
+ "checked": "2026-10-15",
+ "gazette": "II(2)/MAWS/871(e-4)/2021",
+ "ok": true,
+ "checks": [
+  {
+   "check": "wards",
+   "ok": true,
+   "detail": "65 wards, numbered 1–65 as in the Gazette"
+  },
+  {
+   "check": "shapes",
+   "ok": true,
+   "detail": "every ward is a valid polygon"
+  },
+  {
+   "check": "overlaps",
+   "ok": true,
+   "detail": "no two wards overlap by more than 100 m²"
+  },
+  {
+   "check": "gaps",
+   "ok": false,
+   "warn_only": true,
+   "detail": "the wards form 2 separate pieces"
+  },
+  {
+   "check": "zones",
+   "ok": true,
+   "detail": "every ward lies in the zone the Gazette lists (5 zones)"
+  }
+ ]
+}

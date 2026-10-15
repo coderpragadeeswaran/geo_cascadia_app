@@ -99,8 +99,27 @@ One-time setup after `backend\migrate.py` (migration 013):
 backend\.venv\Scripts\python tools\seed_org.py      # corporations, zones, area -> zone (data/org/zones.json), demo users
 ```
 Demo user names: `coimbatore.commissioner`, `north.zonal`, `north.field1`, `north.electrical1`, `south.zonal` (and one Head office per other
-corporation). Their passwords are in `data/org/demo_users.local.json`, which is git-ignored; `--reset-passwords` makes new
+corporation), `platform.admin` (geo-admin) and `salem.commissioner` (made by "Add a city": a temporary password, to change
+at the first sign-in). Their passwords are in `data/org/demo_users.local.json`, which is git-ignored; `--reset-passwords` makes new
 ones. When the database is down nobody can sign in: the app shows the areas read-only, without review, jobs or settings.
+Every new or reset password: at least 10 characters with an uppercase letter, a lowercase letter, a digit and a special
+character, not the user name (bcrypt hashes, cost 12; the existing demo passwords were left as they are).
+
+### Cities, zones and wards (geo-admin, D73)
+Exact boundaries: Coimbatore's 100 wards (OpenCity "Coimbatore Wards Map 2024") and Trichy's 65 (OpenStreetMap), zones and
+ward lists from TN Gazette Extraordinary No. 594 (14 Dec 2021); Madurai and Tiruppur keep manual zones and an approximate
+outline (`data/boundaries/README.md`). Every finding gets its ward from its position, every area its zone from its streets;
+work orders go to the one Field person of the department who covers the ward, else to the zonal office's "Needs a person"
+list. One-time setup after `backend\migrate.py` (migration 018):
+```powershell
+backend\.venv\Scripts\python tools\parse_gazette_594.py          # the Gazette's ward lists (already in the repo)
+backend\.venv\Scripts\python tools\import_boundaries.py --load   # wards, zones, corporation outlines (guarded)
+backend\.venv\Scripts\python tools\place_findings.py --apply     # every area / finding placed once (guarded)
+backend\.venv\Scripts\python tools\geo_admin_data.py --apply     # platform.admin, the North Field users' demo wards
+```
+The **Platform admin** (`platform.admin`) only lists corporations and adds a city ("Add a city": outline from
+OpenStreetMap, zones from the Gazette, ward shapes only from OpenCity / OpenStreetMap after the checks, the first Head
+office user with a temporary password shown once). Map data for a new city is not imported from that screen; see below.
 
 ### On the day, in this order
 0. **Worker files changed in D53 (local map data):** re-paste the worker cell, and upload `geo_cascadia_pkg_p7c.zip`
@@ -226,6 +245,10 @@ backend\.venv\Scripts\python tools\verify_local_map.py      # optional: compare 
 **Overture Maps (D68)** — the building-coverage estimate and the Overture Places cross-check are made by
 `tools/import_overture.py` and `tools/overture_compare.py --places`; they need DuckDB, which the API does not:
 `backend\.venv\Scripts\pip install -r tools\requirements-overture.txt`.
+
+**A city added by the Platform admin** (geo-admin) is loaded the same way, by name, from its stored outline + 550 m:
+`backend\.venv\Scripts\python tools\import_osm_local.py --cities salem` (only once it has an outline; the database-size
+check is the same). Until then it reads OpenStreetMap's public servers (slower the first time).
 
 **Outside the four cities** nothing is stored: the app asks OpenStreetMap's public servers (Overpass) as before and keeps
 each answer 30 days on disk (`data/cache/streetpick/`), so a second click or run in the same place is fast. When those

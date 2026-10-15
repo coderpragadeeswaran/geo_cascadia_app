@@ -16,7 +16,7 @@ const ITEMS: { k: Page; label: string; short: string; Icon: typeof MapIcon; hint
   { k: 'hood', label: 'Under the hood', short: 'Hood', Icon: Activity, hint: 'How the pipeline turned photos into findings' },
   { k: 'trust', label: 'Trust', short: 'Trust', Icon: ShieldCheck, hint: 'Measured accuracy, limits and what we dropped' },
   { k: 'jobs', label: 'Jobs', short: 'Jobs', Icon: ListChecks, hint: 'Analyses: pre-computed runs and new streets' },
-  { k: 'settings', label: 'Settings', short: 'Settings', Icon: Settings2, hint: 'Areas and zones, users (Head office)' },
+  { k: 'settings', label: 'Settings', short: 'Settings', Icon: Settings2, hint: 'Head office: areas, zones and users · zonal office: its field staff’s wards' },
   { k: 'audit', label: 'Audit', short: 'Audit', Icon: ScrollText, hint: 'Who did what, when: the tamper-evident log' },
 ]
 

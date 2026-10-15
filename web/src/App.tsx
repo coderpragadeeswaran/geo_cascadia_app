@@ -15,6 +15,7 @@ import { TooltipProvider } from '@/components/ui/tooltip'
 import { MapView } from '@/map/MapView'
 import { useUi } from '@/store/ui'
 import { watchDrawerOpens } from '@/lib/audit'
+import { cn } from '@/lib/utils'
 
 // verifier pages and Review: loaded on first visit (keeps the first paint lean, D3)
 const ReviewPage = lazy(() => import('@/pages/Review'))
@@ -24,6 +25,8 @@ const JobsPage = lazy(() => import('@/pages/Jobs'))
 const SettingsPage = lazy(() => import('@/pages/Settings'))
 const AuditPage = lazy(() => import('@/pages/Audit'))
 const WorkOrdersPage = lazy(() => import('@/pages/WorkOrders'))
+const PlatformApp = lazy(() => import('@/pages/Platform'))
+const ChangePassword = lazy(() => import('@/pages/ChangePassword'))
 const FieldApp = lazy(() => import('@/pages/Field'))
 
 /** Maps JS channel. 'quarterly' (stable): deck.gl 9.4 interleaved rendering draws nothing on weekly 3.66 (checked 2026-09-25). */
@@ -35,7 +38,8 @@ export default function App() {
   const qc = useQueryClient()
   // D69: any 401 (the session expired or was ended) sends the app back to the sign-in page
   useEffect(() => {
-    const f = () => qc.invalidateQueries({ queryKey: ['me'] })
+    // geo-admin: the session ended under us: the next person to sign in starts from a clean view (fix 2)
+    const f = () => { useUi.getState().forgetView(); qc.invalidateQueries({ queryKey: ['me'] }) }
     window.addEventListener('gc:signed-out', f)
     return () => window.removeEventListener('gc:signed-out', f)
   }, [qc])
@@ -52,6 +56,10 @@ export default function App() {
   }
   // D69: signed out -> the sign-in page; offline (database down) -> nobody can sign in: the read-only areas, as before
   if (!me.data.signed_in && !me.data.offline) return <Login />
+  // geo-admin: signed in with a temporary password: a new one first (the API refuses everything else until then)
+  if (me.data.user?.change_required) return <Suspense fallback={<Splash />}><ChangePassword /></Suspense>
+  // geo-admin: the Platform admin: its own page only (corporations, Add a city); no map, findings, reviews or orders
+  if (me.data.user?.role === 'platform') return <Suspense fallback={<Splash />}><PlatformApp /></Suspense>
   // Field staff: only their assigned work, a phone-first app at its own address #/field (no map page, no other page)
   if (me.data.user?.role === 'field') return <Suspense fallback={<Splash />}><FieldRoute /></Suspense>
   return <AreaGate><Shell mapsKey={cfg.data.maps_js_key} mapIdCfg={cfg.data.map_id} /></AreaGate>
@@ -164,24 +172,33 @@ function Pages() {
   if (page === 'explore') return null
   // D69: a page the role may not open says so; D72: in one plain sentence (the API refuses it either way)
   const allowed = { review: can.review, hood: can.hood, trust: can.trust, jobs: can.jobs, settings: can.settings, audit: can.audit, workorders: can.workorders, field: false }[page]
-  if (!allowed) return <div className="surface absolute inset-0 z-40"><NotAllowed page={page} /><PageAccount /></div>
   const P = page === 'review' ? ReviewPage : page === 'hood' ? HoodPage : page === 'trust' ? TrustPage : page === 'settings' ? SettingsPage
     : page === 'audit' ? AuditPage : page === 'workorders' ? WorkOrdersPage : JobsPage
+  // geo-admin fix 1: a fixed top bar (page name, account menu) above the page; the page scrolls in the space below it,
+  // so nothing on the page ever slides under the account badge
   return (
-    <div className={see ? 'pointer-events-none absolute inset-0 z-40' : 'surface absolute inset-0 z-40'}>
-      <Suspense fallback={<p className="t-small ink3 p-10">Loading…</p>}><P /></Suspense>
-      {!see && <PageAccount />}
+    <div className={cn('absolute inset-0 z-40 flex flex-col', see ? 'pointer-events-none' : 'surface')}>
+      <PageBar page={page} />
+      <div className="relative min-h-0 flex-1" data-page-body>
+        {allowed ? <Suspense fallback={<p className="t-small ink3 p-10">Loading…</p>}><P /></Suspense> : <NotAllowed page={page} />}
+      </div>
     </div>
   )
 }
 
-/** D72: the account menu, top right on every page (Explore has it in its top bar) */
-function PageAccount() {
+/** geo-admin fix 1: the pages' top bar: always in place (never scrolls), the page name at the left and the account menu
+ *  (D72) at the right */
+function PageBar({ page }: { page: string }) {
+  const u = useMe().data?.user
+  const where = u ? (u.role === 'zonal' ? `${u.zone_name ?? ''} zone · ${u.corporation_name ?? ''}` : u.corporation_name) : null
   return (
-    <div className="pointer-events-auto absolute right-4 top-2.5 z-50 rounded-full"
-      style={{ background: 'var(--ns-bg0)', boxShadow: '0 0 0 1px var(--ns-line), 0 8px 24px -12px rgb(0 0 0 / 0.5)' }}>
+    <header className="surface pointer-events-auto relative z-50 flex h-[52px] shrink-0 items-center gap-3 pl-8 pr-4"
+      style={{ borderBottom: '1px solid var(--ns-line)' }} data-page-bar>
+      <span className="t-micro ink2">{PAGE_NAME[page] ?? 'Page'}</span>
+      {where && <span className="t-small ink3 truncate">{where}</span>}
+      <span className="flex-1" />
       <AccountMenu className="pr-2.5" />
-    </div>
+    </header>
   )
 }
 
@@ -199,7 +216,7 @@ const PAGE_NAME: Record<string, string> = { jobs: 'Jobs', settings: 'Settings', 
   audit: 'Audit', workorders: 'Work orders', field: 'My work' }
 /** who each page is for, in one plain sentence (the same rules as the API's, D72) */
 const PAGE_FOR: Record<string, string> = {
-  jobs: 'This page is for Head office.', settings: 'This page is for Head office.', hood: 'This page is for Head office.',
+  jobs: 'This page is for Head office.', settings: 'This page is for Head office and zonal offices.', hood: 'This page is for Head office.',
   trust: 'This page is for Head office.', audit: 'This page is for Head office and zonal offices.',
   review: 'This page is for Head office and zonal offices.', workorders: 'This page is for Head office and zonal offices.',
   field: 'This page is for field staff, on their phones.',

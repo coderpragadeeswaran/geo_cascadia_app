@@ -13,6 +13,7 @@ import { usePanel, useUi } from '@/store/ui'
 import { AccountMenu } from './AccountMenu'
 import { AskBar } from './AskBar'
 import { LayerPanel } from './LayerPanel'
+import { WardFilter } from './WardCounts'
 
 export function TopBar() {
   const analyse = useUi((s) => s.analyse)
@@ -22,6 +23,7 @@ export function TopBar() {
       <div className="flex min-w-0 shrink-0 items-baseline gap-3">
         <span className="hidden min-[1500px]:inline" style={{ fontWeight: 700, fontStretch: '75%', letterSpacing: '0.16em', fontSize: 15.5 }}>GEO·CASCADIA</span>
         <AreaSwitcher />
+        <WardFilter />
       </div>
       {!analyse && !drive ? <AskBar /> : <div className="flex-1" />}
       <nav className="flex shrink-0 items-center gap-1" aria-label="Map actions">

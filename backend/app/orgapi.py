@@ -1,7 +1,8 @@
 """D69: sign-in (/auth/*) and the organisation (/org/*): corporations, zones, the area -> zone map and users.
 Access rules are in auth.POLICY (checked for every request); the handlers below add the corporation / zone checks."""
+import json
 import re
-from typing import Optional
+from typing import List, Optional
 
 from fastapi import APIRouter, HTTPException, Request, Response
 from pydantic import BaseModel, Field
@@ -127,7 +128,11 @@ def can(p):
             "workorders": r in ("head", "zonal", "field"), "create_workorders": r in ("head", "zonal"),
             "notices": r in ("head", "zonal"),
             # D72: Head office sends work orders to a zone; the zonal office assigns its Field staff
-            "route_workorders": r == "head", "assign_workorders": r == "zonal"}
+            "route_workorders": r == "head", "assign_workorders": r == "zonal",
+            # geo-admin: a zonal office opens Settings for its own Field staff (wards, department); the Platform admin
+            # has only its own page (corporations, Add a city)
+            "field_staff": r in ("head", "zonal"), "platform": r == "platform"} | (
+            {"settings": True} if r == "zonal" else {})
 
 
 # ------------------------------------------------------------------------------------------------ organisation
@@ -140,13 +145,16 @@ def org(request: Request):
     o.load(pool)
     zones = sorted((z for z in o.zones.values() if z["corporation_id"] == p.corporation_id), key=lambda z: (z["ord"], z["name"]))
     res, _ = request.app.state.data.read(lambda s: [(x, s.bundle(x)) for x in s.slugs()])
+    with pool.connection() as c:                       # geo-admin: how each area's zone was decided
+        rules = {r[0]: {"rule": r[1], "share": r[2]} for r in c.execute("select area_slug, rule, share from area_zones")}
     areas = []
     for slug, b in res:
         if b is None:
             continue
         z = o.zone_of(slug, b)
         if o.corp_of(z) == p.corporation_id:
-            areas.append({"slug": slug, "name": b["name"], "zone_id": z, "listed": slug in o.areas})
+            areas.append({"slug": slug, "name": b["name"], "zone_id": z, "listed": slug in o.areas,
+                          **rules.get(slug, {"rule": None, "share": None})})
     areas.sort(key=lambda a: a["name"] or "")
     return {"offline": False, "corporation": o.corps.get(p.corporation_id), "zones": zones, "areas": areas}
 
@@ -161,19 +169,32 @@ def frame(request: Request):
     o = request.app.state.org
     o.ensure(_pool(request))
     city = o.city_of(p.corporation_id)
+    from shapely.geometry import mapping
+    approx = bool(city) and city.get("outline_kind") == "approximate"
     out = {"offline": False, "role": p.role, "corporation_name": p.corporation_name,
            "city_name": city["name"] if city else None,
            "city_box": ([city["box"][1], city["box"][0], city["box"][3], city["box"][2]] if city else None),   # w, s, e, n
-           "outside_label": f"Outside {city['name']} Corporation" if city else None}
+           # geo-admin: the corporation's exact outline (the union of its wards), or the approximate stored square
+           "outline": mapping(city["outline"]) if city and city.get("outline") is not None else None,
+           "outline_kind": city.get("outline_kind") if city else None,
+           "outline_note": "approximate outline" if approx else None,
+           "outside_label": (f"Outside {city['name']} Corporation" + (" (approximate outline)" if approx else "")) if city else None}
     res, _ = request.app.state.data.read(lambda s: [(x, s.bundle(x)) for x in s.slugs()])
     mine = [(slug, b) for slug, b in res if b is not None and auth.can_area(request, p, slug)]
     boxes = [b["bbox"] for _, b in mine if b.get("bbox")]
     ext = [min(x[0] for x in boxes), min(x[1] for x in boxes), max(x[2] for x in boxes), max(x[3] for x in boxes)] if boxes else None
     if p.role == "zonal":
-        out.update({"kind": "zone", "zone_name": p.zone_name, "box": ext, "areas": len(mine), "empty": not mine})
+        zo = o.zone_outlines.get(p.zone_id)
+        if zo is not None:                                # geo-admin: framed on the zone's real outline, the rest dimmed
+            w, s_, e, n = zo[0].bounds
+            out.update({"kind": "zone", "zone_name": p.zone_name, "box": [w, s_, e, n], "zone_outline": mapping(zo[0]),
+                        "outside_label": f"Outside {p.zone_name} zone", "areas": len(mine), "empty": not mine})
+        else:                                             # no zone outline (no ward boundaries): its areas, as before
+            out.update({"kind": "zone", "zone_name": p.zone_name, "box": ext, "zone_outline": None, "areas": len(mine),
+                        "empty": not mine})
     else:
-        out.update({"kind": "corporation", "zone_name": None, "box": out["city_box"] or ext, "areas": len(mine),
-                    "empty": not mine})
+        out.update({"kind": "corporation", "zone_name": None, "box": out["city_box"] or ext, "zone_outline": None,
+                    "areas": len(mine), "empty": not mine})
     return out
 
 
@@ -193,9 +214,10 @@ def set_area_zone(slug: str, body: AreaZoneIn, request: Request):
     if not auth.can_area(request, p, slug):
         raise auth.forbidden(auth.outside(p))
     with pool.connection() as c:
-        c.execute("""insert into area_zones (area_slug, zone_id, updated_by) values (%s, %s, %s)
+        # geo-admin: a choice by hand is kept (a re-run of the area no longer moves it automatically)
+        c.execute("""insert into area_zones (area_slug, zone_id, updated_by, rule, share) values (%s, %s, %s, 'set by Head office', null)
                      on conflict (area_slug) do update set zone_id = excluded.zone_id, updated_at = now(),
-                     updated_by = excluded.updated_by""", (slug, body.zone_id, p.id))
+                     updated_by = excluded.updated_by, rule = excluded.rule, share = null""", (slug, body.zone_id, p.id))
     before = o.zone_of(slug)
     o.load(pool)
     o.fallback.pop(slug, None)
@@ -237,16 +259,27 @@ USER_COLS = "id, username, name, title, role, zone_id, active, department"
 
 @router.get("/org/users", tags=["org"])
 def users(request: Request):
+    """Head office: every user of its corporation; geo-admin: a zonal office: the Field staff of its own zone. Each Field
+    user with the wards they cover."""
     p = auth.need_principal(request)
     with _pool(request).connection() as c:
-        rows = c.execute(f"select {USER_COLS} from users where corporation_id = %s order by role, zone_id nulls first, name",
-                         (p.corporation_id,)).fetchall()
+        if p.role == "zonal":
+            rows = c.execute(f"select {USER_COLS} from users where corporation_id = %s and zone_id = %s and role = 'field' "
+                             "order by name", (p.corporation_id, p.zone_id)).fetchall()
+        else:
+            rows = c.execute(f"select {USER_COLS} from users where corporation_id = %s order by role, zone_id nulls first, name",
+                             (p.corporation_id,)).fetchall()
+        wards = {}
+        for uid, wid, num in c.execute("""select uw.user_id, w.id, w.number from user_wards uw join wards w on w.id = uw.ward_id
+                                          where w.corporation_id = %s order by w.number""", (p.corporation_id,)):
+            wards.setdefault(uid, []).append({"id": wid, "number": num})
     o = request.app.state.org
-    return {"offline": False, "titles": TITLES, "field_titles": FIELD_TITLES,
+    return {"offline": False, "titles": TITLES, "field_titles": FIELD_TITLES, "scope": p.role,
+            "zone_name": p.zone_name if p.role == "zonal" else None, "password_rule": auth.PASSWORD_RULE,
             "departments": [{"id": d, "name": auth.DEPARTMENT_NAME[d]} for d in DEPARTMENTS],
             "users": [{**dict(zip(USER_COLS.split(", "), r)), "role_label": auth.ROLE_LABEL[r[4]],
                        "zone_name": (o.zones.get(r[5]) or {}).get("name"),
-                       "department_name": auth.DEPARTMENT_NAME.get(r[7])} for r in rows]}
+                       "department_name": auth.DEPARTMENT_NAME.get(r[7]), "wards": wards.get(r[0], [])} for r in rows]}
 
 
 class UserIn(BaseModel):
@@ -256,7 +289,8 @@ class UserIn(BaseModel):
     role: str
     zone_id: Optional[str] = None
     department: Optional[str] = Field(None, description="Field only: revenue | electrical | town_planning")
-    password: str = Field(min_length=10, max_length=200)
+    password: str = Field(max_length=200, description="the rule: auth.PASSWORD_RULE")
+    wards: Optional[List[str]] = Field(None, description="Field only: ward ids of its zone it covers")
 
 
 @router.post("/org/users", tags=["org"], status_code=201)
@@ -276,15 +310,21 @@ def create_user(body: UserIn, request: Request):
     dept = body.department if body.role == "field" else None
     if body.role == "field" and dept not in DEPARTMENTS:
         raise HTTPException(422, "A Field user needs a department: Revenue, Electrical or Town Planning.")
+    bad = auth.password_problem(body.password, uname)                # geo-admin: strong passwords for every new one
+    if bad:
+        raise HTTPException(422, bad)
     with pool.connection() as c:
         if c.execute("select 1 from users where username = %s", (uname,)).fetchone():
             raise HTTPException(409, "That user name is taken.")
+        ward_ids = _check_wards(c, body.wards or [], zone) if body.role == "field" else []
         uid = c.execute("""insert into users (username, name, title, role, corporation_id, zone_id, password_hash, department)
                            values (%s, %s, %s, %s, %s, %s, %s, %s) returning id""",
                         (uname, body.name.strip(), body.title, body.role, p.corporation_id, zone,
                          auth.hash_password(body.password), dept)).fetchone()[0]
+        for w in ward_ids:
+            c.execute("insert into user_wards (user_id, ward_id, set_by) values (%s, %s, %s)", (uid, w, p.id))
     audit.note(request, object_id=uid, target_user=uname, new_role=body.role, new_zone=zone,
-               new_department=dept)                                                               # D70 (no password)
+               new_department=dept, wards=_ward_names(ward_ids))                               # D70 (no password)
     return {"offline": False, "id": uid, "username": uname}
 
 
@@ -292,7 +332,7 @@ class UserPatch(BaseModel):
     active: Optional[bool] = None
     zone_id: Optional[str] = None
     department: Optional[str] = None
-    password: Optional[str] = Field(None, min_length=10, max_length=200)
+    password: Optional[str] = Field(None, max_length=200, description="a reset: the rule auth.PASSWORD_RULE")
 
 
 @router.patch("/org/users/{user_id}", tags=["org"])
@@ -302,8 +342,16 @@ def update_user(user_id: int, body: UserPatch, request: Request):
     p = auth.need_principal(request)
     pool = _pool(request)
     o = request.app.state.org
+    if p.role == "zonal" and (body.active is not None or body.zone_id is not None or body.password):
+        raise auth.forbidden("A zonal office sets only the department and wards of its own Field staff.")
+    if body.password:
+        with pool.connection() as c:
+            un = c.execute("select username from users where id = %s", (user_id,)).fetchone()
+        bad = auth.password_problem(body.password, un[0] if un else "")
+        if bad:
+            raise HTTPException(422, bad)
     with pool.connection() as c:
-        row = c.execute("select role, corporation_id, username from users where id = %s", (user_id,)).fetchone()
+        row = c.execute("select role, corporation_id, username, zone_id from users where id = %s", (user_id,)).fetchone()
         if row:
             changed = ([("switched off" if body.active is False else "switched on")] if body.active is not None else []) + \
                       ([f"zone {(o.zones.get(body.zone_id) or {}).get('name', body.zone_id)}"] if body.zone_id is not None else []) + \
@@ -312,6 +360,8 @@ def update_user(user_id: int, body: UserPatch, request: Request):
             audit.note(request, target_user=row[2], changed=changed)          # D70: what changed, never the password
         if not row or row[1] != p.corporation_id:
             raise HTTPException(404, "That user is not in your corporation.")
+        if p.role == "zonal" and (row[0] != "field" or row[3] != p.zone_id):
+            raise auth.forbidden("A zonal office manages only the Field staff of its own zone.")
         if user_id == p.id and body.active is False:
             raise HTTPException(422, "You can’t switch off your own account.")
         if body.zone_id is not None:
@@ -326,6 +376,175 @@ def update_user(user_id: int, body: UserPatch, request: Request):
             c.execute("update users set active = %s where id = %s", (body.active, user_id))
         if body.password:
             c.execute("update users set password_hash = %s where id = %s", (auth.hash_password(body.password), user_id))
+        if body.zone_id is not None and body.zone_id != row[3]:          # geo-admin: wards belong to a zone
+            c.execute("delete from user_wards where user_id = %s and ward_id not in (select id from wards where zone_id = %s)",
+                      (user_id, body.zone_id))
         c.execute("delete from sessions where user_id = %s", (user_id,))
     request.app.state.sessions.forget(user_id=user_id)
     return {"offline": False, "id": user_id}
+
+
+# ------------------------------------------------------------------------------------------------ geo-admin: wards
+def _check_wards(c, ward_ids, zone_id):
+    """the ward ids must exist and lie in the user's zone (the Gazette list); 422 in one sentence otherwise"""
+    ids = sorted(set(ward_ids))
+    if not ids:
+        return []
+    rows = c.execute("select id, zone_id, number from wards where id = any(%s)", (ids,)).fetchall()
+    if len(rows) != len(ids):
+        raise HTTPException(422, "Some of these wards don't exist.")
+    other = sorted(r[2] for r in rows if r[1] != zone_id)
+    if other:
+        raise HTTPException(422, f"Ward{'s' if len(other) > 1 else ''} {', '.join(map(str, other))} "
+                                 f"{'are' if len(other) > 1 else 'is'} in another zone: a Field user covers wards of their own zone.")
+    return ids
+
+
+def _ward_names(ids):
+    return [f"Ward {int(i.rsplit('_w', 1)[1])}" for i in ids][:60]
+
+
+class WardsIn(BaseModel):
+    wards: List[str] = Field(max_length=200, description="ward ids (e.g. ccmc_w029) of the user's zone")
+
+
+@router.put("/org/users/{user_id}/wards", tags=["org"])
+def set_user_wards(user_id: int, body: WardsIn, request: Request):
+    """geo-admin: the wards a Field user covers (work orders of those wards go to them automatically, by department).
+    Head office: any Field user of its corporation; a zonal office: its own zone's Field staff."""
+    p = auth.need_principal(request)
+    pool = _pool(request)
+    with pool.connection() as c:
+        row = c.execute("select role, corporation_id, zone_id, username from users where id = %s", (user_id,)).fetchone()
+        if not row or row[1] != p.corporation_id:
+            raise HTTPException(404, "That user is not in your corporation.")
+        audit.note(request, target_user=row[3])
+        if row[0] != "field":
+            raise HTTPException(422, "Only a Field user covers wards.")
+        if p.role == "zonal" and row[2] != p.zone_id:
+            raise auth.forbidden("A zonal office manages only the Field staff of its own zone.")
+        ids = _check_wards(c, body.wards, row[2])
+        before = [r[0] for r in c.execute("select ward_id from user_wards where user_id = %s order by ward_id", (user_id,))]
+        c.execute("delete from user_wards where user_id = %s", (user_id,))
+        for w in ids:
+            c.execute("insert into user_wards (user_id, ward_id, set_by) values (%s, %s, %s)", (user_id, w, p.id))
+    audit.note(request, wards=_ward_names(ids), before=_ward_names(before))
+    return {"offline": False, "id": user_id, "wards": ids}
+
+
+@router.get("/org/wards", tags=["org"])
+def org_wards(request: Request):
+    """geo-admin: the wards of the user's corporation (a zonal office: its zone) with their zone, for filters and Settings"""
+    p = auth.need_principal(request)
+    o = request.app.state.org
+    o.ensure(_pool(request))
+    with _pool(request).connection() as c:
+        rows = c.execute("""select w.id, w.number, w.name, w.zone_id, w.geom is not null, w.source from wards w
+                            where w.corporation_id = %s and (%s::text is null or w.zone_id = %s) order by w.number""",
+                         (p.corporation_id, p.zone_id if p.role == "zonal" else None,
+                          p.zone_id if p.role == "zonal" else None)).fetchall()
+    corp = o.corps.get(p.corporation_id) or {}
+    return {"offline": False, "corporation_id": p.corporation_id, "wards_source": corp.get("wards_source"),
+            "has_shapes": any(r[4] for r in rows),
+            "wards": [{"id": r[0], "number": r[1], "name": r[2], "zone_id": r[3],
+                       "zone_name": (o.zones.get(r[3]) or {}).get("name"), "has_shape": r[4]} for r in rows]}
+
+
+@router.get("/org/geography", tags=["org"])
+def org_geography(request: Request):
+    """geo-admin: the map layers "Zones" and "Wards": outlines (simplified to about 2 m for drawing; placement uses the
+    exact shapes in the database) with labels. Head office: its corporation; a zonal office: its zone."""
+    p = auth.need_principal(request)
+    zone = p.zone_id if p.role == "zonal" else None
+    with _pool(request).connection() as c:
+        zones = c.execute("""select id, name, ord, ST_AsGeoJSON(ST_SimplifyPreserveTopology(outline, 0.00002), 6),
+                                    ST_Y(ST_PointOnSurface(outline)), ST_X(ST_PointOnSurface(outline))
+                             from zones where corporation_id = %s and outline is not null and (%s::text is null or id = %s)
+                             order by ord""", (p.corporation_id, zone, zone)).fetchall()
+        wards = c.execute("""select w.id, w.number, w.zone_id, ST_AsGeoJSON(ST_SimplifyPreserveTopology(w.geom, 0.00002), 6),
+                                    ST_Y(ST_PointOnSurface(w.geom)), ST_X(ST_PointOnSurface(w.geom))
+                             from wards w where w.corporation_id = %s and w.geom is not null and (%s::text is null or w.zone_id = %s)
+                             order by w.number""", (p.corporation_id, zone, zone)).fetchall()
+        src = c.execute("select wards_source from corporations where id = %s", (p.corporation_id,)).fetchone()
+    return {"offline": False, "wards_source": src[0] if src else None,
+            "zones": [{"id": r[0], "name": r[1], "ord": r[2], "geometry": json.loads(r[3]), "label_at": [r[5], r[4]]} for r in zones],
+            "wards": [{"id": r[0], "number": r[1], "zone_id": r[2], "geometry": json.loads(r[3]), "label_at": [r[5], r[4]]} for r in wards]}
+
+
+@router.get("/areas/{slug}/wards", tags=["org"])
+def area_wards(slug: str, request: Request):
+    """geo-admin: where an area's findings lie: each object's ward (and rule), the counts by ward and by zone (the side
+    panel and the reports), and how the area's zone was decided"""
+    p = auth.need_principal(request)
+    o = request.app.state.org
+    with _pool(request).connection() as c:
+        return ward_counts(c, o, slug, p)
+
+
+def ward_counts(c, o, slug, p=None):
+    rows = c.execute("""select p.object_type, p.object_id, p.ward_id, w.number, p.zone_id, p.rule, p.share,
+                               case p.object_type
+                                 when 'building' then (select b.match_status from buildings b join areas a on a.id = b.area_id
+                                                       where a.slug = p.area_slug and b.id = p.object_id)
+                                 when 'asset' then (select s.register_status from assets s join areas a on a.id = s.area_id
+                                                    where a.slug = p.area_slug and s.id = p.object_id) end
+                        from placements p left join wards w on w.id = p.ward_id where p.area_slug = %s""", (slug,)).fetchall()
+    az = c.execute("select zone_id, rule, share from area_zones where area_slug = %s", (slug,)).fetchone()
+    objects, by_ward, by_zone, rules = {}, {}, {}, {}
+    for t, oid, wid, num, zid, rule, share, status in rows:
+        objects[f"{t}:{oid}"] = {"ward": wid, "number": num, "rule": rule, **({"share": round(share, 3)} if share is not None else {})}
+        rules[rule] = rules.get(rule, 0) + 1
+        for key, bucket, label in ((wid, by_ward, f"Ward {num}" if num else "No ward"),
+                                   (zid, by_zone, (o.zones.get(zid) or {}).get("name") or "No zone")):
+            k = key or "none"
+            d = bucket.setdefault(k, {"id": key, "name": label, "buildings": 0, "not_in_register": 0, "differ": 0,
+                                      "poles_streetlights": 0, "not_in_asset_register": 0, "dark_stretches": 0, "businesses": 0,
+                                      **({"number": num, "zone": (o.zones.get(zid) or {}).get("name")} if bucket is by_ward else {})})
+            if t == "building":
+                d["buildings"] += 1
+                d["not_in_register"] += status == "no_record"
+                d["differ"] += status == "discrepancy"
+            elif t == "asset":
+                d["poles_streetlights"] += 1
+                d["not_in_asset_register"] += status == "unrecorded_asset"
+            elif t == "dark_stretch":
+                d["dark_stretches"] += 1
+            else:
+                d["businesses"] += 1
+    order = lambda d: (d["id"] is None, d.get("number") or 0, d["name"])   # noqa: E731
+    return {"offline": False, "area": slug, "objects": objects, "rules": rules,
+            "by_ward": sorted(by_ward.values(), key=order), "by_zone": sorted(by_zone.values(), key=order),
+            "area_zone": ({"zone_id": az[0], "zone_name": (o.zones.get(az[0]) or {}).get("name"), "rule": az[1],
+                           "share": min(1.0, az[2]) if az[2] is not None else None} if az else None)}
+
+
+# ------------------------------------------------------------------------------------------------ geo-admin: own password
+class PasswordIn(BaseModel):
+    current: str = Field(max_length=200)
+    new: str = Field(max_length=200)
+
+
+@router.post("/auth/password", tags=["auth"])
+def change_password(body: PasswordIn, request: Request):
+    """the signed-in user sets a new password (a temporary one must be changed before anything else). The new one must
+    follow the rule (auth.PASSWORD_RULE) and differ from the current one."""
+    p = auth.need_principal(request)
+    pool = _pool(request)
+    with pool.connection() as c:
+        h = c.execute("select password_hash from users where id = %s", (p.id,)).fetchone()
+    if not h or not auth.check_password(body.current or "", h[0]):
+        raise HTTPException(422, "The current password is not right.")
+    if body.new == body.current:
+        raise HTTPException(422, "Choose a password different from the current one.")
+    bad = auth.password_problem(body.new, p.username or "")
+    if bad:
+        raise HTTPException(422, bad)
+    token = request.cookies.get(auth.COOKIE)
+    with pool.connection() as c:
+        c.execute("update users set password_hash = %s, must_change_password = false where id = %s",
+                  (auth.hash_password(body.new), p.id))
+        # every other session of this user ends; this one stays
+        c.execute("delete from sessions where user_id = %s and token_hash <> %s", (p.id, auth.token_hash(token or "")))
+    request.app.state.sessions.forget(user_id=p.id)
+    audit.note(request, target_user=p.username, changed=["own password"] + (["temporary password replaced"] if p.must_change else []))
+    return {"offline": False, "changed": True}

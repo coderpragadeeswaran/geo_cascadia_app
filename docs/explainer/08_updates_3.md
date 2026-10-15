@@ -1043,4 +1043,250 @@ Night Survey tokens only (DESIGN.md), no new visual language.
 
 ---
 
+## 15 Oct 2026 · D73 — Exact city, zone and ward geography; automatic placement and routing; three fixes; the Platform admin's "Add a city"
+
+Done in the test copy (project ref `vasrdiqjlhksciwavbjw`; the live-project guard checked before every database write),
+branch `geo-admin` (from `polish1`). Rule for everything automatic: exact and rule-based (a point inside a polygon, the
+longest length inside a polygon, an official list); never a probability or a guess; missing data is said plainly and
+falls back to manual.
+
+### Item 1 — Fix: a fixed top bar on every page
+- **What.** The account badge used to float over the page and the page scrolled under it (seen on Audit). Every page
+  (Review, Orders, Under the Hood, Trust, Jobs, Settings, Audit) now has a 52 px top bar: the page name and the
+  corporation (a zonal office: "North zone · Coimbatore City Municipal Corporation") on the left, the account menu on the
+  right. The page scrolls in the space below the bar, so nothing can slide under the badge.
+- **Measured** (`web/scripts/geo-admin-shots.ts topbar`, 1366 × 768, each page scrolled to the bottom, Night and
+  Daylight): bar y 0–52, the page starts at y 52, the badge at y 6–46; what lies under the badge's centre is the badge
+  itself on all 7 pages × 2 modes. The Orders detail panel's height follows (100vh − 228 px).
+
+### Item 2 — Fix: Zonal's empty map, the real cause
+- **Reproduced** (`web/scripts/zonal-repro.ts`, GPU Chrome as the owner's): a clean profile → north.zonal opened framed on
+  Ward 29 (zoom 15.8, findings drawn). **Another user first, in the same tab:** coimbatore.commissioner signs in, signs
+  out, north.zonal signs in → the map stayed on Coimbatore at **zoom 11.66** (the Head office's view; at that zoom no
+  finding is drawn, only Ward 29's small glow) — "empty". Signing out from a page (e.g. Settings) also left north.zonal on
+  `#/settings` ("This page is for Head office"). A reload in between did NOT show it (only `localStorage` survives).
+- **Cause.** Sign out cleared the server data cached in the tab but not the *view* kept in memory: the camera, the page,
+  the selection. The map is mounted again after sign-in; it took the kept camera as "returning to a view" and skipped
+  its opening flight to the new user's corporation / zone; and the area (Ward 29) had not changed, so no area flight
+  either.
+- **Fix.** `useUi.forgetView()` (camera, page → Explore, selection, question, panels, ward filter) runs after Sign out has
+  finished (after the sign-in page is up, so the old map asks for nothing more) and when a session ends under the app
+  (401). Measured after the fix: both "another user first" cases → zoom 15.80 on Ward 29 (before the zone frame below
+  existed), address `/`; no request for the old user after sign-out. With item 9 the Zonal map now opens on its zone's
+  outline: clean profile and after another user both at the same camera (zoom 12.8, North zone, its 5 areas glowing).
+
+### Item 3 — Fix: strong passwords
+- **Rule** for every NEW or RESET password (Settings › Add a user, a reset, "Add a city"'s temporary password, a user's own
+  change): at least 10 characters, an uppercase letter, a lowercase letter, a digit and a special character, and not
+  (containing) the user name. One plain sentence says what is missing ("The password needs an uppercase letter, a digit
+  and a special character (such as ! # @ -)."); the add-user form says the rule under the field and checks it as you type
+  (`web/src/lib/password.ts` = `auth.password_problem`). Existing demo passwords are left as they are.
+- **Hashing confirmed:** bcrypt, cost 12 (`$2b$12$…`, `auth.hash_password`), never stored or logged in clear.
+- **Temporary password** (a new city's first Head office user): `users.must_change_password`; until changed, the API
+  answers every request except `POST /auth/password` with "Choose a new password first: you signed in with a temporary
+  one."; the app shows only "Choose your own password". A change ends the user's other sessions.
+
+### Item 4 — Sources and the Gazette lists
+- **Gazette:** TN Government Gazette Extraordinary No. 594, 14 Dec 2021, Part II—Section 2 (MAWS), notifications I–XVII
+  (stationeryprinting.tn.gov.in). Its two-column table comes out of the PDF interleaved; `tools/parse_gazette_594.py` reads
+  each notification as two ordered streams and accepts it only when the lists are an **exact partition** of wards 1..N and
+  their number equals the committees constituted. All **17** corporations pass (Greater Chennai 200 wards / 15 zones …
+  Salem 60 / 4: Suramangalam, Asthampatti, Ammapettai, Kondalampatti … Karur 48 / 4). Coimbatore North = 1–4, 10–15,
+  18–21, 25–30 (as in the brief). Files and a README in `data/boundaries/gazette/`.
+- **Ward shapes** (`tools/import_boundaries.py`; raw files + README + `validation.json` per city in `data/boundaries/`):
+
+| City | Source | wards | shapes | overlaps | gaps | zones vs Gazette | Used |
+|---|---|---|---|---|---|---|---|
+| Coimbatore | OpenCity "Coimbatore Wards Map 2024" (KML) | 100 = 1–100 ✓ | ✓ | ✓ none > 100 m² | ✓ one piece | ✓ ward by ward | **yes**: 100 wards, 5 zones, outline 258.39 km² |
+| Madurai | OpenCity "Madurai Wards Map 2024" | 100 ✓ | ✓ | **✗ wards 14 and 33 overlap by 141 m²** | ✓ | ✓ | **no**: zones from the Gazette, manual; approximate outline |
+| Trichy | OpenStreetMap: rel 1553009, 5 zones, 65 wards | 65 ✓ | ✓ | ✓ | ⚠ 2 pieces | ✓ every ward in its Gazette committee (I–V) | **yes**: 65 wards, outline 149.89 km² |
+| Tiruppur | none found | — | — | — | — | — | **no**: 4 Gazette zones, manual; approximate outline |
+
+- **Licence notes stored with every ward:** OpenCity: "Public Domain per OpenCity, source Esri India Living Atlas; licence
+  to be confirmed"; OpenStreetMap: "© OpenStreetMap contributors, ODbL 1.0".
+- **Changed after seeing the results (said plainly):** the gaps check became a *warning* after the Trichy result: OSM's 65
+  wards leave a 2.80 km² strip of the OSM corporation relation (the river channel between Srirangam, wards 1–7, and the
+  rest, ~0.5 km wide) in no ward. A gap only leaves a point in no ward ("outside every ward", handled by hand); an overlap
+  would put one point in two wards, so overlaps still fail (Madurai). The 100 m² thresholds were set before running.
+
+### Item 5 — Tables and outlines (migration 018)
+- `corporations` + `outline` (MultiPolygon), `outline_kind` (wards | osm | approximate), `outline_note`, `wards_source`,
+  `gazette`, `created_by`; `zones` + `outline` (union of its wards), `gazette_committee`, `gazette_wards`; new `wards`
+  (number, name, zone, polygon or none, source, source URL, source date, licence note); `placements`; `user_wards`;
+  `area_zones.rule` / `share`; `work_orders.ward_id` / `route_rule` / `needs_person`; the `platform` role (no
+  corporation, no zone) and `users.must_change_password`.
+- Zones created from the Gazette: Coimbatore keeps North / East / South / West / Central (+ Unassigned); Madurai East,
+  North, Central, South, West; Trichy and Tiruppur "Zone I" … (the Gazette names no committee there).
+- **The corporation outline replaces the stored rectangle** for the city isolation, the map dimming (one Google polygon
+  whose holes are the outline's rings) and the Analyse check (the server: `shapely` point in polygon on the exact outline;
+  the app: the same rule on the same outline, so both say the same). Madurai and Tiruppur keep their square, now labelled
+  "Outside Madurai Corporation (approximate outline)".
+
+### Item 6 — Automatic placement
+- **Rules** (`backend/app/placement.py`, PostGIS): building, pole / streetlight, business read from a sign: the ward whose
+  polygon covers its point (a point on a shared border: the lower ward number) — "point in ward"; a possible dark stretch:
+  the ward holding the longest part of its line — "longest length in ward" (with the share); none: "outside every
+  ward"; a corporation without ward boundaries: "no ward boundaries". Zone = the ward's zone.
+- **An area's zone** = the zone holding most of its analysed street length (`streets.geom` ∩ zone outline), recorded as
+  "automatic from ward boundaries" with the share; run when the worker delivers an area; a Head office choice in Settings
+  is recorded as "set by Head office" and kept on later runs.
+- **Re-placed once** (`tools/place_findings.py --apply`, audit row #3646): 11 areas; **1,915 findings, 1,792 in a ward**
+  (1,758 point in ward, 34 longest length in ward; 123 "no ward boundaries": Madurai's Vadakku Masi Veethi and Tiruppur's
+  Uthukuli Road); 0 outside every ward. 9 areas got their zone automatically: Ward 29 (both runs) North 100 %; 3rd Street
+  Sridevi Nagar, Kattabomman Street Extention, Unnamed road near 5th Street, Unnamed road between Bharathiar Road and …
+  North 100 %; Rathinapuri (Sanganoor) Main Road Central 100 %; Sanganur Road Central 88 %; Trichy's Bharathidasan Salai
+  Zone IV 100 %. **One manual choice changed:** "3rd Street, Sridevi Nagar" had been set to East by hand; all of its streets
+  lie in North. A stale zone tag of a deleted test area was removed.
+- **Ward 29** (373 · 22 · 54 · 11): all **373 buildings in Ward 29 / North**; 252 of 262 poles / streetlights, 4 of 23
+  businesses read from a sign and 10 of 11 dark stretches too. The other 30 lie **in Ward 30 (also North)**, all on Sathy
+  Main Road, which is the Ward 29 / 30 border: 10 poles / streetlights (asset-0053, -0062, … on the road's east side), 19
+  businesses read from a sign (their positions are approximate) and the dark stretch gap60-001 (97 % of its length in
+  Ward 30). Listed by `tools/place_findings.py`; none moved by hand.
+
+### Item 7 — Field users' wards and automatic routing
+- **Settings:** each Field user has a department and the wards they cover (a ward picker with the zone's Gazette wards).
+  Head office edits every Field user; **a zonal office now opens Settings for its own zone's Field staff only** (department
+  and wards; no areas, accounts or passwords — the API refuses those with "A zonal office sets only the department and
+  wards of its own Field staff."). A ward of another zone is refused ("Ward 76 is in another zone: …"). Demo
+  (`tools/geo_admin_data.py`, audit rows #3650–3652): north.field1 (Revenue) Wards 29, 30; north.electrical1 (Electrical)
+  Ward 29.
+- **Routing** (`backend/app/autoroute.py`): the finding's ward → its zone → the one active Field user of that zone and
+  the order's department who covers the ward: **exactly one → assigned**, labelled **"auto: Ward 29 · Revenue"**; nobody,
+  more than one, or no ward → nobody is chosen and the order waits in the zonal office's **"Needs a person"** list (a tile
+  "No person" on Orders, a filter) with one sentence ("Nobody in North zone covers Ward 30 for Engineering – Electrical.
+  Choose a person, or give someone Ward 30 in Settings." / "2 people cover Ward 29 for Revenue (…). Choose one."). No
+  load balancing, no nearest person.
+- Head office still chooses any zone (the order form offers "North (Ward 29: automatic)" first; another zone sends it there
+  and the rule runs again there). The zonal office can always (re-)assign: "chosen by North Zone AC (demo)". A zonal office
+  can't make an order for a finding in another zone's ward (422, one sentence). Bulk: each finding to its own ward's zone;
+  the preview says how many go automatically and how many will need a person.
+- **Audit:** the create / bulk / re-route rows carry `route_rule` and the rule in words; the order's timeline shows
+  "Assigned" by "automatic (ward + department)".
+- **Examples (real orders made by north.zonal, 15 Oct):** WO-N-0010 "Building not in the property register", 4th Street,
+  Tatabad / Vinobaji Street, Ward 29 → **Assigned to North Bill Collector 1 (demo), auto: Ward 29 · Revenue** (audit
+  #4590); WO-N-0011 "Pole not in the asset register", Sathy Main Road, Ward 30 → **With zone office, needs a person**
+  (#4591). A preview of "Create work orders for these 22" (not in the register) now says 19 new, all 19 automatic to North
+  Bill Collector 1 (3 skipped: WO-N-0001, -0002, -0010 already open).
+
+### Item 8 — Map and panels
+- **Layers › Boundaries: "Zones"** (subtle zone fills with their outline and "NORTH ZONE"-style labels at city / area zoom)
+  and **"Wards"** (outlines and "W 29" labels); off by default; from `GET /org/geography` (simplified to ~2 m for drawing).
+- **Ward filter** in Explore (next to the area switcher: "All wards" / the area's wards with their zone and count) and in
+  Orders (a Ward column filter). In Explore it filters the map, the key numbers, the lists, charts and panels with the
+  same placement (Ward 30 on Ward 29's area: 0 · 0 · 0 · 1 dark stretch; Ward 29: 373 · 22 · 54 · 10); the chosen ward's
+  outline is drawn in sodium; the whole-area notes (Overture estimate, camera-only buildings) are hidden while it is on.
+- **Counts by zone and ward:** "What stands out" › "By zone and ward" (the area's zone and how it was decided, a row per
+  ward and per zone; a click filters to that ward); the PDF has a "Where the findings are · By zone and ward" page (Ward 29:
+  20 pages, was 19), the Excel a "By zone and ward" sheet.
+- **The Zonal map is framed on the zone's real outline** (`/org/frame` `zone_outline`), everything outside the zone dimmed,
+  "Outside North zone ↑". South (no area yet): framed on South's outline with its empty-state card.
+
+### Item 9 — The Platform admin and "Add a city"
+- New role **Platform admin** (the state / vendor team): `GET /platform/corporations` and `POST /platform/cities` only;
+  every other route refuses it (deny by default), and it has its own page (no rail, no map): "Corporations" (outline kind
+  and km², zones, wards with a shape, Head office users, the database size) and "Add a city".
+- **Add a city** (city + commissioner's name) → the server, by the rules above: (1) the OSM corporation boundary
+  (admin_level 8 named after the city, in Tamil Nadu), flagged when missing or suspicious (not closed, several matches, area
+  outside 10–500 km²); (2) zones + ward lists from the stored Gazette data; (3) ward shapes only from OpenCity
+  ("<city>-wards-map") then OSM admin_level 10 inside the outline, each through the five checks; (4) the Head office user
+  "<city>.commissioner" with a temporary strong password, **shown once**. A checklist line and four rows; "Map data: public
+  servers (slower first time)" with the command `backend\.venv\Scripts\python tools\import_osm_local.py --cities <city>`
+  (`import_osm_local.py` now takes a city added this way, from its stored outline + 550 m) and the database-size check
+  ("Database 288 MB of the free 500 MB; the import stops above 325 MB"). Nothing is imported from the screen. One audit
+  row (never the password), visible to the new city's Head office.
+- **Salem (run by platform.admin in the test database, 15 Oct, audit #4612):** **Outline ✗ (not found) · Zones ✓
+  (Gazette) · Wards ✗ (none found) → zones are manual.** OpenStreetMap has no Salem corporation boundary — only the Salem
+  district (admin_level 5) and the Salem / Salem West / Salem South taluks (level 6), which are not the corporation;
+  OpenCity has no "salem-wards-map"; OSM wards were not searched (no outline to search inside). Stored: Salem City
+  Municipal Corporation, 4 zones (Suramangalam 14, Asthampatti 14, Ammapettai 16, Kondalampatti 16 wards), 60 wards
+  (list only, no shape), "Unassigned", and `salem.commissioner` (Salem Commissioner (demo)), temporary password kept only
+  in the git-ignored `data/org/demo_users.local.json`. Without an outline, Analyse stays off for Salem.
+
+### Key numbers
+- **No finding number changed:** Ward 29 still **373 · 22 · 54 · 11 · 168 · 221** (regression, screenshots).
+- Wards loaded: Coimbatore 100 (100 shapes), Trichy 65 (65), Madurai 100 (list only), Tiruppur 60 (list only), Salem 60
+  (list only) = 385. Outlines: Coimbatore 258.39 km² (wards), Trichy 149.89 km² (wards), Madurai 428.38 km² and Tiruppur
+  254.07 km² (approximate squares). Placements 1,915 (1,792 with a ward).
+- Work orders (North): 11 (9 demo + WO-N-0010 auto + WO-N-0011 needs a person); Revenue 7, Electrical 4.
+- Audit: system rows #3646 (re-placement), #3650–3652 (platform.admin, demo wards); chain intact (3,652 checked then).
+
+### Limits
+- OpenCity's licence for the Esri India layer is "to be confirmed"; Madurai's layer fails one overlap of 141 m² (strict
+  rule); Trichy's OSM wards leave the river strip (2.80 km²) in no ward, and the outline (union of the wards) excludes it,
+  so a street on that strip is refused by Analyse.
+- Businesses read from a sign have approximate positions: their ward is that of the approximate point (19 of Ward 29's lie
+  in Ward 30 on Sathy Main Road).
+- The register's "in the register, not seen" points are not placed (no position of their own): hidden while a ward filter
+  is on. Offline (database down) there is no ward data (no layers, filter or counts).
+- Routing names a person only when exactly one covers the ward for the department; ties are never broken automatically.
+- "Add a city" calls OpenStreetMap's and OpenCity's public servers and may take minutes; a city without an OSM outline
+  (Salem) can't use Analyse until an outline is added. The suspicious-area bounds (10–500 km²) are the platform team's,
+  not official.
+- The 9 older demo orders keep their hand assignments (no route label; "by hand (made before automatic routing)").
+
+### Checks (15 Oct, test copy)
+- **API tests:** new `tests/test_geo_admin.py` (20): weak passwords refused with their sentence (6 cases), a strong one
+  accepted, bcrypt cost 12, a weak reset refused; the temporary-password gate and the own-password change; the Zonal frame
+  = its zone outline, South framed while empty, sign-ins one after another each get their own frame; point in ward on known
+  points (Ward 29 → 29 / North, a Sathy Main Road pole → 30 / North; all 373 buildings in Ward 29; the rest only Ward 30);
+  the area → zone rule (Ward 29 North 100 %, Trichy Zone IV, Madurai "no ward boundaries") inside a rolled-back
+  transaction; routing: one person → "auto: Ward 29 · Town Planning" (timeline "automatic", audit rule), several → needs a
+  person, the zonal office's choice → "chosen by …", nobody (Electrical, Ward 30) → needs a person, Head office re-routes
+  to South → the rule runs there; wards of another zone refused, a zonal office's limits; a point inside the old rectangle
+  but outside the real outline refused (403 "This street is outside Coimbatore Corporation."); the Platform admin refused
+  on 9 other routes and the other roles refused its routes; "Add a city" with the lookups answered by fixed rules (Hosur:
+  the exact checklist line, 4 zones, 45 wards, the password rule, 409 on a second try, the audit row without the
+  password; everything removed after); Salem as stored by the real run; the Excel / PDF counts by zone and ward.
+  **20 passed** (the Salem check skipped until Salem was added, then passed).
+- Earlier tests updated where a rule changed on purpose (each marked "geo-admin"): `/org/users` and Settings for a zonal
+  office, South's frame now has a box, a stronger test password; the D71 / D72 work-order tests run with nobody covering a
+  ward (fixture `manual_routing`, every user's wards put back after) because they check the chain by hand; the two tests
+  that move Sanganur Road between zones now put its exact row and `zones.json` back (they had left it "set by Head office"
+  in Unassigned); the session teardown removes test areas' zone tags and placements (228 orphan placements and 3 tags left
+  by the first run were removed); deleting an area removes its placements. **Whole backend suite: 657 passed, 1 skipped (torch), 3 failed on a dropped database connection** (`DbUnavailable: OperationalError` from the Supabase pooler in two geo-admin password tests, and one D40 job test whose job request met the same drop); **the 3 pass when re-run** (3 passed). An earlier attempt skipped every online test because the database did not answer the session's first probe; it was run again. First full run, before the test updates: 15 failures, all from the rules changed here.
+- `npm run typecheck`, `npm run build`: pass; `npm run test:ui`: 28 passed.
+- `tools/regression.py --only ABD` (Head office of each corporation, Coimbatore = coimbatore.commissioner): **ALL PASSED,
+  67 checks**, no answer changed (Ward 29's PDF 20 pages).
+- **Screenshots** (`web/scripts/geo-admin-shots.ts`, `web/scripts/zonal-repro.ts`, 1366 × 768, Night and Daylight) →
+  `docs/screenshots/geo-admin/`: the 7 pages scrolled under the top bar; north.zonal's first screen from a clean profile
+  and after another user; Zones / Wards layers on Coimbatore (corporation and Ward 29 zoom) and the Layers panel; "What
+  stands out" › By zone and ward; the ward filter (Ward 30, Ward 29); Orders with "auto: Ward 29 · Revenue" (list and
+  detail), the "No person" list (WO-N-0011), the Orders ward filter; Settings (areas with "Automatic", users with wards,
+  the add-user password rule, the zonal ward picker); the Platform admin's corporations before / after, the Salem checklist
+  (temporary password masked in the picture), salem.commissioner's "Choose your own password".
+- **Google:** Maps JS map loads **24** (zonal-repro 12, geo-admin-shots 12). Street View images, Places and Geocoding: **0**
+  (blocked throughout). OpenStreetMap (Overpass) and data.opencity.in were read for the boundaries and "Add a city"; the TN
+  Gazette PDF once.
+
+### Files changed
+- Backend: new `migrations/018_geo_admin.sql`, `app/geography.py`, `app/placement.py`, `app/autoroute.py`,
+  `app/platformapi.py`, `tests/test_geo_admin.py`; `app/auth.py` (Platform admin, outlines in `Org`, point-in-polygon
+  isolation, password rule, temporary password, policy), `app/orgapi.py` (frame from outlines, wards, geography, ward
+  counts, Field users' wards for a zonal office, own password, password rule), `app/workorders.py` (routing, ward filter,
+  needs a person), `app/jobs.py` (placement on delivery; deleting an area removes its placements), `app/audit.py` (new
+  actions, the object's corporation), `app/report.py`, `app/main.py` (reports by zone and ward; router); tests
+  `conftest.py`, `test_d69_roles.py`, `test_d70_audit.py`, `test_d71_workorders.py`, `test_d72_polish1.py`.
+- Tools: new `parse_gazette_594.py`, `import_boundaries.py`, `place_findings.py`, `geo_admin_data.py`;
+  `import_osm_local.py` (a city added by the Platform admin).
+- Data: new `data/boundaries/` (README; gazette PDF / text / JSON; coimbatore, madurai: KML + dataset metadata;
+  trichy: the Overpass answer; validation.json per city; tiruppur: README); `data/org/zones.json` (areas follow the
+  automatic zones).
+- Web: new `api/geo.ts`, `map/boundaries.ts`, `components/WardCounts.tsx`, `pages/Platform.tsx`,
+  `pages/ChangePassword.tsx`, `lib/password.ts`, `scripts/geo-admin-shots.ts`, `scripts/zonal-repro.ts`; `App.tsx` (page
+  bar, Platform / password routes, session-end reset), `store/ui.ts` (`forgetView`, ward filter, layers), `api/auth.ts`,
+  `api/workorders.ts`, `lib/useAreaData.ts`, `map/MapView.tsx` (outline mask, layers, ward filter), `map/analyse.ts`,
+  `components/TopBar.tsx`, `LayerPanel.tsx`, `Panel.tsx`, `KpiRibbon.tsx`, `WorkOrder.tsx`, `AccountMenu.tsx`, `Rail.tsx`,
+  `pages/Settings.tsx` (rewritten), `pages/WorkOrders.tsx`.
+- Docs: README, DECISIONS D73, this entry, `docs/MANUAL_CHECK_UPDATES_3.md` (section K; rows in 0, A, E, I, J changed).
+
+### Lines that are now out of date in 00–07
+- 03_APP_AND_FLOWS.md: pages have a fixed top bar; a zonal office opens Settings (its Field staff's wards / department);
+  the Zonal map opens on its zone's outline; Layers › Zones / Wards; a ward filter; the Platform admin's page.
+- 04_BACKEND_DB_WORKER.md: migration 018 (wards, placements, user_wards, outlines, routing columns, the platform role);
+  `/org/wards`, `/org/geography`, `/areas/{slug}/wards`, `/org/users/{id}/wards`, `/auth/password`, `/platform/*`; the
+  corporation outline (not the D53 box) decides "inside the corporation".
+- 08, D72 Item 1 / Limits: the corporation boundary is no longer the D53 box where wards exist; zones have outlines.
+
+---
+
 [← 07 Updates, part 2](07_updates_2.md) · [Start here](00_START_HERE.md) · (this is the last file) →

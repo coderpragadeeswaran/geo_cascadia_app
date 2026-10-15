@@ -531,6 +531,7 @@ def delete_area(s, settings, slug, require_test=False):
             raise HTTPException(403, "not a test area")
         c.execute("delete from areas where id = %s", (row[0],))
         c.execute("delete from area_zones where area_slug = %s", (slug,))          # D72: its zone tag goes with it
+        c.execute("delete from placements where area_slug = %s", (slug,))          # geo-admin: and its findings' wards
         c.execute("delete from jobs where id = %s", (row[1],))                # F8: its job leaves the list with it
     s.invalidate(slug)
     folder = os.path.join(settings.areas_dir, slug)
@@ -907,6 +908,12 @@ def worker_result(request: Request, job: str = Form(...), files: List[UploadFile
                 """insert into area_zones (area_slug, zone_id) select %s, z.id from zones z
                    where z.corporation_id = %s and z.name = 'Unassigned' on conflict (area_slug) do nothing returning zone_id""",
                 (slug, corp)).fetchone() is not None
+            # geo-admin: every finding gets its ward from its exact position; the area's zone = the zone holding most of
+            # its street length ("automatic from ward boundaries"), unless Head office set it by hand before
+            from . import placement
+            kept = c.execute("select rule from area_zones where area_slug = %s", (slug,)).fetchone()
+            placed = placement.place_area(c, slug, set_zone=not (kept and kept[0] == "set by Head office"))
+            tagged = tagged or placed.get("rule") == placement.RULE_AREA
             c.execute("""update jobs set status = 'done', stage = 'done', area_id = %s, finished_at = now(), heartbeat_at = now(),
                          message = null, is_test = is_test or %s where id = %s""",
                       (res["area_id"], bool(wr.get("replay_of")), j["id"]))

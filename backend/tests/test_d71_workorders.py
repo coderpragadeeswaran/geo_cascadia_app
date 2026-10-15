@@ -8,6 +8,8 @@ from datetime import date, timedelta
 
 import pytest
 
+pytestmark = pytest.mark.usefixtures("manual_routing")      # geo-admin: these tests check the chain by hand
+
 from app import audit, storage
 from app.workorders import IST, today
 

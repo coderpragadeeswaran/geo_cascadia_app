@@ -1,14 +1,17 @@
 /** D69: who is signed in and what they may do (GET /auth/me). The API enforces the same rules on every request;
  *  `can` only decides what the app shows. */
 import { useQuery, type QueryClient } from '@tanstack/react-query'
+import { useUi } from '@/store/ui'
 import { api } from './client'
 
-export type Role = 'head' | 'zonal' | 'field'
+export type Role = 'head' | 'zonal' | 'field' | 'platform'
 export interface User {
   id: number; username: string; name: string; title: string | null; role: Role; role_label: string
   corporation_id: string; corporation_name: string | null; zone_id: string | null; zone_name: string | null
   /** D72: Field only (revenue | electrical | town_planning); the corporation's city ("Coimbatore") */
   department?: string | null; department_name?: string | null; city_name?: string | null
+  /** geo-admin: signed in with a temporary password: the app asks for a new one before anything else */
+  change_required?: boolean
 }
 export interface Can {
   explore?: boolean; analyse?: boolean; approve_jobs?: boolean; jobs?: boolean; review?: boolean; assign?: boolean
@@ -18,12 +21,20 @@ export interface Can {
   workorders?: boolean; create_workorders?: boolean; notices?: boolean
   /** D72: Head office sends work orders to a zone; the zonal office assigns its Field staff */
   route_workorders?: boolean; assign_workorders?: boolean
+  /** geo-admin: Field staff wards / department (Head office; a zonal office its own zone); the Platform admin's page */
+  field_staff?: boolean; platform?: boolean
 }
 /** D72: where this user's map opens and what it dims (GET /org/frame) */
 export interface Frame {
   role: Role; kind: 'corporation' | 'zone'; corporation_name: string | null; city_name: string | null
   city_box: [number, number, number, number] | null; outside_label: string | null; zone_name: string | null
   box: [number, number, number, number] | null; areas: number; empty: boolean
+  /** geo-admin: the corporation's exact outline (the union of its wards) or its approximate stored square */
+  outline?: GeoJSON.Polygon | GeoJSON.MultiPolygon | null
+  outline_kind?: 'wards' | 'osm' | 'approximate' | 'box' | null
+  outline_note?: string | null
+  /** geo-admin: a zonal office's zone outline (the union of its wards), when the corporation has ward boundaries */
+  zone_outline?: GeoJSON.Polygon | GeoJSON.MultiPolygon | null
 }
 export interface Me { signed_in: boolean; offline: boolean; user: User | null; can: Can; expires_at?: number }
 
@@ -54,5 +65,9 @@ export async function signOut(qc: QueryClient) {
   try { await api('/auth/logout', { method: 'POST' }) } finally {
     forgetUserData(qc)                              // nothing of the last user stays in this browser tab's cache
     await qc.resetQueries({ queryKey: ['me'] })
+    // geo-admin: nor their view: the next user's map must open on ITS corporation / zone (the map remounts with no
+    // camera, so its opening flight frames the new user), on Explore, with nothing selected. After the sign-in page is
+    // up (the map is gone), so nothing of the last user is asked for again.
+    useUi.getState().forgetView()
   }
 }

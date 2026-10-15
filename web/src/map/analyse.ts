@@ -5,6 +5,7 @@
  *  busy — try again in a minute" + Retry. Honest states: worker offline, read-only data mode, no Street View, token expired. */
 import { create } from 'zustand'
 import { ApiError, api } from '@/api/client'
+import { insideGeometry } from '@/api/geo'
 import { post } from '@/api/queries'
 import type { JobEstimate } from '@/api/p5'
 import type { JobFull, JobPreview } from '@/api/types'
@@ -17,10 +18,12 @@ const ASK_TIMEOUT_MS = 10_000          // one ask (the server waits ≤ 4 s)
 export type PickError = { kind: 'busy' | 'no_road' | 'offline' | 'outside' | 'other'; message: string }
 /** D72: the signed-in Head office's corporation (its city box, w s e n): a click outside it is answered here, without
  *  asking the server (which refuses it too) */
-let city: { box: [number, number, number, number]; name: string } | null = null
+let city: { box: [number, number, number, number]; name: string; outline?: GeoJSON.Polygon | GeoJSON.MultiPolygon | null } | null = null
 export const setAnalyseCity = (c: typeof city) => { city = c }
+/** geo-admin: the corporation's exact outline when known (point in polygon, as the server checks), else its box */
 export const outsideCity = (lat: number, lng: number) =>
-  !!city && !(lng >= city.box[0] && lng <= city.box[2] && lat >= city.box[1] && lat <= city.box[3])
+  !!city && (city.outline ? !insideGeometry(city.outline as Parameters<typeof insideGeometry>[0], lng, lat)
+    : !(lng >= city.box[0] && lng <= city.box[2] && lat >= city.box[1] && lat <= city.box[3]))
 export const outsideMessage = () => `This street is outside ${city?.name ?? 'your'} Corporation.`
 export const BUSY = 'Map server is busy — try again in a minute.'
 const sleep = (ms: number, signal: AbortSignal) => new Promise<void>((res) => {

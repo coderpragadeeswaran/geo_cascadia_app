@@ -21,6 +21,7 @@ import { FindingsTable } from './FindingsTable'
 import { GapList } from './GapList'
 import { QueryPanel } from './QueryPanel'
 import { ReportButton } from './ReportButton'
+import { WardCounts } from './WardCounts'
 
 export function Panel() {
   const kind = usePanel()
@@ -121,6 +122,7 @@ function OverviewPanel() {
             </button></li>
           ))}
         </ul>
+        <WardCounts />
         <p className="t-small ink3 px-5 pt-3">Registers are synthetic (demo). Every number here is counted from the records.</p>
       </div>
     </>

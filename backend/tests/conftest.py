@@ -41,6 +41,8 @@ TEST_USERS = {  # user name: (role, corporation, zone)
     "pytest.field.north.elec": ("field", "ccmc", "ccmc_north"), "pytest.field.north.tp": ("field", "ccmc", "ccmc_north"),
     # the review test area is a copy of the Tiruppur run: decisions in the role tests are made there
     "pytest.zonal.tpcmc": ("zonal", "tpcmc", "tpcmc_unassigned"), "pytest.field.tpcmc": ("field", "tpcmc", "tpcmc_unassigned"),
+    # geo-admin: the Platform admin (no corporation, no zone)
+    "pytest.platform": ("platform", None, None),
 }
 ZONES_FILE = os.path.join(ROOT, "data", "org", "zones.json")
 
@@ -207,6 +209,10 @@ def online(test_passwords):
             db.execute("update review_items set assigned_to = null where assigned_to in (select id from users where username like 'pytest.%%')")
             db.execute("delete from sessions where user_id in (select id from users where username like 'pytest.%%')")
             db.execute("update users set active = false where username like 'pytest.%%'")
+            # geo-admin: test areas removed by a test leave no zone tag or placement behind
+            db.execute("delete from placements where area_slug like 'pytest%%' and area_slug not in (select slug from areas)")
+            db.execute("delete from area_zones where area_slug like 'pytest%%' and area_slug not in (select slug from areas)")
+            db.execute("delete from user_wards where user_id in (select id from users where username like 'pytest.%%')")
 
 
 @pytest.fixture(scope="session")
@@ -239,6 +245,41 @@ def review_area(online):
     with D.pool.connection() as c:
         c.execute("delete from areas where slug = %s", (TEST_AREA,))
     D.db.invalidate()
+
+
+def restore_area_zone(online, slug, path):
+    """geo-admin: snapshot an area's zone row (zone, how it was decided, share) and data/org/zones.json; the returned
+    function puts both back exactly (a test that moves the area must not leave it "set by Head office")"""
+    with online.app.state.data.pool.connection() as db:
+        row = db.execute("select zone_id, updated_by, rule, share, updated_at from area_zones where area_slug = %s", (slug,)).fetchone()
+    with open(path, encoding="utf-8") as f:
+        text = f.read()
+
+    def back():
+        with online.app.state.data.pool.connection() as db:
+            db.execute("update area_zones set zone_id = %s, updated_by = %s, rule = %s, share = %s, updated_at = %s where area_slug = %s",
+                       (*row, slug))
+        with open(path, "w", encoding="utf-8") as f:
+            f.write(text)
+        org = online.app.state.org
+        org.load(online.app.state.data.pool)
+        org.fallback.pop(slug, None)
+    return row, back
+
+
+@pytest.fixture(scope="module")
+def manual_routing(online):
+    """geo-admin: the D71 / D72 work-order tests check the chain by hand (Head office -> zone -> the zonal office assigns).
+    Automatic routing by ward (tests/test_geo_admin.py) would assign their orders to whoever covers Ward 29 (the demo
+    north.field1 does), so for these modules nobody covers a ward; every user's wards are put back afterwards."""
+    with online.app.state.data.pool.connection() as db:
+        kept = db.execute("select user_id, ward_id, set_by, set_at from user_wards").fetchall()
+        db.execute("delete from user_wards")
+    yield
+    with online.app.state.data.pool.connection() as db:
+        db.execute("delete from user_wards")
+        for r in kept:
+            db.execute("insert into user_wards (user_id, ward_id, set_by, set_at) values (%s, %s, %s, %s)", r)
 
 
 def real_claimable(c):

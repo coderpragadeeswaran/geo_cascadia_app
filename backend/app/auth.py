@@ -35,12 +35,49 @@ FAIL_MAX = 5                    # failed sign-ins per user name within FAIL_WIND
 FAIL_MAX_IP = 20                # ... and per address (an office shares one address: a higher limit)
 FAIL_WINDOW_S = 15 * 60
 SESSION_CACHE_S = 60            # a session is re-read from the database at most once a minute (sign-out clears it at once)
-ROLE_LABEL = {"head": "Head office", "zonal": "Zonal office", "field": "Field"}
+ROLE_LABEL = {"head": "Head office", "zonal": "Zonal office", "field": "Field", "platform": "Platform admin"}
 # D72: the department of a Field user (ids of data/org/departments.json; names to confirm with the corporation)
 DEPARTMENT_NAME = {"revenue": "Revenue", "electrical": "Engineering – Electrical", "town_planning": "Town Planning"}
 
 
 # ------------------------------------------------------------------------------------------------ passwords, tokens
+PASSWORD_RULE = ("At least 10 characters, with an uppercase letter, a lowercase letter, a digit and a special character "
+                 "(such as ! # @ -), and not the user name.")
+
+
+def password_problem(pw: str, username: str = "") -> Optional[str]:
+    """geo-admin: the rule for every NEW or RESET password (existing demo passwords are left as they are). None = fine,
+    else one plain sentence saying what is missing."""
+    pw = pw or ""
+    miss = []
+    if len(pw) < 10:
+        miss.append("at least 10 characters")
+    if not any(ch.isupper() for ch in pw):
+        miss.append("an uppercase letter")
+    if not any(ch.islower() for ch in pw):
+        miss.append("a lowercase letter")
+    if not any(ch.isdigit() for ch in pw):
+        miss.append("a digit")
+    if not any(not ch.isalnum() and not ch.isspace() for ch in pw):
+        miss.append("a special character (such as ! # @ -)")
+    u = (username or "").strip().lower()
+    if u and (pw.lower() == u or (len(u) >= 4 and u in pw.lower())):
+        return "The password can't be or contain the user name."
+    if miss:
+        return "The password needs " + (", ".join(miss[:-1]) + " and " + miss[-1] if len(miss) > 1 else miss[0]) + "."
+    return None
+
+
+def temporary_password() -> str:
+    """a random password that meets the rule (16 characters: 4 classes guaranteed, shuffled)"""
+    import string
+    rnd = secrets.SystemRandom()
+    sets = [string.ascii_uppercase, string.ascii_lowercase, string.digits, "!#@-_%+="]
+    chars = [rnd.choice(x) for x in sets] + [rnd.choice("".join(sets)) for _ in range(12)]
+    rnd.shuffle(chars)
+    return "".join(chars)
+
+
 def hash_password(pw: str) -> str:
     return bcrypt.hashpw(pw.encode("utf-8"), bcrypt.gensalt(12)).decode("ascii")
 
@@ -81,13 +118,14 @@ class Principal:
     expires_at: float = 0.0
     department: Optional[str] = None            # D72: Field only (revenue | electrical | town_planning)
     city_name: Optional[str] = None             # D72: the corporation's city ("Coimbatore")
+    must_change: bool = False                   # geo-admin: signed in with a temporary password: choose a new one first
 
     def public(self):
         return {"id": self.id, "username": self.username, "name": self.name, "title": self.title, "role": self.role,
                 "role_label": ROLE_LABEL.get(self.role, self.role), "corporation_id": self.corporation_id,
                 "corporation_name": self.corporation_name, "zone_id": self.zone_id, "zone_name": self.zone_name,
                 "department": self.department, "department_name": DEPARTMENT_NAME.get(self.department),
-                "city_name": self.city_name}
+                "city_name": self.city_name, "change_required": self.must_change}
 
 
 OFFLINE = Principal(role="offline", name="Offline (read only)")
@@ -141,6 +179,7 @@ class Org:
         self.loaded = 0.0
         self.corps, self.zones, self.areas, self.fallback, self.cities = {}, {}, {}, {}, []
         self.city_names = {}
+        self.outlines, self.zone_outlines = {}, {}         # geo-admin: corporation / zone id -> prepared shapely geometry
 
     def load(self, pool):
         with pool.connection() as c:
@@ -152,10 +191,30 @@ class Org:
                 rows = c.execute("select city, ST_YMin(box), ST_XMin(box), ST_YMax(box), ST_XMax(box), name from map_cities").fetchall()
             except Exception:                               # noqa: BLE001
                 rows = []
+            try:                                            # geo-admin: the exact outlines (migration 018)
+                outl = c.execute("""select id, ST_AsBinary(outline), outline_kind, outline_note, wards_source,
+                                           (select count(*) from wards w where w.corporation_id = corporations.id and w.geom is not null)
+                                    from corporations""").fetchall()
+                zoutl = c.execute("select id, ST_AsBinary(outline) from zones where outline is not null").fetchall()
+            except Exception:                               # noqa: BLE001
+                outl, zoutl = [], []
         cities = [tuple(r[:5]) for r in rows]
+        from shapely import wkb
+        from shapely.prepared import prep
+        outlines, zone_outlines = {}, {}
+        for cid, g, kind, note, wsrc, nw in outl:
+            if cid in corps:
+                corps[cid].update(outline_kind=kind, outline_note=note, wards_source=wsrc, wards_with_shape=nw)
+            if g is not None:
+                geom = wkb.loads(bytes(g))
+                outlines[cid] = (geom, prep(geom))
+        for zid, g in zoutl:
+            geom = wkb.loads(bytes(g))
+            zone_outlines[zid] = (geom, prep(geom))
         with self._lock:
             self.corps, self.zones, self.areas, self.cities, self.loaded = corps, zones, areas, cities, time.monotonic()
             self.city_names = {r[0]: r[5] for r in rows}
+            self.outlines, self.zone_outlines = outlines, zone_outlines
 
     def ensure(self, pool):
         """reload at most every 5 minutes (a Settings change reloads at once); raises when the database is down"""
@@ -174,23 +233,41 @@ class Org:
             return None
         w, s, e, n = bundle["bbox"]
         la, lo = (s + n) / 2, (w + e) / 2
-        city = next((c for c, bs, bw, bn, be in self.cities if bs <= la <= bn and bw <= lo <= be), None)
-        corp = next((c for c in self.corps.values() if city and c["city"] == city), None)
-        z = f"{corp['id']}_unassigned" if corp else None
+        corp = self.corp_at(la, lo)                          # geo-admin: the corporation whose outline holds the area's centre
+        if corp is None:
+            city = next((c for c, bs, bw, bn, be in self.cities if bs <= la <= bn and bw <= lo <= be), None)
+            corp = next((c["id"] for c in self.corps.values() if city and c["city"] == city), None)
+        z = f"{corp}_unassigned" if corp else None
         self.fallback[slug] = z
         return z
 
     def corp_of(self, zone_id):
         return (self.zones.get(zone_id) or {}).get("corporation_id")
 
+    def corp_at(self, lat, lon):
+        """geo-admin: the corporation whose outline holds the point (exact), or None"""
+        from shapely.geometry import Point
+        pt = Point(lon, lat)
+        return next((cid for cid, (_, pg) in sorted(self.outlines.items()) if pg.covers(pt)), None)
+
     def city_of(self, corp_id):
-        """D72: the corporation's city: {"city", "name", "box": (s, w, n, e)} from the D53 city box (the OSM city
-        boundary + 550 m; Tiruppur: 16 x 16 km around the city node, it has no boundary in OSM), or None"""
-        city = (self.corps.get(corp_id) or {}).get("city")
+        """the corporation's city: {"city", "name", "box": (s, w, n, e), "outline", "outline_kind", "outline_note"}.
+        geo-admin: the box and the isolation come from the corporation OUTLINE (the union of its wards; Madurai and
+        Tiruppur: the approximate stored square, labelled so; a city added by the Platform admin: its OSM outline).
+        Without an outline: the D53 city box, as before. None when neither exists."""
+        corp = self.corps.get(corp_id) or {}
+        city = corp.get("city")
         box = next((b for b in self.cities if b[0] == city), None)
-        if not box:
+        out = self.outlines.get(corp_id)
+        if not box and not out:
             return None
-        return {"city": city, "name": self.city_names.get(city) or city.title(), "box": tuple(float(x) for x in box[1:])}
+        name = self.city_names.get(city) or (city or "").replace("_", " ").title()
+        if out:
+            w, s, e, n = out[0].bounds
+            return {"city": city, "name": name, "box": (s, w, n, e), "outline": out[0], "outline_kind": corp.get("outline_kind"),
+                    "outline_note": corp.get("outline_note")}
+        return {"city": city, "name": name, "box": tuple(float(x) for x in box[1:]), "outline": None,
+                "outline_kind": "box", "outline_note": "the D53 city box"}
 
     def write_file(self):
         """keep data/org/zones.json in step with a change made in the app"""
@@ -240,7 +317,7 @@ class Sessions:
             return hit[0]
         with pool.connection() as c:
             row = c.execute("""select u.id, u.username, u.name, u.title, u.role, u.corporation_id, u.zone_id,
-                                      extract(epoch from s.expires_at), u.department
+                                      extract(epoch from s.expires_at), u.department, u.must_change_password
                                from sessions s join users u on u.id = s.user_id
                                where s.token_hash = %s and s.expires_at > now() and u.active""", (th,)).fetchone()
         if not row:
@@ -285,7 +362,7 @@ def principal_from(row, org):
     return Principal(role=role, id=uid, username=username, name=name, title=title, corporation_id=corp, zone_id=zone,
                      corporation_name=(org.corps.get(corp) or {}).get("name"), zone_name=(org.zones.get(zone) or {}).get("name"),
                      expires_at=float(exp or 0), department=row[8] if len(row) > 8 else None,
-                     city_name=city["name"] if city else None)
+                     city_name=city["name"] if city else None, must_change=bool(row[9]) if len(row) > 9 else False)
 
 
 def current(request: Request) -> Optional[Principal]:
@@ -412,10 +489,16 @@ def need_area(request: Request, slug):
 
 
 def in_city(request: Request, p: Principal, lat, lon) -> bool:
-    """D72: is this point inside the user's corporation (its D53 city box)? No box known: no (never guessed)"""
-    city = request.app.state.org.city_of(p.corporation_id)
+    """D72 / geo-admin: is this point inside the user's corporation? Its exact OUTLINE (point in polygon); a city with
+    no outline: its D53 city box. Nothing known: no (never guessed)"""
+    org = request.app.state.org
+    city = org.city_of(p.corporation_id)
     if not city:
         return False
+    out = org.outlines.get(p.corporation_id)
+    if out:
+        from shapely.geometry import Point
+        return out[1].covers(Point(lon, lat))
     s, w, n, e = city["box"]
     return s <= lat <= n and w <= lon <= e
 
@@ -443,6 +526,8 @@ def need_principal(request: Request) -> Principal:
 
 
 def outside(p):
+    if p.role == "platform":
+        return "The Platform admin sees no findings, reviews or work orders."
     if p.role == "field":
         return "Field users see only the review items assigned to them."
     return "This area is outside your " + ("corporation." if p.role == "head" else "zone.")
@@ -464,8 +549,9 @@ class Rule:
     worker: bool = False
 
 
-H, Z, F = "head", "zonal", "field"
+H, Z, F, P = "head", "zonal", "field", "platform"
 HZ, HZF, HO = frozenset({H, Z}), frozenset({H, Z, F}), frozenset({H})
+PLATFORM = Rule(frozenset({P}), why="Only the Platform admin adds cities.")
 PUBLIC = Rule(public=True)
 WORKER = Rule(worker=True)
 VIEW = Rule(HZ, area="slug", offline=True, why="Field users see only the review items assigned to them.")
@@ -532,9 +618,18 @@ POLICY = {
     ("GET", "/org/frame"): Rule(HZ, why="Field users have no map page."),        # D72: where the map opens
     ("PUT", "/org/areas/{slug}"): Rule(HO, why="Only Head office can assign areas to zones."),
     ("GET", "/org/assignees"): Rule(HZ, why="Only Head office and Zonal office assign review items."),
-    ("GET", "/org/users"): Rule(HO, why="Only Head office can manage users."),
+    ("GET", "/org/users"): Rule(HZ, why="Only Head office and zonal offices manage users."),
     ("POST", "/org/users"): Rule(HO, why="Only Head office can manage users."),
-    ("PATCH", "/org/users/{user_id}"): Rule(HO, why="Only Head office can manage users."),
+    # geo-admin: a zonal office sees and edits the wards / department of its own zone's Field staff (checked in the handler)
+    ("PATCH", "/org/users/{user_id}"): Rule(HZ, why="Only Head office and zonal offices manage users."),
+    ("GET", "/org/wards"): Rule(HZ, why="Field users have no map page."),
+    ("GET", "/org/geography"): Rule(HZ, offline=False, why="Field users have no map page."),
+    ("PUT", "/org/users/{user_id}/wards"): Rule(HZ, why="Only Head office and zonal offices set a Field user's wards."),
+    ("GET", "/areas/{slug}/wards"): VIEW,
+    # geo-admin: every signed-in user changes their own password (a temporary one must be changed first)
+    ("POST", "/auth/password"): Rule(frozenset({H, Z, F, P}), why=""),
+    # geo-admin: the Platform admin (the state / vendor team): corporations, "Add a city", its first Head office user
+    ("GET", "/platform/corporations"): PLATFORM, ("POST", "/platform/cities"): PLATFORM,
     # the audit log (D70): Head office its corporation, Zonal office its zone (filtered in the handlers); Field never
     ("GET", "/audit"): AUDIT, ("GET", "/audit/options"): AUDIT, ("GET", "/audit/export.csv"): AUDIT,
     ("POST", "/audit/verify"): AUDIT,
@@ -583,6 +678,8 @@ def guard(request: Request):
             raise OfflineError("The database is not reachable, so nobody can sign in: only the areas can be viewed, read "
                                "only. Review, analyses, users and settings come back with the database.")
         return
+    if p.must_change and (method, path) != ("POST", "/auth/password"):
+        raise forbidden("Choose a new password first: you signed in with a temporary one.")
     pp = request.path_params
     if p.role not in rule.roles:
         if p.role == "field" and rule.field_obj:

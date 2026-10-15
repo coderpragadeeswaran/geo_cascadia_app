@@ -18,6 +18,10 @@ const GROUPS: { title: string; items: { key: LayerKey; label: string; hint: stri
     { key: 'review', label: 'Waiting for review', hint: 'Dashed outline on items a person should check' },
     { key: 'workOrders', label: 'Open work orders', hint: 'Revenue pink · Electrical orange · Town Planning blue; red ring = overdue' },
   ] },
+  { title: 'Boundaries', items: [
+    { key: 'zones', label: 'Zones', hint: 'The corporation’s zones (Gazette wards committees)' },
+    { key: 'wards', label: 'Wards', hint: 'Ward outlines with their numbers' },
+  ] },
   { title: 'Extra context (off by default)', items: [
     { key: 'density', label: 'Where findings cluster', hint: 'Hexagons at area zoom' },
     { key: 'streetHealth', label: 'Road colour by findings', hint: 'Findings per km of road' },

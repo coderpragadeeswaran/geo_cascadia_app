@@ -1,0 +1,34 @@
+{
+ "city": "madurai",
+ "checked": "2026-10-15",
+ "gazette": "II(2)/MAWS/871(e-2)/2021",
+ "ok": false,
+ "checks": [
+  {
+   "check": "wards",
+   "ok": true,
+   "detail": "100 wards, numbered 1–100 as in the Gazette"
+  },
+  {
+   "check": "shapes",
+   "ok": true,
+   "detail": "every ward is a valid polygon"
+  },
+  {
+   "check": "overlaps",
+   "ok": false,
+   "detail": "1 pairs of wards overlap (largest 141 m², wards 14 and 33)"
+  },
+  {
+   "check": "gaps",
+   "ok": true,
+   "warn_only": true,
+   "detail": "the wards cover the corporation in one piece with no gap over 100 m²"
+  },
+  {
+   "check": "zones",
+   "ok": true,
+   "detail": "every ward's zone equals the Gazette's list"
+  }
+ ]
+}

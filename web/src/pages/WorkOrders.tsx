@@ -12,7 +12,8 @@ import {
   useWoMeta, whenText, woPhoto, type WoAction, type WoDetail, type WoFilters,
 } from '@/api/workorders'
 import { Card } from '@/components/Detail'
-import { DeptChip, PrioText, StatusBadge, Timeline, useAssignees, whoHasIt, WoPlanMini } from '@/components/WorkOrder'
+import { DeptChip, PrioText, RouteLabel, StatusBadge, Timeline, useAssignees, whoHasIt, WoPlanMini } from '@/components/WorkOrder'
+import { useOrgWards } from '@/api/geo'
 import { logOpen } from '@/lib/audit'
 import { cn, fmt, plural } from '@/lib/utils'
 import { useUi } from '@/store/ui'
@@ -57,6 +58,7 @@ function List({ openId }: { openId: number | null }) {
   const [f, setF] = useState<WoFilters>({})
   const [page, setPage] = useState(1)
   const list = useWoList({ ...f, page, page_size: PAGE })
+  const wards = useOrgWards().data
   const all = useWoList({ page_size: 200 })                        // the people the filter offers
   const set = (k: keyof WoFilters, v: string | boolean | undefined) => { setF((x) => ({ ...x, [k]: v || undefined })); setPage(1) }
   const c = list.data?.counts
@@ -76,6 +78,8 @@ function List({ openId }: { openId: number | null }) {
             {STATUS_ORDER.map((s) => { const x = c.by_status.find((y) => y.id === s); return (
               <CountTile key={s} label={TILE[s] ?? x?.label ?? s} title={x?.label} n={x?.n ?? 0} on={f.status === s} onClick={() => set('status', f.status === s ? undefined : s)} />) })}
             <CountTile label="Overdue" n={c.overdue} on={!!f.overdue} alert={c.overdue > 0} onClick={() => set('overdue', !f.overdue)} />
+            <CountTile label="No person" title="Needs a person: with the zone office and nobody assigned: no field person covers the finding’s ward for its department (or more than one does)"
+              n={c.needs_person ?? 0} on={!!f.needs_person} alert={(c.needs_person ?? 0) > 0} onClick={() => set('needs_person', !f.needs_person)} />
           </div>
         )}
         {c && (
@@ -90,12 +94,14 @@ function List({ openId }: { openId: number | null }) {
                   {z.name} <span className="t-data">{fmt.format(z.n)}</span></button>)) : <span className="t-small ink3">none yet</span>}</div></div>}
           </div>
         )}
-        <form className="mb-3 grid grid-cols-[repeat(4,minmax(0,1fr))_auto] items-end gap-2" aria-label="Filter work orders" onSubmit={(e) => e.preventDefault()}>
+        <form className="mb-3 grid grid-cols-[repeat(5,minmax(0,1fr))_auto] items-end gap-2" aria-label="Filter work orders" onSubmit={(e) => e.preventDefault()}>
           <Sel label="Status" value={f.status ?? ''} onChange={(v) => set('status', v)} options={STATUS_ORDER.map((s) => [s, c?.by_status.find((y) => y.id === s)?.label ?? s])} />
           <Sel label="Department" value={f.department ?? ''} onChange={(v) => set('department', v)} options={(c?.by_department ?? []).map((d) => [d.id, d.name ?? d.id])} />
           {me?.role === 'head'
             ? <Sel label="Zone" value={f.zone ?? ''} onChange={(v) => set('zone', v)} options={(c?.by_zone ?? []).map((z) => [z.id, z.name ?? z.id])} />
             : <div className="flex flex-col gap-1"><span className="t-micro">Zone</span><span className="t-small flex h-9 items-center">{me?.zone_name}</span></div>}
+          <Sel label="Ward" value={f.ward ?? ''} onChange={(v) => set('ward', v)}
+            options={(wards?.wards ?? []).filter((w) => w.has_shape).map((w) => [w.id, `${w.name}${me?.role === 'head' ? ` · ${w.zone_name}` : ''}${c?.by_ward?.find((x) => x.id === w.id) ? ` (${c.by_ward.find((x) => x.id === w.id)!.n})` : ''}`])} />
           <Sel label="Assigned to" value={f.assignee ?? ''} onChange={(v) => set('assignee', v)} options={people.map(([id, n]) => [String(id), n])} />
           <div className="flex items-center gap-3">
             <label className="t-small flex h-9 cursor-pointer items-center gap-2 whitespace-nowrap"><input type="checkbox" checked={!!f.overdue} onChange={(e) => set('overdue', e.target.checked)} className="size-4 accent-[var(--ns-sodium)]" /> Overdue only</label>
@@ -114,11 +120,11 @@ function List({ openId }: { openId: number | null }) {
                   <tr key={w.id} className={cn('rule-t cursor-pointer align-top hover:bg-line', openId === w.id && 'bg-accent-soft')} onClick={() => go('workorders', String(w.id))}
                     style={openId === w.id ? { boxShadow: 'inset 3px 0 0 var(--ns-sodium)' } : undefined}>
                     <td className="t-data whitespace-nowrap py-2.5 pl-2 pr-2 text-[13.5px]"><span className="mr-1.5 inline-block size-2 rounded-full" style={{ background: deptColor(w.department) }} aria-hidden />{w.number}</td>
-                    <td className="py-2.5 pr-3"><span className="line-clamp-2">{w.title}</span><span className="t-small ink3 block truncate">{w.street ?? '—'}</span></td>
+                    <td className="py-2.5 pr-3"><span className="line-clamp-2">{w.title}</span><span className="t-small ink3 block truncate">{w.street ?? '—'}{w.ward_name ? ` · ${w.ward_name}` : ''}</span></td>
                     <td className="py-2.5 pr-2">{openId == null && <span className="t-small">{w.department_name}</span>}</td>
                     <td className="py-2.5 pr-2"><PrioText p={w.priority} /></td>
                     <td className="py-2.5 pr-2"><StatusBadge s={w.status} label={w.status_label} overdue={w.overdue} /></td>
-                    <td className="py-2.5 pr-2">{openId == null && <span className={cn('t-small', !w.assigned_to && 'ink3')}>{whoHasIt(w)}</span>}</td>
+                    <td className="py-2.5 pr-2">{openId == null && <><span className={cn('t-small block', !w.assigned_to && 'ink3')}>{whoHasIt(w)}</span><RouteLabel w={w} compact /></>}</td>
                     <td className={cn('t-small py-2.5', w.overdue && 'font-[560]')} style={w.overdue ? { color: 'var(--ns-no-record)' } : undefined}>{dayText(w.due_date)}</td>
                   </tr>
                 ))}
@@ -169,7 +175,7 @@ function Detail({ id, onClose }: { id: number; onClose: () => void }) {
   const q = useWo(id)
   useEffect(() => { logOpen({ kind: 'work_order', id: String(id) }) }, [id])     // D70: opening an order is logged
   return (
-    <aside className="sticky top-0 max-h-[calc(100vh-176px)] min-w-0 self-start overflow-y-auto rounded-[var(--ns-r-sheet)] px-5 pb-5 pt-4" aria-label="Work order"
+    <aside className="sticky top-0 max-h-[calc(100vh-228px)] min-w-0 self-start overflow-y-auto rounded-[var(--ns-r-sheet)] px-5 pb-5 pt-4" aria-label="Work order"
       style={{ background: 'var(--ns-bg1)', boxShadow: 'inset 0 0 0 1px var(--ns-line-strong)' }}>
       <div className="mb-2 flex items-center gap-2">
         <button className="btn -ml-2 h-8" onClick={onClose}><ArrowLeft className="size-4" /> All</button>
@@ -217,6 +223,8 @@ function DetailBody({ w }: { w: WoDetail }) {
           : <>{w.zone_name}{w.zone_assigned_by && <span className="t-small ink3"> · sent by {w.zone_assigned_by}{w.zone_assigned_at ? `, ${whenText(w.zone_assigned_at)}` : ''}</span>}</>}</Row>
         <Row k="Assigned to">{w.assigned_to ? <>{w.assigned_to.name}{w.assigned_to.title ? ` · ${w.assigned_to.title}` : ''}{w.assigned_by && <span className="t-small ink3 block">by {w.assigned_by}{w.assigned_at ? `, ${whenText(w.assigned_at)}` : ''}</span>}</>
           : <span className="ink3">{w.status === 'zone' ? `not yet: with ${w.zone_name} zone office` : 'not assigned'}</span>}</Row>
+        <Row k="Ward">{w.ward_name ? <>{w.ward_name}<span className="t-small ink3"> · the ward holding the finding</span></> : <span className="ink3">no ward (outside every ward, or no ward boundaries)</span>}</Row>
+        <Row k="Routing"><RouteLabel w={w} /></Row>
         <Row k="Due"><span style={w.overdue ? { color: 'var(--ns-no-record)', fontWeight: 560 } : undefined}>{dayText(w.due_date)}{w.overdue ? ' · overdue' : ''}</span></Row>
         <Row k="Created">{whenText(w.created_at)} · {w.created_by ?? '—'}</Row>
       </div>

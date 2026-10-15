@@ -936,6 +936,8 @@ def pdf(c):
     _page_map(doc, c, W, actions=short)
     if not short:
         _page_actions(doc, c, W)
+    if c.get("wards") is not None:
+        _page_wards(doc, c, W)
     _page_method(doc, c, W)
     doc.set_auto_page_break(True, margin=M + 6)
     _appendix(doc, c, W)
@@ -1397,6 +1399,56 @@ def _page_method(doc, c, W):
     _page_scale(doc, c, W)
 
 
+WARD_COLS = ["Zone", "Ward", "Buildings checked", "Not in register", "Differ from register", "Poles / streetlights",
+             "Not in asset register", "Possible dark stretches", "Businesses read from a sign"]
+WARD_KEYS = ["buildings", "not_in_register", "differ", "poles_streetlights", "not_in_asset_register", "dark_stretches",
+             "businesses"]
+
+
+def ward_rows(g):
+    """geo-admin: the "by zone and ward" table rows (zone totals first, then each ward), from orgapi.ward_counts"""
+    zones = [[z["name"], "all wards"] + [z[k] for k in WARD_KEYS] for z in g["by_zone"]]
+    wards = [[w.get("zone") or "—", w["name"]] + [w[k] for k in WARD_KEYS] for w in g["by_ward"]]
+    return zones, wards
+
+
+def wards_lines(g):
+    """plain sentences: how the area's zone was decided and how the findings were placed"""
+    out = []
+    az = g.get("area_zone") or {}
+    if az.get("rule") == "automatic from ward boundaries" and az.get("share") is not None:
+        out.append(f"This area is in {az['zone_name']} zone: automatic from the ward boundaries ({az['share'] * 100:.0f}% of "
+                   "its analysed street length lies in that zone).")
+    elif az.get("zone_name"):
+        out.append(f"This area is in {az['zone_name']} zone ({az.get('rule') or 'set by Head office'}).")
+    r = g.get("rules") or {}
+    if r.get("no ward boundaries"):
+        out.append("This corporation has no open ward boundaries yet: findings are not placed in wards (zones are set by hand).")
+    else:
+        out.append("Each finding is placed in the ward that holds its position (a possible dark stretch: the ward holding "
+                   "most of its length); its zone is its ward's zone (TN Gazette Extraordinary No. 594, 14 Dec 2021)."
+                   + (f" {fmt(r['outside every ward'])} lie outside every ward and are handled by hand." if r.get("outside every ward") else ""))
+    if g.get("source"):
+        out.append(f"Ward boundaries: {g['source']}" + (f" ({g['licence']})" if g.get("licence") else "") + ".")
+    return out
+
+
+def _page_wards(doc, c, W):
+    """geo-admin: where the findings are, by zone and ward (whole area)"""
+    g = c["wards"]
+    doc.add_page()
+    _kicker(doc, "Where the findings are" + (" · whole area" if c["street"] else ""))
+    _title(doc, "By zone and ward", 18, after=2)
+    for t in wards_lines(g):
+        _text(doc, t, size=10, after=0.8)
+    zones, wards = ward_rows(g)
+    if not wards or (g.get("rules") or {}).get("no ward boundaries"):
+        return
+    widths = (34, 22, 30, 28, 30, 30, 32, 34, 37)
+    doc.ln(2)
+    _table(doc, {"columns": WARD_COLS, "rows": zones + wards, "links": [None] * (len(zones) + len(wards))}, widths, link_col=False)
+
+
 def _names_line(n):
     """ui-polish-2: whether the pairs share a name, in words (Ward 29: none of the 9 do)"""
     if not n["matched"]:
@@ -1548,6 +1600,11 @@ def xlsx(c):
             ws.append(["How it is counted", cv["rule"]])
         ws.append(["Attribution", "© Overture Maps Foundation"])
     ws.append(["Floor-count confidence", c["floor_rule"]])
+    if c.get("wards") is not None:                                     # geo-admin
+        ws.append([])
+        ws.append(["Zones and wards", ""])
+        for t in wards_lines(c["wards"]):
+            ws.append(["", t])
     ws.append([])
     ws.append(["Limits", ""])
     for t in c["limits"]:
@@ -1577,6 +1634,22 @@ def xlsx(c):
         for i, col in enumerate(t["columns"], 1):
             width = max([len(str(col))] + [len(str(r[i - 1])) for r in t["rows"]]) + 2
             sh.column_dimensions[get_column_letter(i)].width = min(60, max(8, width))
+        sh.freeze_panes = "A2"
+    if c.get("wards") is not None:                                     # geo-admin: counts by zone and ward
+        zones, wards = ward_rows(c["wards"])
+        sh = wb.create_sheet("By zone and ward")
+        sh.append(WARD_COLS)
+        for cell in sh[1]:
+            cell.font, cell.fill = bold, head_fill
+            cell.alignment = Alignment(wrap_text=True, vertical="top")
+        for r in zones:
+            sh.append(r)
+            for cell in sh[sh.max_row]:
+                cell.font = bold
+        for r in wards:
+            sh.append(r)
+        for i, col in enumerate(WARD_COLS, 1):
+            sh.column_dimensions[get_column_letter(i)].width = max(10, min(24, len(col) + 2))
         sh.freeze_panes = "A2"
     out = io.BytesIO()
     wb.save(out)

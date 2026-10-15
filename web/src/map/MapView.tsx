@@ -8,10 +8,11 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { useFrame as useOrgFrame, useMe } from '@/api/auth'
 import { useActiveJobs, useAreaGeo, useAreas, useBuildings, useCameraBuildings, useOvertureMissed } from '@/api/queries'
 import { useWoMap } from '@/api/workorders'
+import { useAreaWards, useGeography } from '@/api/geo'
 import type { AnyProps, GapProps, QueryResponse } from '@/api/types'
 import { colors, motion } from '@/design/tokens'
 import { queryApplies } from '@/lib/query'
-import { useFocus } from '@/lib/useAreaData'
+import { useFocus, wardTest } from '@/lib/useAreaData'
 import { useUi } from '@/store/ui'
 import { pickedLines, setAnalyseCity, useAnalyse } from './analyse'
 import { bboxCenter, fitZoom, flyTo, isFlying, OBJECT_TILT, STREET_TILT, tiltTo, yieldToUser } from './camera'
@@ -19,6 +20,7 @@ import { useDriveMark } from './drive'
 import { mainLine, slice } from './trim'
 import { TrimHandles } from './TrimHandles'
 import { buildLayers, splitFeatures, type Position, type Split } from './layers'
+import { boundaryLayers, filterSplit } from './boundaries'
 
 /** deck.gl draws in its own canvas above the vector map (tilt/heading still synced). Interleaved rendering (one shared
  *  WebGL context) stays blank with deck.gl 9.4 + Maps JS 3.65/3.66: deck sizes itself from Google's canvas, which reports
@@ -122,7 +124,12 @@ function DeckLayers({ introDone }: { introDone: boolean }) {
   const mode = useUi((s) => s.mode)
   const stored = useMemo(() => (geo ? splitFeatures(geo.features) : null), [geo])
   const query = useUi((s) => s.query)
-  const split = useMemo(() => withComputedGaps(stored, query), [stored, query])
+  // geo-admin: the ward filter (the same rule as the key numbers and lists) and the Zones / Wards layers
+  const wardFilter = useUi((s) => s.wardFilter)
+  const { data: areaWards } = useAreaWards(area)
+  const inWard = useMemo(() => wardTest(areaWards, wardFilter), [areaWards, wardFilter])
+  const { data: geography } = useGeography(layerToggles.zones || layerToggles.wards || !!wardFilter)
+  const split = useMemo(() => filterSplit(withComputedGaps(stored, query), inWard, !!wardFilter && !!areaWards), [stored, query, inWard, wardFilter, areaWards])
   const jobs = jobsRes?.jobs ?? []
   const focus = useFocus()
   const preview = useAnalyse((s) => s.preview)
@@ -226,10 +233,10 @@ function DeckLayers({ introDone }: { introDone: boolean }) {
   }, [map])
 
   const layers = useMemo(
-    () => buildLayers({ mode, band, flat, layers: layerToggles, areas: areas ?? [], activeArea: area, split, jobs, pulse: animate ? pulse : 0,
+    () => [...boundaryLayers(geography, mode, band, { zones: layerToggles.zones, wards: layerToggles.wards }, wardFilter), ...buildLayers({ mode, band, flat, layers: layerToggles, areas: areas ?? [], activeArea: area, split, jobs, pulse: animate ? pulse : 0,
       jobShown: shown.current,
-      selectedId: selected && 'id' in selected ? selected.id : null, focus, lightsOn, analyseLines, analysePoly, analyseRest, analyseElsewhere, drive, predicted, cameraBuildings, osmPoints, overtureMissed, workOrders }),
-    [mode, band, flat, layerToggles, areas, area, split, jobs, pulse, animate, selected, focus, lightsOn, analyseLines, analysePoly, analyseRest, analyseElsewhere, drive, predicted, cameraBuildings, osmPoints, overtureMissed, workOrders],
+      selectedId: selected && 'id' in selected ? selected.id : null, focus, lightsOn, analyseLines, analysePoly, analyseRest, analyseElsewhere, drive, predicted, cameraBuildings, osmPoints, overtureMissed, workOrders })],
+    [mode, band, flat, layerToggles, areas, area, split, jobs, pulse, animate, selected, focus, lightsOn, analyseLines, analysePoly, analyseRest, analyseElsewhere, drive, predicted, cameraBuildings, osmPoints, overtureMissed, workOrders, geography, wardFilter],
   )
 
   useEffect(() => {
@@ -398,34 +405,49 @@ function CameraDirector({ introDone }: { introDone: boolean }) {
   return null
 }
 
-/** D72: everything outside the user's corporation is dimmed, with a thin outline and a small "Outside <City>
- *  Corporation" label (the D53 city box: the OSM city boundary + 550 m; Tiruppur: 16 × 16 km around the city node).
- *  Nothing of another corporation is sent to this user; the mask only says where the corporation ends. The mask lets
- *  clicks through: Analyse answers "This street is outside <City> Corporation" itself (analyse.ts). */
+/** D72 / geo-admin: everything outside the user's corporation is dimmed, with a thin outline and a small "Outside <City>
+ *  Corporation" label. The outline is the corporation's exact one (the union of its wards); Madurai and Tiruppur: the
+ *  stored square, labelled "approximate outline". A zonal office: its zone's real outline ("Outside North zone"), when
+ *  the corporation has ward boundaries. The mask lets clicks through: Analyse answers "This street is outside <City>
+ *  Corporation" itself, with the same point-in-polygon rule as the server (analyse.ts). */
 function OutsideCity() {
   const map = useMap('main')
   const fr = useOrgFrame().data
   const mode = useUi((s) => s.mode)
+  const shape = (fr?.zone_outline ?? fr?.outline ?? null) as GeoJSON.Polygon | GeoJSON.MultiPolygon | null
   const box = fr?.city_box ?? null
   useEffect(() => {
-    setAnalyseCity(fr?.role === 'head' && box && fr.city_name ? { box, name: fr.city_name } : null)
+    setAnalyseCity(fr?.role === 'head' && box && fr.city_name ? { box, name: fr.city_name, outline: fr.outline ?? null } : null)
     return () => setAnalyseCity(null)
   }, [fr, box])
-  useEffect(() => {
-    if (!map || !box) return
+  const holes = useMemo(() => {
+    if (shape) {
+      const polys = (shape.type === 'Polygon' ? [shape.coordinates] : shape.coordinates) as number[][][][]
+      return polys.map((rings) => rings[0].map(([lng, lat]) => ({ lat, lng })))
+    }
+    if (!box) return null
     const [w, s, e, n] = box
+    return [[{ lat: n, lng: w }, { lat: s, lng: w }, { lat: s, lng: e }, { lat: n, lng: e }]]
+  }, [shape, box])
+  const frameBox = fr?.zone_outline && fr.box ? fr.box : box
+  useEffect(() => {
+    if (!map || !holes || !frameBox) return
+    const [w, s, e, n] = frameBox
     const M = 4                                                    // the dimmed frame reaches 4° beyond the box
     const outer = [{ lat: n + M, lng: w - M }, { lat: n + M, lng: e + M }, { lat: s - M, lng: e + M }, { lat: s - M, lng: w - M }]
-    const hole = [{ lat: n, lng: w }, { lat: s, lng: w }, { lat: s, lng: e }, { lat: n, lng: e }]
+    // holes wound opposite to the outer ring (Google's rule for a hole)
+    const area = (r: { lat: number; lng: number }[]) => r.reduce((a, p, k) => { const q = r[(k + 1) % r.length]; return a + (q.lng - p.lng) * (q.lat + p.lat) }, 0)
+    const sign = Math.sign(area(outer))
+    const hs = holes.map((h) => (Math.sign(area(h)) === sign ? [...h].reverse() : h))
     const c = colors[mode]
-    const mask = new google.maps.Polygon({ paths: [outer, hole], strokeWeight: 0, fillColor: c.bg0, fillOpacity: mode === 'night' ? 0.62 : 0.5,
+    const mask = new google.maps.Polygon({ paths: [outer, ...hs], strokeWeight: 0, fillColor: c.bg0, fillOpacity: mode === 'night' ? 0.62 : 0.5,
       clickable: false, map, zIndex: 0 })
-    const edge = new google.maps.Polyline({ path: [...hole, hole[0]], strokeColor: c.ink3, strokeOpacity: 0.9, strokeWeight: 1, clickable: false, map, zIndex: 1 })
-    return () => { mask.setMap(null); edge.setMap(null) }
-  }, [map, box, mode])
-  if (!box || !fr?.outside_label) return null
+    const edges = holes.map((h) => new google.maps.Polyline({ path: [...h, h[0]], strokeColor: c.ink3, strokeOpacity: 0.9, strokeWeight: 1, clickable: false, map, zIndex: 1 }))
+    return () => { mask.setMap(null); edges.forEach((x) => x.setMap(null)) }
+  }, [map, holes, frameBox, mode])
+  if (!frameBox || !fr?.outside_label) return null
   return (
-    <AdvancedMarker position={{ lat: box[3], lng: (box[0] + box[2]) / 2 }} clickable={false} zIndex={1}>
+    <AdvancedMarker position={{ lat: frameBox[3], lng: (frameBox[0] + frameBox[2]) / 2 }} clickable={false} zIndex={1}>
       <span className="t-micro pointer-events-none block whitespace-nowrap pb-1.5" style={{ color: 'var(--ns-ink2)', textShadow: '0 0 6px var(--ns-bg0)' }}>
         {fr.outside_label} ↑</span>
     </AdvancedMarker>

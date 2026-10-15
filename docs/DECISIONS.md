@@ -2759,3 +2759,42 @@ only what is assigned, on the phone.
 - No finding number changed (Ward 29 373 · 22 · 54 · 11 · 168 · 221); regression A B D ALL PASSED (67).
 
 Details, the string list, the role × page table, numbers, limits and files: explainer 08, D72 entry.
+
+## 2026-10-15 — exact city / zone / ward geography, three fixes, Add a city (branch geo-admin, test copy)
+
+### D73. Wards and zones from exact boundaries and the Gazette; automatic placement and routing; Platform admin
+- **Fixes:** (1) the pages have a fixed top bar (page name, account menu); the page scrolls below it, nothing slides under
+  the badge (all 7 pages measured at 1366 × 768, scrolled, both modes). (2) The Zonal "empty map": the last user's view
+  (camera, page) stayed in the browser tab after Sign out; the map remounted with that camera, skipped its opening flight
+  and stayed on the previous user's view (e.g. Coimbatore at zoom 11.7, where findings are not drawn) and the page
+  (`#/settings`). Sign out (and a lost session) now forget the view; reproduced and fixed for a clean profile and for a
+  second user in the same tab. (3) Every new or reset password: ≥ 10 characters, upper, lower, digit, special, not the
+  user name (server + form); bcrypt cost 12 confirmed; demo passwords unchanged; a temporary password must be changed at
+  the first sign-in (the API refuses everything else).
+- **Sources (study `docs/studies/ward_boundaries_check.md`):** Coimbatore wards = OpenCity "Coimbatore Wards Map 2024"
+  (licence to be confirmed: Public Domain per OpenCity, source Esri India Living Atlas); Trichy = OpenStreetMap (65 wards,
+  5 zones); Madurai's OpenCity layer **not used** (wards 14 and 33 overlap by 141 m²); Tiruppur: none (manual,
+  "approximate outline"). OSM's Coimbatore wards never used (2011 layout). Ward → zone lists: TN Gazette Extraordinary
+  No. 594 (14 Dec 2021), all 17 corporations parsed, each an exact partition (`data/boundaries/gazette/`).
+- **Checks** (`backend/app/geography.py`): numbers = the Gazette's 1..N, valid shapes, no overlap > 100 m², zones = the
+  Gazette ward by ward; gaps (> 100 m² or several pieces) are a **warning**, not a failure — changed after seeing Trichy
+  (a 2.8 km² river strip between wards 1–7 and the rest is in no ward): a gap leaves a point in no ward (handled by hand),
+  an overlap would put it in two.
+- **Corporation outline** = union of its wards (Coimbatore 258.4 km², Trichy 149.9 km²) for isolation, dimming and the
+  Analyse check (point in polygon, server and app); Madurai / Tiruppur keep the stored square, labelled "approximate".
+- **Placement** (migration 018 `placements`): point in ward (a dark stretch: longest length in ward), zone = its ward's
+  zone; an area's zone = the zone holding most of its street length ("automatic from ward boundaries"; a Head office
+  choice is kept). Re-placed once: 11 areas, 1,792 of 1,915 findings in a ward (123 in Madurai / Tiruppur: no
+  boundaries). Ward 29: all 373 buildings in Ward 29; 30 other findings on or east of Sathy Main Road in Ward 30 (North).
+- **Routing:** Field users cover wards (Settings: Head office, and the zone's own Zonal office). A new work order goes to
+  the one active Field user of its zone and department who covers the finding's ward ("auto: Ward 29 · Revenue");
+  nobody / several / no ward → the zonal office's "Needs a person" list with the reason. Head office still sends to any
+  zone (the rule runs there); Zonal can always reassign ("chosen by …"). Every automatic choice is audit-logged with its rule.
+- **App:** layers Zones / Wards; a ward filter in Explore (key numbers, lists, map) and Orders; counts by zone and ward in
+  "What stands out", the PDF (one page) and Excel (one sheet); the Zonal map is framed on its zone's real outline.
+- **Platform admin** (`platform.admin`): lists corporations and "Add a city" only (outline from OSM, zones from the
+  Gazette, wards from OpenCity / OSM after the checks, the first Head office user with a temporary password shown once).
+  Salem: Outline ✗ (OSM has only the district and taluks) · Zones ✓ (Gazette, 4 zones, 60 wards) · Wards ✗ → manual.
+- No finding number changed (Ward 29 373 · 22 · 54 · 11 · 168 · 221); regression A B D ALL PASSED (67).
+
+Details, numbers, limits and files: explainer 08, D73 entry.

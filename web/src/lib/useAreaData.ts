@@ -1,5 +1,6 @@
 /** One place that loads an area's records and indexes them; map, KPIs, table, charts and drawer all read from it. */
 import { useCan } from '@/api/auth'
+import { useAreaWards, wardOf, type AreaWards } from '@/api/geo'
 import { useMemo } from 'react'
 import { useAreaDetail, useAreaGeo, useAssets, useBuildings, useReviewRows, useUnmapped } from '@/api/queries'
 import type { AnyProps, GapProps, StreetProps } from '@/api/types'
@@ -19,6 +20,11 @@ export function useAreaData() {
   // D69: no review for this role or offline -> the area still loads, with no review items (the query is disabled)
   const canReview = !!useCan().review
   const reviewRows = canReview ? review.data : NO_REVIEW
+  // geo-admin: the ward filter (Explore): only the findings whose exact position lies in that ward; key numbers, the
+  // lists, charts and panels all read these records, the map reads the same ward map (MapView)
+  const wardFilter = useUi((s) => s.wardFilter)
+  const wards = useAreaWards(area).data
+  const inWard = useMemo(() => wardTest(wards, wardFilter), [wards, wardFilter])
 
   const props = useMemo(() => {
     const m = new Map<string, AnyProps>()
@@ -27,14 +33,18 @@ export function useAreaData() {
   }, [geo.data])
   const streets = useMemo(() => (geo.data?.features ?? []).filter((f) => f.properties.kind === 'street')
     .map((f) => ({ props: f.properties as StreetProps, geometry: f.geometry as GeoJSON.MultiLineString })), [geo.data])
-  const gaps = useMemo(() => (geo.data?.features ?? []).filter((f) => f.properties.kind === 'streetlight_gap')
-    .map((f) => ({ props: f.properties as GapProps, geometry: f.geometry as GeoJSON.LineString })), [geo.data])
+  const gaps = useMemo(() => (geo.data?.features ?? []).filter((f) => f.properties.kind === 'streetlight_gap'
+      && inWard('dark_stretch', String(f.properties.id)))
+    .map((f) => ({ props: f.properties as GapProps, geometry: f.geometry as GeoJSON.LineString })), [geo.data, inWard])
 
   const records: Records | null = useMemo(() => (buildings.data && assets.data && unmapped.data && reviewRows
-    ? { buildings: buildings.data, assets: assets.data, unmapped: unmapped.data, review: reviewRows, gaps: gaps.map((g) => g.props) }
-    : null), [buildings.data, assets.data, unmapped.data, reviewRows, gaps])
+    ? { buildings: buildings.data.filter((b) => inWard('building', b.id)), assets: assets.data.filter((a) => inWard('asset', a.id)),
+        unmapped: unmapped.data.filter((u) => inWard('business', u.id)),
+        review: reviewRows.filter((q) => inWard(q.item_type === 'building' ? 'building' : 'asset', String(q.ref_id))),
+        gaps: gaps.map((g) => g.props) }
+    : null), [buildings.data, assets.data, unmapped.data, reviewRows, gaps, inWard])
 
-  return { area, geo: geo.data, detail: detail.data, records, props, streets, gaps,
+  return { area, geo: geo.data, detail: detail.data, records, props, streets, gaps, wards, wardFilter, inWard,
     loading: !records || geo.isPending, error: buildings.error ?? assets.error ?? geo.error }
 }
 
@@ -46,4 +56,10 @@ export function useFocus() {
   const filter = useUi((s) => s.filter)
   const query = useUi((s) => s.query)
   return useMemo(() => focusOf(records, filter, query, new Map(gaps.map((g) => [g.props.id, g.props.street]))), [records, filter, query, gaps])
+}
+
+/** geo-admin: is this object in the chosen ward? (no ward chosen, or the ward map not loaded yet: everything) */
+export function wardTest(wards: AreaWards | undefined, ward: string | null) {
+  return (kind: 'building' | 'asset' | 'business' | 'dark_stretch', id: string) =>
+    !ward || !wards ? true : wardOf(wards, kind, id) === ward
 }

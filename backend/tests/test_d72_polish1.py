@@ -11,6 +11,8 @@ import os
 
 import pytest
 
+pytestmark = pytest.mark.usefixtures("manual_routing")      # geo-admin: these tests check the chain by hand
+
 from app import audit, storage
 from app.settings import ROOT
 
@@ -104,7 +106,8 @@ def test_frame_head_office_and_zones(online):
     assert n["kind"] == "zone" and n["zone_name"] == "North" and n["areas"] >= 1 and not n["empty"]
     assert n["box"][0] <= w29["bbox"][0] and n["box"][2] >= w29["bbox"][2]          # framed on the zone's areas
     s = as_(online, ZS).get("/org/frame").json()
-    assert s["kind"] == "zone" and s["zone_name"] == "South" and s["empty"] is True and s["box"] is None
+    # geo-admin: an empty zone is framed on its real outline (no longer "no box")
+    assert s["kind"] == "zone" and s["zone_name"] == "South" and s["empty"] is True and s["box"] is not None and s["zone_outline"]
     assert s["city_name"] == "Coimbatore"                                        # still dims outside the corporation
     r = as_(online, FN).get("/org/frame")
     assert r.status_code == 403 and "403" not in r.json()["detail"]
@@ -269,7 +272,8 @@ def test_field_submit_validation(online, free):
 def test_page_access_per_role_with_plain_messages(online):
     want = {  # what the app shows (/auth/me can): Head all, Zonal Explore / Review / Orders / Audit, Field its own app
         HEAD: {"explore": True, "review": True, "workorders": True, "hood": True, "trust": True, "jobs": True, "settings": True, "audit": True},
-        ZN: {"explore": True, "review": True, "workorders": True, "hood": False, "trust": False, "jobs": False, "settings": False, "audit": True},
+        # geo-admin: a zonal office opens Settings for its own Field staff (wards, department)
+        ZN: {"explore": True, "review": True, "workorders": True, "hood": False, "trust": False, "jobs": False, "settings": True, "audit": True},
         FN: {"explore": False, "hood": False, "trust": False, "jobs": False, "settings": False, "audit": False, "field_list": True},
     }
     for u, exp in want.items():
@@ -288,7 +292,7 @@ def test_page_access_per_role_with_plain_messages(online):
 
 def test_settings_department(online):
     head = as_(online, HEAD)
-    body = {"username": "pytest.d72.new", "name": "pytest.d72.new", "role": "field", "zone_id": "ccmc_north", "password": "x" * 12}
+    body = {"username": "pytest.d72.new", "name": "pytest.d72.new", "role": "field", "zone_id": "ccmc_north", "password": "Strong#Pass2026"}   # geo-admin: the rule
     with online.app.state.data.pool.connection() as c:
         c.execute("delete from users where username = 'pytest.d72.new'")
     r = head.post("/org/users", json=body)

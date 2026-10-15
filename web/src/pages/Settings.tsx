@@ -1,22 +1,29 @@
-/** D69 Settings (Head office only; the API refuses everyone else): which zone each analysed area belongs to, and the
- *  corporation's users (add, move to a zone, department for Field staff, switch off). D72: the department of each Field
- *  user (Revenue / Electrical / Town Planning: work orders go only to staff of their own department); no file paths on
- *  screen; a proper add-user form with labelled fields. */
+/** D69 Settings: which zone each analysed area belongs to, and the corporation's users (add, move to a zone, department
+ *  for Field staff, switch off). D72: departments; no file paths on screen; a proper add-user form.
+ *  geo-admin: an area's zone shows how it was decided ("automatic from ward boundaries" with its share of street length,
+ *  or "set by Head office"); each Field user covers wards of their zone (work orders of those wards go to them
+ *  automatically, by department); a zonal office opens Settings for ITS OWN Field staff only (department and wards);
+ *  every new or reset password follows the strong-password rule. */
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { Loader2, UserPlus } from 'lucide-react'
+import { Check, Loader2, MapPinned, UserPlus } from 'lucide-react'
 import { useState } from 'react'
 import { useMe, type Role } from '@/api/auth'
 import { api, ApiError } from '@/api/client'
+import { useOrgWards, type WardRef } from '@/api/geo'
 import { Card } from '@/components/Detail'
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { deptColor } from '@/api/workorders'
 import { shortArea } from '@/lib/labels'
+import { PASSWORD_RULE, passwordProblem } from '@/lib/password'
 import { cn } from '@/lib/utils'
 
 interface Zone { id: string; name: string; corporation_id: string }
-interface OrgData { corporation: { id: string; name: string } | null; zones: Zone[]; areas: { slug: string; name: string; zone_id: string | null; listed: boolean }[] }
+interface OrgData { corporation: { id: string; name: string } | null; zones: Zone[]
+  areas: { slug: string; name: string; zone_id: string | null; listed: boolean; rule: string | null; share: number | null }[] }
 interface UserRow { id: number; username: string; name: string; title: string | null; role: Role; role_label: string; zone_id: string | null; zone_name: string | null
-  active: boolean; department: string | null; department_name: string | null }
-interface UsersData { users: UserRow[]; titles: Record<Role, string[]>; field_titles: Record<string, string[]>; departments: { id: string; name: string }[] }
+  active: boolean; department: string | null; department_name: string | null; wards: { id: string; number: number }[] }
+interface UsersData { users: UserRow[]; titles: Record<Role, string[]>; field_titles: Record<string, string[]>; departments: { id: string; name: string }[]
+  scope: Role; zone_name: string | null }
 
 const json = (method: string, body: unknown) => ({ method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
 const FIELD = 'h-10 w-full min-w-0 rounded-[var(--ns-r-control)] bg-transparent px-3 text-[15.5px] outline-none focus:shadow-[inset_0_0_0_1.5px_var(--ns-sodium)]'
@@ -24,11 +31,14 @@ const RING = { boxShadow: 'inset 0 0 0 1px var(--ns-line-strong)' }
 const TH = 't-micro py-2.5 pr-4 font-normal'
 /** short department names where a column is narrow (the full names: Revenue, Engineering – Electrical, Town Planning) */
 const SHORT: Record<string, string> = { revenue: 'Revenue', electrical: 'Electrical', town_planning: 'Town Planning' }
+const wardList = (ws: { number: number }[]) => (ws.length ? ws.map((w) => w.number).join(', ') : 'none')
 
 export default function Settings() {
   const me = useMe().data?.user
-  const org = useQuery({ queryKey: ['org'], queryFn: () => api<OrgData>('/org') })
+  const zonal = me?.role === 'zonal'
+  const org = useQuery({ queryKey: ['org'], queryFn: () => api<OrgData>('/org'), enabled: !zonal })
   const users = useQuery({ queryKey: ['org-users'], queryFn: () => api<UsersData>('/org/users') })
+  const wards = useOrgWards()
   const qc = useQueryClient()
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null)
   const [saving, setSaving] = useState<string | null>(null)
@@ -38,7 +48,7 @@ export default function Settings() {
     setSaving(slug); setMsg(null)
     try {
       const r = await api<{ zone_name: string }>(`/org/areas/${slug}`, json('PUT', { zone_id }))
-      setMsg({ ok: true, text: `Saved: ${shortArea(org.data?.areas.find((a) => a.slug === slug)?.name ?? 'the area')} is now in ${r.zone_name} zone.` })
+      setMsg({ ok: true, text: `Saved: ${shortArea(org.data?.areas.find((a) => a.slug === slug)?.name ?? 'the area')} is now in ${r.zone_name} zone (set by Head office).` })
       await qc.invalidateQueries({ queryKey: ['org'] })
       qc.invalidateQueries({ queryKey: ['areas'] })
       qc.invalidateQueries({ queryKey: ['frame'] })
@@ -49,63 +59,90 @@ export default function Settings() {
     try { await api(`/org/users/${id}`, json('PATCH', body)); setMsg({ ok: true, text: done }); qc.invalidateQueries({ queryKey: ['org-users'] }) }
     catch (e) { err(e) } finally { setSaving(null) }
   }
+  const setWards = async (u: UserRow, ids: string[]) => {
+    setMsg(null); setSaving(`w${u.id}`)
+    try {
+      await api(`/org/users/${u.id}/wards`, json('PUT', { wards: ids }))
+      const nums = (wards.data?.wards ?? []).filter((w) => ids.includes(w.id)).map((w) => w.number)
+      setMsg({ ok: true, text: `${u.name} now covers ${nums.length ? `Ward${nums.length > 1 ? 's' : ''} ${nums.join(', ')}` : 'no ward'}. Work orders of ${nums.length > 1 ? 'these wards' : 'this ward'} for ${SHORT[u.department ?? ''] ?? 'their department'} go to them automatically.` })
+      qc.invalidateQueries({ queryKey: ['org-users'] })
+    } catch (e) { err(e) } finally { setSaving(null) }
+  }
   const zones = org.data?.zones ?? []
   const people = (users.data?.users ?? []).filter((u) => !u.username.startsWith('pytest.'))
+  const allWards = wards.data?.wards ?? []
+  const shapes = !!wards.data?.has_shapes
   return (
     <div className="h-full overflow-y-auto px-10 pb-10 pt-8">
-      <div className="mx-auto max-w-[1080px]">
-        <div className="t-micro">Settings · Head office</div>
-        <h1 className="t-display mt-2">{org.data?.corporation?.name ?? 'Your corporation'}</h1>
-        <p className="t-small ink2 mt-1.5 mb-6">Signed in as {me?.name}{me?.title ? ` (${me.title})` : ''}. Only Head office can change these settings.</p>
+      <div className="mx-auto max-w-[1120px]">
+        <div className="t-micro">Settings · {zonal ? 'Zonal office' : 'Head office'}</div>
+        <h1 className="t-display mt-2">{zonal ? `${me?.zone_name} zone · field staff` : org.data?.corporation?.name ?? 'Your corporation'}</h1>
+        <p className="t-small ink2 mt-1.5 mb-6">Signed in as {me?.name}{me?.title ? ` (${me.title})` : ''}. {zonal
+          ? `You set the department and wards of ${me?.zone_name} zone’s field staff. Head office manages areas, zones and accounts.`
+          : 'Only Head office can change these settings.'}</p>
         {msg && <p role="status" className="t-small mb-5 rounded-[var(--ns-r-control)] px-3.5 py-2.5"
           style={{ background: msg.ok ? 'var(--ns-sodium-soft)' : 'color-mix(in srgb, var(--ns-no-record) 16%, transparent)' }}>{msg.text}</p>}
 
-        <Card id="zones" title="Areas and zones" className="mb-8"
-          lead="A zonal office sees only the areas of its zone. An area that isn’t placed yet sits in “Unassigned”, which only Head office sees. A change is saved at once.">
-          {org.isPending ? <p className="t-small ink3">Loading…</p> : org.isError ? <p className="t-small ink2">Couldn’t load the areas. Try again in a moment.</p> : (
-            <table className="w-full table-fixed text-left">
-              <colgroup><col /><col className="w-[240px]" /></colgroup>
-              <thead><tr><th className={TH}>Area</th><th className={TH}>Zone</th></tr></thead>
-              <tbody>
-                {org.data.areas.map((a) => (
-                  <tr key={a.slug} className="rule-t">
-                    <td className="py-3 pr-4 align-middle"><span className="text-[16.5px]">{shortArea(a.name)}</span>
-                      {!a.listed && <span className="t-small ink3 block">Placed by its city; not set by hand yet</span>}</td>
-                    <td className="py-2.5 align-middle">
-                      <span className="flex items-center gap-2">
-                        <select aria-label={`Zone of ${shortArea(a.name)}`} value={a.zone_id ?? ''} disabled={saving === a.slug}
-                          onChange={(e) => moveArea(a.slug, e.target.value)} className={cn(FIELD, 'w-[200px]')} style={RING}>
-                          {zones.map((z) => <option key={z.id} value={z.id}>{z.name}</option>)}
-                        </select>
-                        {saving === a.slug && <Loader2 className="size-4 animate-spin ink3" />}
-                      </span>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          )}
-        </Card>
+        {!zonal && (
+          <Card id="zones" title="Areas and zones" className="mb-8"
+            lead={shapes
+              ? 'Each analysed area is placed automatically in the zone that holds most of its street length (the ward boundaries and the Gazette’s ward lists). Head office can still choose another zone; that choice is kept. A zonal office sees only the areas of its zone.'
+              : 'This corporation has no ward boundaries yet, so Head office places each area in a zone by hand. An area that isn’t placed yet sits in “Unassigned”, which only Head office sees.'}>
+            {org.isPending ? <p className="t-small ink3">Loading…</p> : org.isError ? <p className="t-small ink2">Couldn’t load the areas. Try again in a moment.</p> : (
+              <table className="w-full table-fixed text-left">
+                <colgroup><col /><col className="w-[300px]" /><col className="w-[230px]" /></colgroup>
+                <thead><tr><th className={TH}>Area</th><th className={TH}>How the zone was decided</th><th className={TH}>Zone</th></tr></thead>
+                <tbody>
+                  {org.data.areas.map((a) => (
+                    <tr key={a.slug} className="rule-t">
+                      <td className="py-3 pr-4 align-middle"><span className="text-[16.5px]">{shortArea(a.name)}</span></td>
+                      <td className="t-small ink2 py-3 pr-4 align-middle">{a.rule === 'automatic from ward boundaries'
+                        ? <><b className="font-[560] text-ink">Automatic</b> from the ward boundaries{a.share != null ? ` · ${Math.round(Math.min(1, a.share) * 100)}% of its streets` : ''}</>
+                        : a.rule === 'set by Head office' ? 'Set by Head office'
+                          : a.rule === 'outside every ward' ? 'Outside every ward: set by hand'
+                            : a.listed ? 'Set by hand' : 'Placed by its city; not set yet'}</td>
+                      <td className="py-2.5 align-middle">
+                        <span className="flex items-center gap-2">
+                          <select aria-label={`Zone of ${shortArea(a.name)}`} value={a.zone_id ?? ''} disabled={saving === a.slug}
+                            onChange={(e) => moveArea(a.slug, e.target.value)} className={cn(FIELD, 'w-[200px]')} style={RING}>
+                            {zones.map((z) => <option key={z.id} value={z.id}>{z.name}</option>)}
+                          </select>
+                          {saving === a.slug && <Loader2 className="size-4 animate-spin ink3" />}
+                        </span>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            )}
+          </Card>
+        )}
 
-        <Card id="users" title="Users" className="mb-8"
-          lead="Head office sees the whole corporation; a zonal office its zone; field staff only the work assigned to them. Field staff belong to one department, and work orders go only to staff of the same department. Passwords are stored only as hashes; any change signs the person out.">
+        <Card id="users" title={zonal ? `Field staff of ${me?.zone_name} zone` : 'Users'} className="mb-8"
+          lead={(zonal ? '' : 'Head office sees the whole corporation; a zonal office its zone; field staff only the work assigned to them. ')
+            + 'Each Field user works in one department and covers wards of their zone: a new work order goes automatically to the one person of its department who covers the finding’s ward; with nobody (or more than one) it waits in the zonal office’s “Needs a person” list.'
+            + (zonal ? '' : ' Passwords are stored only as bcrypt hashes; any change signs the person out.')}>
           {users.isPending ? <p className="t-small ink3">Loading…</p> : users.isError ? <p className="t-small ink2">Couldn’t load the users. Try again in a moment.</p> : (
             <table className="w-full table-fixed text-left">
-              <colgroup><col /><col className="w-[180px]" /><col className="w-[128px]" /><col className="w-[150px]" /><col className="w-[176px]" /><col className="w-[118px]" /></colgroup>
-              <thead><tr><th className={TH}>Name</th><th className={TH}>User name</th><th className={TH}>Role</th><th className={TH}>Zone</th><th className={TH}>Department</th><th className={TH} /></tr></thead>
+              <colgroup>{zonal ? <><col /><col className="w-[180px]" /><col className="w-[190px]" /><col className="w-[300px]" /></>
+                : <><col /><col className="w-[170px]" /><col className="w-[118px]" /><col className="w-[140px]" /><col className="w-[160px]" /><col className="w-[190px]" /><col className="w-[112px]" /></>}</colgroup>
+              <thead><tr><th className={TH}>Name</th><th className={TH}>User name</th>{!zonal && <><th className={TH}>Role</th><th className={TH}>Zone</th></>}
+                <th className={TH}>Department</th><th className={TH}>Wards covered</th>{!zonal && <th className={TH} />}</tr></thead>
               <tbody>
                 {people.map((u) => (
                   <tr key={u.id} className="rule-t" style={{ opacity: u.active ? 1 : 0.55 }}>
                     <td className="py-3 pr-4 align-middle"><span className="block truncate text-[16px]">{u.name}</span><span className="t-small ink3 block truncate">{u.title}{u.active ? '' : ' · switched off'}</span></td>
                     <td className="t-data truncate py-3 pr-4 align-middle text-[13.5px]">{u.username}</td>
-                    <td className="py-3 pr-4 align-middle text-[15px]">{u.role_label}</td>
-                    <td className="py-2.5 pr-4 align-middle">
-                      {u.role === 'head' ? <span className="t-small ink3">Whole corporation</span> : (
-                        <select aria-label={`Zone of ${u.name}`} value={u.zone_id ?? ''} className={FIELD} style={RING} disabled={saving === `u${u.id}`}
-                          onChange={(e) => patchUser(u.id, { zone_id: e.target.value }, `${u.name} moved to ${zones.find((z) => z.id === e.target.value)?.name} zone.`)}>
-                          {zones.map((z) => <option key={z.id} value={z.id}>{z.name}</option>)}
-                        </select>)}
-                    </td>
+                    {!zonal && <>
+                      <td className="py-3 pr-4 align-middle text-[15px]">{u.role_label}</td>
+                      <td className="py-2.5 pr-4 align-middle">
+                        {u.role === 'head' ? <span className="t-small ink3">Whole corporation</span> : (
+                          <select aria-label={`Zone of ${u.name}`} value={u.zone_id ?? ''} className={FIELD} style={RING} disabled={saving === `u${u.id}`}
+                            onChange={(e) => patchUser(u.id, { zone_id: e.target.value }, `${u.name} moved to ${zones.find((z) => z.id === e.target.value)?.name} zone (wards of the old zone removed).`)}>
+                            {zones.map((z) => <option key={z.id} value={z.id}>{z.name}</option>)}
+                          </select>)}
+                      </td>
+                    </>}
                     <td className="py-2.5 pr-4 align-middle">
                       {u.role !== 'field' ? <span className="t-small ink3">—</span> : (
                         <span className="flex items-center gap-2">
@@ -116,19 +153,24 @@ export default function Settings() {
                           </select>
                         </span>)}
                     </td>
-                    <td className="py-2.5 text-right align-middle">
-                      {u.id !== me?.id && <button className="btn btn-line h-9" onClick={() => patchUser(u.id, { active: !u.active }, `${u.name} ${u.active ? 'switched off' : 'switched on'}.`)}>{u.active ? 'Switch off' : 'Switch on'}</button>}
+                    <td className="py-2.5 pr-4 align-middle">
+                      {u.role !== 'field' ? <span className="t-small ink3">—</span>
+                        : <WardPicker user={u} wards={allWards.filter((w) => w.zone_id === u.zone_id)} busy={saving === `w${u.id}`} onSave={(ids) => setWards(u, ids)} />}
                     </td>
+                    {!zonal && <td className="py-2.5 text-right align-middle">
+                      {u.id !== me?.id && <button className="btn btn-line h-9" onClick={() => patchUser(u.id, { active: !u.active }, `${u.name} ${u.active ? 'switched off' : 'switched on'}.`)}>{u.active ? 'Switch off' : 'Switch on'}</button>}
+                    </td>}
                   </tr>
                 ))}
+                {!people.length && <tr><td colSpan={7} className="t-small ink3 py-4">No field staff in this zone yet. Head office adds users.</td></tr>}
               </tbody>
             </table>
           )}
         </Card>
 
-        {users.data && (
+        {users.data && !zonal && (
           <Card id="add-user" title="Add a user" lead="Give the new person their password yourself; it isn’t shown again. The engineering and building-inspection titles are placeholders to confirm with the corporation.">
-            <NewUser zones={zones} data={users.data} onDone={(m) => { setMsg({ ok: true, text: m }); qc.invalidateQueries({ queryKey: ['org-users'] }) }} onError={err} />
+            <NewUser zones={zones} wards={allWards} data={users.data} onDone={(m) => { setMsg({ ok: true, text: m }); qc.invalidateQueries({ queryKey: ['org-users'] }) }} onError={err} />
           </Card>
         )}
       </div>
@@ -136,33 +178,85 @@ export default function Settings() {
   )
 }
 
+/** geo-admin: the wards a Field user covers: a summary button that opens the zone's wards as toggles */
+function WardPicker({ user, wards, busy, onSave }: { user: UserRow; wards: WardRef[]; busy: boolean; onSave: (ids: string[]) => void }) {
+  const [sel, setSel] = useState<string[]>(user.wards.map((w) => w.id))
+  const [open, setOpen] = useState(false)
+  const label = user.wards.length ? `Ward${user.wards.length > 1 ? 's' : ''} ${wardList(user.wards)}` : 'No ward yet'
+  return (
+    <Popover open={open} onOpenChange={(o) => { setOpen(o); if (o) setSel(user.wards.map((w) => w.id)) }}>
+      <PopoverTrigger asChild>
+        <button className="btn btn-line h-9 max-w-full justify-start" aria-label={`Wards covered by ${user.name}: ${label}. Change`} disabled={busy}>
+          {busy ? <Loader2 className="size-4 animate-spin" /> : <MapPinned className="size-4" />}<span className="truncate">{label}</span>
+        </button>
+      </PopoverTrigger>
+      <PopoverContent align="start" className="w-[330px]" aria-label={`Wards of ${user.name}`}>
+        <div className="t-micro mb-1">{user.name} · {user.zone_name} zone</div>
+        <p className="t-small ink3 mb-2.5">Wards of {user.zone_name} zone (the Gazette’s list). Tap to add or remove.</p>
+        {!wards.length ? <p className="t-small ink2">This zone has no ward list.</p> : (
+          <div className="grid grid-cols-5 gap-1.5" role="group" aria-label="Wards">
+            {wards.map((w) => {
+              const on = sel.includes(w.id)
+              return (
+                <button key={w.id} type="button" aria-pressed={on} onClick={() => setSel((s) => (on ? s.filter((x) => x !== w.id) : [...s, w.id]))}
+                  className={cn('t-data h-9 rounded-[var(--ns-r-control)] text-[14px]', on ? 'text-ink' : 'ink2 hover:bg-line')}
+                  style={on ? { background: 'var(--ns-sodium-soft)', boxShadow: 'inset 0 0 0 1.5px var(--ns-sodium)' } : { boxShadow: 'inset 0 0 0 1px var(--ns-line)' }}>
+                  {w.number}
+                </button>
+              )
+            })}
+          </div>)}
+        <div className="mt-3 flex items-center gap-2">
+          <span className="t-small ink3 flex-1">{sel.length} selected</span>
+          <button className="btn btn-line h-9" onClick={() => setOpen(false)}>Cancel</button>
+          <button className="btn btn-sodium h-9" onClick={() => { onSave(sel); setOpen(false) }}><Check className="size-4" /> Save</button>
+        </div>
+      </PopoverContent>
+    </Popover>
+  )
+}
+
 function Field({ label, children, className }: { label: string; children: React.ReactNode; className?: string }) {
   return <label className={cn('flex min-w-0 flex-col gap-1.5', className)}><span className="t-micro">{label}</span>{children}</label>
 }
 
-function NewUser({ zones, data, onDone, onError }: { zones: Zone[]; data: UsersData; onDone: (m: string) => void; onError: (e: unknown) => void }) {
+function NewUser({ zones, wards, data, onDone, onError }: { zones: Zone[]; wards: WardRef[]; data: UsersData; onDone: (m: string) => void; onError: (e: unknown) => void }) {
   const firstZone = zones.find((z) => z.name !== 'Unassigned')?.id ?? zones[0]?.id ?? ''
   const titlesFor = (role: Role, dept: string) => role === 'field' ? data.field_titles[dept] ?? [] : data.titles[role]
   const [f, setF] = useState({ username: '', name: '', role: 'field' as Role, department: 'revenue', title: data.field_titles.revenue?.[0] ?? '', zone_id: firstZone, password: '' })
+  const [ws, setWs] = useState<string[]>([])
   const [busy, setBusy] = useState(false)
+  const [touched, setTouched] = useState(false)
   const set = (k: keyof typeof f, v: string) => setF((x) => {
     const n = { ...x, [k]: v }
     if (k === 'role' || k === 'department') n.title = titlesFor(n.role, n.department)[0] ?? ''
+    if (k === 'zone_id') setWs([])
     return n
   })
+  const pwBad = passwordProblem(f.password, f.username)
+  const zoneWards = wards.filter((w) => w.zone_id === f.zone_id)
   const submit = async (e: React.FormEvent) => {
-    e.preventDefault(); setBusy(true)
+    e.preventDefault(); setTouched(true)
+    if (pwBad) return
+    setBusy(true)
     try {
-      await api('/org/users', json('POST', { ...f, zone_id: f.role === 'head' ? null : f.zone_id, department: f.role === 'field' ? f.department : null }))
+      await api('/org/users', json('POST', { ...f, zone_id: f.role === 'head' ? null : f.zone_id, department: f.role === 'field' ? f.department : null,
+        wards: f.role === 'field' ? ws : null }))
       onDone(`Added ${f.name} (${f.username}). Give them the password yourself; it isn’t shown again.`)
-      setF((x) => ({ ...x, username: '', name: '', password: '' }))
+      setF((x) => ({ ...x, username: '', name: '', password: '' })); setWs([]); setTouched(false)
     } catch (x) { onError(x) } finally { setBusy(false) }
   }
   return (
     <form onSubmit={submit} aria-label="Add a user" className="grid grid-cols-3 gap-x-5 gap-y-4">
       <Field label="Full name"><input required placeholder="e.g. North Bill Collector 2" value={f.name} onChange={(e) => set('name', e.target.value)} className={FIELD} style={RING} /></Field>
       <Field label="User name"><input required placeholder="e.g. north.field2" value={f.username} onChange={(e) => set('username', e.target.value)} className={FIELD} style={RING} autoComplete="off" /></Field>
-      <Field label="Password (10 or more characters)"><input required type="password" minLength={10} autoComplete="new-password" value={f.password} onChange={(e) => set('password', e.target.value)} className={FIELD} style={RING} /></Field>
+      <Field label="Password">
+        <input required type="password" autoComplete="new-password" value={f.password} onChange={(e) => set('password', e.target.value)} onBlur={() => setTouched(true)}
+          aria-invalid={touched && !!pwBad} aria-describedby="pw-rule" className={FIELD}
+          style={touched && pwBad ? { boxShadow: 'inset 0 0 0 1.5px var(--ns-no-record)' } : RING} />
+      </Field>
+      <p id="pw-rule" className="t-small col-span-3 -mt-2" style={{ color: touched && pwBad ? 'var(--ns-no-record)' : 'var(--ns-ink3)' }}>
+        {touched && pwBad ? pwBad : `Password: ${PASSWORD_RULE}`}</p>
       <Field label="Role">
         <select value={f.role} onChange={(e) => set('role', e.target.value)} className={FIELD} style={RING}>
           <option value="field">Field</option><option value="zonal">Zonal office</option><option value="head">Head office</option>
@@ -185,7 +279,19 @@ function NewUser({ zones, data, onDone, onError }: { zones: Zone[]; data: UsersD
           {titlesFor(f.role, f.department).map((t) => <option key={t}>{t}</option>)}
         </select>
       </Field>
-      <div className="col-span-2 flex items-end justify-end">
+      {f.role === 'field' && zoneWards.length > 0 ? (
+        <div className="col-span-2 flex min-w-0 flex-col gap-1.5">
+          <span className="t-micro">Wards covered ({ws.length})</span>
+          <div className="flex flex-wrap gap-1" role="group" aria-label="Wards covered">
+            {zoneWards.map((w) => {
+              const on = ws.includes(w.id)
+              return <button key={w.id} type="button" aria-pressed={on} onClick={() => setWs((s) => (on ? s.filter((x) => x !== w.id) : [...s, w.id]))}
+                className={cn('t-data h-8 min-w-9 rounded-[var(--ns-r-control)] px-1.5 text-[13.5px]', on ? 'text-ink' : 'ink2 hover:bg-line')}
+                style={on ? { background: 'var(--ns-sodium-soft)', boxShadow: 'inset 0 0 0 1.5px var(--ns-sodium)' } : { boxShadow: 'inset 0 0 0 1px var(--ns-line)' }}>{w.number}</button>
+            })}
+          </div>
+        </div>) : <div className="col-span-2" />}
+      <div className="col-span-3 flex items-end justify-end">
         <button type="submit" disabled={busy} className="btn btn-sodium h-10 px-5">{busy ? <Loader2 className="size-4 animate-spin" /> : <UserPlus className="size-4" />} Add user</button>
       </div>
     </form>

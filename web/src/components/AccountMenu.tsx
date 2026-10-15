@@ -16,8 +16,8 @@ export function AccountMenu({ compact = false, className }: { compact?: boolean;
   const rows: [string, string | null | undefined][] = [
     ['Role', u.role_label + (u.title ? ` · ${u.title}` : '')],
     ['Department', u.role === 'field' ? u.department_name : null],
-    ['Zone', u.role === 'head' ? 'Whole corporation' : u.zone_name],
-    ['Corporation', u.corporation_name],
+    ['Zone', u.role === 'head' ? 'Whole corporation' : u.role === 'platform' ? null : u.zone_name],
+    ['Corporation', u.role === 'platform' ? 'All corporations (adds cities only)' : u.corporation_name],
   ]
   return (
     <Popover>

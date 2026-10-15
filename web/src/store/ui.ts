@@ -8,7 +8,7 @@ import type { Mode } from '@/design/tokens'
 
 export type LayerKey =
   | 'buildings' | 'assets' | 'uncertainty' | 'gaps' | 'unmapped' | 'missing' | 'cameraBuildings'
-  | 'streetHealth' | 'density' | 'review' | 'coverage' | 'overtureMissed' | 'overtureBehind' | 'workOrders'
+  | 'streetHealth' | 'density' | 'review' | 'coverage' | 'overtureMissed' | 'overtureBehind' | 'workOrders' | 'zones' | 'wards'
 /** base map in Daylight (Night is always the dark roadmap: Cloud dark-mode styles do not apply to satellite) */
 export type MapTypeMode = 'map' | 'satellite'
 export type { Mode }
@@ -107,6 +107,9 @@ interface UiState {
   detail: Detail
   /** bumps when something asks the map to frame the current filter/query/street */
   frameTick: number
+  /** geo-admin: only findings in this ward ("ccmc:29"), on the map, the key numbers and the lists; null = all */
+  wardFilter: string | null
+  setWardFilter: (w: string | null) => void
   setArea: (slug: string) => void
   setMode: (m: Mode) => void
   setFlat: (f: boolean) => void
@@ -137,6 +140,9 @@ interface UiState {
   openObject: (r: OpenRequest | null) => void
   setReviewer: (name: string | null) => void
   setDetail: (d: Detail) => void
+  /** geo-admin: forget the last user's view (camera, page, selection, question, panels) when they sign out, so the next
+   *  user's map opens on its own corporation / zone and on Explore. Preferences (mode, 3D, layers) stay. */
+  forgetView: () => void
 }
 
 const DEFAULT_LAYERS: Record<LayerKey, boolean> = {
@@ -146,6 +152,7 @@ const DEFAULT_LAYERS: Record<LayerKey, boolean> = {
   overtureMissed: false,          // D68: Overture buildings visible from the streets that we did not check
   overtureBehind: false,          // D68 fix: the ones behind the front row (within 40 m, no street camera can see them)
   workOrders: false,              // D71: open work orders, coloured by department, a ring when overdue
+  zones: false, wards: false,     // geo-admin: zone and ward outlines with labels (from the ward boundaries)
 }
 
 export const useUi = create<UiState>((set, get) => ({
@@ -179,9 +186,11 @@ export const useUi = create<UiState>((set, get) => ({
   reviewer: stored<string | null>('reviewer', null),
   detail: stored<string>('detail', 'plain') === 'technical' ? 'technical' : 'plain',
   frameTick: 0,
+  wardFilter: null,
+  setWardFilter: (wardFilter) => set({ wardFilter, selected: null }),
   setArea: (area) => {
     persist('area', area)
-    set({ area, selected: null, filter: EMPTY_FILTER, kpi: null, query: null, dive: null, drive: null, reviewFocus: null })
+    set({ area, selected: null, filter: EMPTY_FILTER, kpi: null, query: null, dive: null, drive: null, reviewFocus: null, wardFilter: null })
   },
   setMode: (mode) => { persist('mode', mode); applyMode(mode); set({ mode }) },
   setFlat: (flat) => { persist('threeD', !flat); set({ flat }) },
@@ -244,6 +253,12 @@ export const useUi = create<UiState>((set, get) => ({
   },
   setReviewer: (name) => { const reviewer = name?.trim().slice(0, 120) || null; persist('reviewer', reviewer); set({ reviewer }) },
   setDetail: (detail) => { persist('detail', detail); set({ detail }) },
+  forgetView: () => {
+    if (location.hash) history.replaceState(null, '', location.pathname + location.search)
+    set({ camera: null, band: 'area', page: 'explore', section: null, hovered: null, selected: null, filter: EMPTY_FILTER,
+      kpi: null, query: null, queryBusy: false, builder: false, panelOpen: false, dive: null, svCam: null, analyse: false,
+      drive: null, paletteOpen: false, reviewFocus: null, openRequest: null, wardFilter: null })
+  },
 }))
 
 if (typeof window !== 'undefined') {

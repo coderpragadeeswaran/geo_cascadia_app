@@ -1,0 +1,21 @@
+{
+ "name": "coimbatore-wards-map",
+ "title": "Coimbatore Wards Map",
+ "notes": "Wards map of Coimbatore Municipal Corporation",
+ "license_id": "other-pd",
+ "license_title": "Other (Public Domain)",
+ "url": "livingatlas.esri.in",
+ "author": "Vaidyanathan R",
+ "metadata_created": "2024-05-14T10:09:15.349526",
+ "metadata_modified": "2025-11-27T12:38:44.319377",
+ "resource": {
+  "name": "Coimbatore Wards Map 2024",
+  "format": "KML",
+  "size": 889095,
+  "url": "https://data.opencity.in/dataset/bcedc1ea-ba01-468d-83c2-6aa5afe74db0/resource/3a068058-d69d-4621-8f2a-e3dcfa7224be/download/3111f6d4-f8db-44c2-a608-61c975e9b744.kml",
+  "created": "2025-11-25T13:33:17.847488",
+  "last_modified": "2025-11-25T13:33:17.813021",
+  "description": "Wards map of Coimbatore as of 2024 with 100 wards."
+ },
+ "fetched": "2026-10-15"
+}

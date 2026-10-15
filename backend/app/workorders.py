@@ -35,7 +35,7 @@ from psycopg.rows import dict_row
 from psycopg.types.json import Jsonb
 from pydantic import BaseModel, Field
 
-from . import audit, auth, lighting, minimap, storage
+from . import audit, auth, autoroute, lighting, minimap, storage
 
 router = APIRouter(tags=["workorders"])
 IST = timezone(timedelta(hours=5, minutes=30))
@@ -144,10 +144,10 @@ def is_test(request, p):
 
 SELECT = """select w.*, ua.name as assigned_name, ua.title as assigned_title, ua.username as assigned_username,
                    ua.department as assigned_department, uc.name as created_name, uv.name as visited_name,
-                   ub.name as assigned_by_name, uz.name as zone_assigned_by_name
+                   ub.name as assigned_by_name, uz.name as zone_assigned_by_name, wd.number as ward_number
             from work_orders w left join users ua on ua.id = w.assigned_to left join users uc on uc.id = w.created_by
             left join users uv on uv.id = w.visited_by left join users ub on ub.id = w.assigned_by
-            left join users uz on uz.id = w.zone_assigned_by"""
+            left join users uz on uz.id = w.zone_assigned_by left join wards wd on wd.id = w.ward_id"""
 
 
 def overdue(r, on=None):
@@ -183,6 +183,11 @@ def public(request, r, on=None):
         "notice_no": r["notice_no"], "notice_date": iso(r["notice_date"]), "objection_due": iso(r["objection_due"]),
         "closed_at": iso(r["closed_at"]), "updated_at": iso(r["updated_at"]), "demo": r["demo"],
         "check": what_to_check(r),
+        # geo-admin: the finding's ward, how the order was routed ("auto: Ward 29 · Revenue"), or why it needs a person
+        "ward_id": r.get("ward_id"), "ward_number": r.get("ward_number"),
+        "ward_name": f"Ward {r['ward_number']}" if r.get("ward_number") else None,
+        "route_rule": r.get("route_rule"), "auto": (r.get("route_rule") or "").startswith("auto:"),
+        "needs_person": r.get("needs_person") if r["status"] in ("open", "zone") and not r["assigned_to"] else None,
     }
 
 
@@ -262,7 +267,8 @@ def need_wo(request, wid, field_ok=True):
 def event(c, wid, p, action, frm, to, **details):
     c.execute("""insert into work_order_events (work_order_id, user_id, user_name, action, from_status, to_status, details)
                  values (%s, %s, %s, %s, %s, %s, %s)""",
-              (wid, getattr(p, "id", None), getattr(p, "name", None) or getattr(p, "username", None) or "system", action, frm,
+              (wid, getattr(p, "id", None), getattr(p, "name", None) or getattr(p, "username", None)
+               or ("automatic (ward + department)" if details.get("rule") else "system"), action, frm,
                to, Jsonb(audit.clean(details))))
 
 
@@ -422,7 +428,8 @@ def _due(D, dept, due):
     return today() + timedelta(days=int(dept.get("due_days") or 7))
 
 
-def insert_order(c, request, p, area, zone_id, dept, obj, object_type, object_id, assignee, due, demo=False, test=False):
+def insert_order(c, request, p, area, zone_id, dept, obj, object_type, object_id, assignee, due, demo=False, test=False,
+                 route=None):
     """one new order under the numbering lock: WO-<zone letter>-<next number of this corporation and letter>.
     D72: status "zone" (with the zonal office) once it has a real zone, "open" while its zone is "Unassigned",
     "assigned" when the zonal office names its Field user at once."""
@@ -437,22 +444,58 @@ def insert_order(c, request, p, area, zone_id, dept, obj, object_type, object_id
     status = "assigned" if assignee else "zone" if in_zone else "open"
     kinds = obj["kinds"]
     kind = next((k for k in kinds if k in dept["kinds"]), kinds[0])
+    route = route or {}
+    auto = bool(route.get("auto"))                  # geo-admin: chosen by the ward + department rule, not by a person
     wid = c.execute("""insert into work_orders (number, corporation_id, zone_id, area_slug, department, kind, findings,
                          object_type, object_id, street, lat, lon, title, priority, priority_source, status, created_by,
-                         assigned_to, assigned_by, assigned_at, due_date, demo, is_test, zone_assigned_by, zone_assigned_at)
+                         assigned_to, assigned_by, assigned_at, due_date, demo, is_test, zone_assigned_by, zone_assigned_at,
+                         ward_id, route_rule, needs_person)
                        values (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s,
                                case when %s::int is null then null else now() end, %s, %s, %s, %s,
-                               case when %s then now() end) returning id""",
+                               case when %s then now() end, %s, %s, %s) returning id""",
                     (number, corp, zone_id, area, dept["id"], kind, kinds, object_type, object_id, obj["street"], obj["lat"],
                      obj["lon"], obj["title"], obj["priority"], obj["priority_source"], status, getattr(p, "id", None),
-                     assignee, getattr(p, "id", None) if assignee else None, assignee, due, demo, test,
-                     getattr(p, "id", None) if in_zone else None, in_zone)).fetchone()[0]
+                     assignee, getattr(p, "id", None) if assignee and not auto else None, assignee, due, demo, test,
+                     getattr(p, "id", None) if in_zone else None, in_zone, route.get("ward_id"),
+                     route.get("route_rule") if (assignee or in_zone) else None,
+                     None if assignee or not in_zone else route.get("needs_person"))).fetchone()[0]
     event(c, wid, p, "created", None, "open", department=dept["id"], kind=kind, due_date=due.isoformat(), demo=demo or None)
     if in_zone:
         event(c, wid, p, "sent_to_zone", "open", "zone", zone=(org.zones.get(zone_id) or {}).get("name"))
     if assignee:
-        event(c, wid, p, "assigned", "zone", "assigned", assigned_to_id=assignee)
+        event(c, wid, None if auto else p, "assigned", "zone", "assigned", assigned_to_id=assignee,
+              rule=route.get("route_rule") if auto else None)
     return wid, number
+
+
+def route_zone(request, p, area_zone, ward_zone, ward_no, wanted):
+    """geo-admin: the zone an order goes to. Head office's chosen zone wins (it can still send to any zone); else the
+    zone of the finding's WARD (the Gazette list); else (no ward) the area's zone, as before. A zonal office makes orders
+    only for findings in its own zone."""
+    org = request.app.state.org
+    if wanted is not None:
+        return target_zone(request, p, area_zone, wanted)
+    if ward_zone:
+        if p.role == "zonal" and ward_zone != p.zone_id:
+            raise HTTPException(422, f"This finding lies in Ward {ward_no}, {(org.zones.get(ward_zone) or {}).get('name')} zone: "
+                                     "that zone's office or Head office makes its work order.")
+        return ward_zone
+    return area_zone
+
+
+def plan_route(c, request, p, zone, ward, dept_id, assignee):
+    """who an order goes to: the person a zonal office chose, else the automatic rule (autoroute.choose)"""
+    ward_id, _, ward_no, rule = ward
+    if assignee is not None:
+        name = field_user(c, assignee, zone, dept_id)
+        return {"assignee": assignee, "assignee_name": name, "auto": False, "ward_id": ward_id,
+                "route_rule": f"chosen by {p.name}", "needs_person": None}
+    org = request.app.state.org
+    if is_unassigned_zone(org, zone):
+        return {"assignee": None, "assignee_name": None, "auto": False, "ward_id": ward_id, "route_rule": None,
+                "needs_person": None}
+    ch = autoroute.choose(c, org, zone, ward_id, ward_no, rule, dept_id)
+    return {**ch, "auto": ch["assignee"] is not None, "ward_id": ward_id}
 
 
 def _bundle(request, slug):
@@ -485,7 +528,8 @@ def wo_meta(request: Request):
 @router.get("/workorders")
 def wo_list(request: Request, status: Optional[str] = None, department: Optional[str] = None, zone: Optional[str] = None,
             assignee: Optional[int] = None, overdue_only: bool = Query(False, alias="overdue"), area: Optional[str] = None,
-            object_type: Optional[str] = None, object_id: Optional[str] = None, page: int = 1, page_size: int = 50):
+            object_type: Optional[str] = None, object_id: Optional[str] = None, page: int = 1, page_size: int = 50,
+            ward: Optional[str] = None, needs_person: bool = False):
     """the user's work orders (Head office its corporation, Zonal office its zone, Field the ones assigned to it), filtered,
     with counts by status, department and zone plus overdue (over everything the user may see, not the filters)"""
     p = auth.need_principal(request)
@@ -512,6 +556,10 @@ def wo_list(request: Request, status: Optional[str] = None, department: Optional
         w.append("w.object_id = %(oid)s"); args["oid"] = object_id
     if overdue_only:
         w.append("w.status not in ('closed', 'no_issue') and w.due_date < %(today)s")
+    if ward:                                                 # geo-admin: the ward filter
+        w.append("w.ward_id = %(ward)s"); args["ward"] = ward
+    if needs_person:                                         # geo-admin: the zonal office's "Needs a person" list
+        w.append("w.status = 'zone' and w.assigned_to is null")
     args["today"] = today()
     page, page_size = max(1, page), max(1, min(page_size, 200))
     with _pool(request).connection() as c:
@@ -521,18 +569,23 @@ def wo_list(request: Request, status: Optional[str] = None, department: Optional
                            order by (w.status in ('closed', 'no_issue')), w.due_date, array_position(array['High','Medium','Low'], w.priority), w.id
                            limit %(lim)s offset %(off)s""", {**args, "lim": page_size, "off": (page - 1) * page_size}).fetchall()
         counts = cur.execute(f"""select w.status, w.department, w.zone_id, count(*) as n,
-                                       count(*) filter (where w.status not in ('closed', 'no_issue') and w.due_date < %(today)s) as late
+                                       count(*) filter (where w.status not in ('closed', 'no_issue') and w.due_date < %(today)s) as late,
+                                       count(*) filter (where w.status = 'zone' and w.assigned_to is null) as needs
                                 from work_orders w where {base} group by 1, 2, 3""", args).fetchall()
+        by_ward = cur.execute(f"""select wd.id, wd.number, count(*) as n from work_orders w join wards wd on wd.id = w.ward_id
+                                 where {base} group by 1, 2 order by 2""", args).fetchall()
     org = request.app.state.org
-    by_status, by_dept, by_zone, late = {}, {}, {}, 0
+    by_status, by_dept, by_zone, late, needs = {}, {}, {}, 0, 0
     for r in counts:
+        needs += r["needs"]
         by_status[r["status"]] = by_status.get(r["status"], 0) + r["n"]
         by_dept[r["department"]] = by_dept.get(r["department"], 0) + r["n"]
         by_zone[r["zone_id"]] = by_zone.get(r["zone_id"], 0) + r["n"]
         late += r["late"]
     return {"offline": False, "total": total, "page": page, "page_size": page_size,
             "rows": [public(request, r) for r in rows],
-            "counts": {"total": sum(by_status.values()), "overdue": late,
+            "counts": {"total": sum(by_status.values()), "overdue": late, "needs_person": needs,
+                       "by_ward": [{"id": r["id"], "number": r["number"], "name": f"Ward {r['number']}", "n": r["n"]} for r in by_ward],
                        "by_status": [{"id": k, "label": v, "n": by_status.get(k, 0)} for k, v in STATUS_LABEL.items()],
                        "by_department": [{"id": d["id"], "name": d["name"], "n": by_dept.get(d["id"], 0)} for d in depts(request).all()],
                        "by_zone": [{"id": z, "name": (org.zones.get(z) or {}).get("name", z), "n": n} for z, n in sorted(by_zone.items())]},
@@ -583,7 +636,7 @@ def wo_create(body: CreateIn, request: Request):
     p = auth.need_principal(request)
     audit.note(request, area=body.area, object_kind=body.object_type, object_ref=body.object_id)
     no_person_for_head(p, body.assigned_to)
-    zone = target_zone(request, p, _area_zone(request, p, body.area), body.zone_id)
+    area_zone = _area_zone(request, p, body.area)
     s, b = _bundle(request, body.area)
     obj = resolve(s, b, body.object_type, body.object_id)
     D = depts(request)
@@ -591,18 +644,22 @@ def wo_create(body: CreateIn, request: Request):
     due = _due(D, dept, body.due_date)
     try:
         with _pool(request).connection() as c:
+            ward = autoroute.finding_ward(c, body.area, body.object_type, body.object_id)
+            zone = route_zone(request, p, area_zone, ward[1], ward[2], body.zone_id)
             dup = open_order(c, body.area, body.object_type, body.object_id)
             if dup:
                 raise HTTPException(409, f"{dup[1]} is already open for this object (one open work order per object).")
-            if body.assigned_to is not None:
-                field_user(c, body.assigned_to, zone, dept["id"])
+            route = plan_route(c, request, p, zone, ward, dept["id"], body.assigned_to)
             wid, number = insert_order(c, request, p, body.area, zone, dept, obj, body.object_type, body.object_id,
-                                       body.assigned_to, due, test=is_test(request, p))
+                                       route["assignee"], due, test=is_test(request, p), route=route)
             r = _row(c, wid)
     except psycopg.errors.UniqueViolation:
         raise HTTPException(409, "This object already has an open work order (one open work order per object).") from None
     audit.note(request, object_type="work_order", object_id=str(wid), label=label_of(r), department=dept["id"], kind=r["kind"],
-               assigned_to=r["assigned_name"], zone_name=(request.app.state.org.zones.get(zone) or {}).get("name"))
+               assigned_to=r["assigned_name"], zone_name=(request.app.state.org.zones.get(zone) or {}).get("name"),
+               ward=f"Ward {ward[2]}" if ward[2] else None, route_rule=r.get("route_rule"),
+               rule=("the one active Field user of the order's zone and department who covers the finding's ward"
+                     if route["auto"] else route.get("needs_person")))
     return {"offline": False, **public(request, r)}
 
 
@@ -623,14 +680,16 @@ def wo_bulk(body: BulkIn, request: Request):
     p = auth.need_principal(request)
     audit.note(request, area=body.area)
     no_person_for_head(p, body.assigned_to)
-    zone = target_zone(request, p, _area_zone(request, p, body.area), body.zone_id)
+    area_zone = _area_zone(request, p, body.area)
+    zone = target_zone(request, p, area_zone, body.zone_id) if body.zone_id else area_zone
     s, b = _bundle(request, body.area)
     D = depts(request)
+    org = request.app.state.org
     plan, skipped, seen = [], [], set()
     with _pool(request).connection() as c:
         assignee_dept = None
         if body.assigned_to is not None:
-            field_user(c, body.assigned_to, zone)
+            field_user(c, body.assigned_to, p.zone_id if p.role == "zonal" else zone)
             assignee_dept = c.execute("select department from users where id = %s", (body.assigned_to,)).fetchone()[0]
         for it in body.items:
             key = (it.object_type, it.object_id)
@@ -647,37 +706,55 @@ def wo_bulk(body: BulkIn, request: Request):
             if dup:
                 skipped.append({**it.model_dump(), "reason": f"{dup[1]} is already open", "why": "duplicate", "existing": dup[1]})
                 continue
-            plan.append((it, obj, dept))
-        if assignee_dept is not None and any(d["id"] != assignee_dept for _, _, d in plan):
-            other = next(d for _, _, d in plan if d["id"] != assignee_dept)
+            # geo-admin: each finding goes to the zone of its own ward, and to the person covering that ward
+            ward = autoroute.finding_ward(c, body.area, it.object_type, it.object_id)
+            try:
+                z = route_zone(request, p, area_zone, ward[1], ward[2], body.zone_id)
+            except HTTPException as e:
+                skipped.append({**it.model_dump(), "reason": e.detail, "why": "other_zone"})
+                continue
+            plan.append((it, obj, dept, z, ward))
+        if assignee_dept is not None and any(d["id"] != assignee_dept for _, _, d, _, _ in plan):
+            other = next(d for _, _, d, _, _ in plan if d["id"] != assignee_dept)
             raise HTTPException(422, f"Some of these go to {other['name']}, but the person chosen works in "
                                      f"{auth.DEPARTMENT_NAME.get(assignee_dept, assignee_dept)}. Create them without "
                                      "“assign all to”, or choose one department.")
-        by_dept = {}
-        for _, _, d in plan:
+        by_dept, by_zone, routes = {}, {}, []
+        for it, o, d, z, ward in plan:
             by_dept[d["id"]] = by_dept.get(d["id"], 0) + 1
+            by_zone[z] = by_zone.get(z, 0) + 1
+            routes.append(plan_route(c, request, p, z, ward, d["id"], body.assigned_to))
         out = {"offline": False, "preview": body.preview, "area": body.area, "zone_id": zone,
-               "zone_name": (request.app.state.org.zones.get(zone) or {}).get("name"), "will_create": len(plan),
+               "zone_name": (org.zones.get(zone) or {}).get("name"), "will_create": len(plan),
+               "by_zone": [{"id": z, "name": (org.zones.get(z) or {}).get("name"), "n": n} for z, n in sorted(by_zone.items())],
+               "auto_assigned": sum(1 for r in routes if r["auto"]),
+               "needs_person": sum(1 for r in routes if not r["assignee"]),
                "by_department": [{"id": d["id"], "name": d["name"], "n": by_dept[d["id"]],
                                   "due_date": _due(D, d, body.due_date).isoformat()} for d in D.all() if d["id"] in by_dept],
                "skipped": skipped,
                "skipped_duplicates": sum(1 for x in skipped if x["why"] == "duplicate"),
                "skipped_nothing": sum(1 for x in skipped if x["why"] == "nothing_to_act_on"),
+               "skipped_other_zone": sum(1 for x in skipped if x["why"] == "other_zone"),
                "items": [{"object_type": it.object_type, "object_id": it.object_id, "title": o["title"], "street": o["street"],
-                          "department": d["id"], "priority": o["priority"]} for it, o, d in plan[:200]]}
+                          "department": d["id"], "priority": o["priority"], "zone": (org.zones.get(z) or {}).get("name"),
+                          "ward": f"Ward {w[2]}" if w[2] else None, "route_rule": rt["route_rule"],
+                          "assigned_to": rt["assignee_name"]}
+                         for (it, o, d, z, w), rt in list(zip(plan, routes))[:200]]}
         if body.preview:
             audit.skip(request)                               # a preview is not an action
             return out
         created = []
         try:
-            for it, obj, dept in plan:
-                wid, number = insert_order(c, request, p, body.area, zone, dept, obj, it.object_type, it.object_id,
-                                           body.assigned_to, _due(D, dept, body.due_date), test=is_test(request, p))
-                created.append({"id": wid, "number": number})
+            for (it, obj, dept, z, ward), rt in zip(plan, routes):
+                wid, number = insert_order(c, request, p, body.area, z, dept, obj, it.object_type, it.object_id,
+                                           rt["assignee"], _due(D, dept, body.due_date), test=is_test(request, p), route=rt)
+                created.append({"id": wid, "number": number, "route_rule": rt["route_rule"]})
         except psycopg.errors.UniqueViolation:
             raise HTTPException(409, "Another officer created a work order for one of these objects just now. "
                                      "Open the preview again.") from None
     audit.note(request, count=len(created), by_department={d["id"]: d["n"] for d in out["by_department"]},
+               auto_assigned=out["auto_assigned"], needs_person=out["needs_person"],
+               routed=[f"{x['number']}: {x['route_rule'] or 'with zone'}" for x in created][:40],
                skipped_duplicates=out["skipped_duplicates"], skipped_nothing=out["skipped_nothing"],
                first=created[0]["number"] if created else None, last=created[-1]["number"] if created else None)
     return {**out, "created": created}
@@ -1079,7 +1156,9 @@ def wo_assign(wid: int, body: AssignIn, request: Request):
         name = field_user(c, body.user_id, r["zone_id"], r["department"]) if body.user_id is not None else None
         to = "assigned" if body.user_id is not None else "zone"
         c.execute("""update work_orders set assigned_to = %s, assigned_by = %s, assigned_at = case when %s::int is null then null
-                     else now() end, status = %s, updated_at = now() where id = %s""", (body.user_id, p.id, body.user_id, to, wid))
+                     else now() end, status = %s, updated_at = now(), route_rule = %s, needs_person = %s where id = %s""",
+                  (body.user_id, p.id, body.user_id, to, f"chosen by {p.name}" if body.user_id is not None else None,
+                   None if body.user_id is not None else f"Assignment cleared by {p.name}. Choose a person.", wid))
         event(c, wid, p, "assigned" if body.user_id is not None else "unassigned", r["status"], to, assigned_to_id=body.user_id,
               reassigned_from_id=r["assigned_to"] if r["assigned_to"] and r["assigned_to"] != body.user_id else None)
         r2 = _row(c, wid)
@@ -1104,16 +1183,23 @@ def wo_zone(wid: int, body: ZoneIn, request: Request):
     if zone == r["zone_id"] and r["status"] != "open":
         raise HTTPException(409, f"It is already with {(org.zones.get(zone) or {}).get('name')} zone.")
     with _pool(request).connection() as c:
-        c.execute("""update work_orders set zone_id = %s, status = 'zone', zone_assigned_by = %s, zone_assigned_at = now(),
-                     assigned_to = null, assigned_by = null, assigned_at = null, updated_at = now() where id = %s""",
-                  (zone, p.id, wid))
+        # geo-admin: in the new zone the ward + department rule runs again (the finding's ward does not change)
+        ward = autoroute.finding_ward(c, r["area_slug"], r["object_type"], r["object_id"])
+        rt = plan_route(c, request, p, zone, ward, r["department"], None)
+        c.execute("""update work_orders set zone_id = %s, status = %s, zone_assigned_by = %s, zone_assigned_at = now(),
+                     assigned_to = %s, assigned_by = null, assigned_at = case when %s::int is null then null else now() end,
+                     updated_at = now(), ward_id = %s, route_rule = %s, needs_person = %s where id = %s""",
+                  (zone, "assigned" if rt["assignee"] else "zone", p.id, rt["assignee"], rt["assignee"], ward[0],
+                   rt["route_rule"], rt["needs_person"], wid))
         event(c, wid, p, "sent_to_zone", r["status"], "zone", zone=(org.zones.get(zone) or {}).get("name"),
               from_zone=(org.zones.get(r["zone_id"]) or {}).get("name") if r["status"] != "open" else None,
               cleared_assignee_id=r["assigned_to"])
+        if rt["assignee"]:
+            event(c, wid, None, "assigned", "zone", "assigned", assigned_to_id=rt["assignee"], rule=rt["route_rule"])
         r2 = _row(c, wid)
     audit.note(request, zone_name=(org.zones.get(zone) or {}).get("name"),
                from_zone=(org.zones.get(r["zone_id"]) or {}).get("name") if r["status"] != "open" else None,
-               cleared_assignee=r["assigned_name"])
+               cleared_assignee=r["assigned_name"], route_rule=rt["route_rule"], assigned_to=rt["assignee_name"])
     return {"offline": False, **public(request, r2)}
 
 

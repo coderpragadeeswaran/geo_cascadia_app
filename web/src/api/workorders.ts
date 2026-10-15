@@ -28,6 +28,9 @@ export interface WorkOrder {
   gps: { lat: number; lon: number; accuracy_m: number | null } | null
   notice_no: string | null; notice_date: string | null; objection_due: string | null; closed_at: string | null; demo: boolean
   check: string
+  /** geo-admin: the finding's ward; how the order was routed ("auto: Ward 29 · Revenue" | "chosen by …"); why it needs a person */
+  ward_id?: string | null; ward_number?: number | null; ward_name?: string | null; route_rule?: string | null; auto?: boolean
+  needs_person?: string | null
 }
 export interface TimelineEvent { id: number; at: string; who: string | null; action: string; label: string; from: WoStatus | null; to: WoStatus | null
   from_label: string | null; to_label: string | null; details: Record<string, unknown> }
@@ -42,8 +45,11 @@ export type WoAction = 'route' | 'assign' | 'due' | 'visit' | 'notice_drafted' |
 export interface WoDetail extends WorkOrder { timeline: TimelineEvent[]; plan: WoPlan | null; next: WoAction[] }
 export interface Count { id: string; label?: string; name?: string; n: number }
 export interface WoList { total: number; page: number; page_size: number; rows: WorkOrder[]; scope: string; scope_name: string | null
-  counts: { total: number; overdue: number; by_status: Count[]; by_department: Count[]; by_zone: Count[] } }
+  counts: { total: number; overdue: number; by_status: Count[]; by_department: Count[]; by_zone: Count[]
+    /** geo-admin: the zonal office's "Needs a person" list; orders by ward */
+    needs_person?: number; by_ward?: (Count & { number: number })[] } }
 export interface WoFilters { status?: string; department?: string; zone?: string; assignee?: string; overdue?: boolean; area?: string
+  ward?: string; needs_person?: boolean
   object_type?: string; object_id?: string; page?: number; page_size?: number }
 export interface MapOrder { id: number; number: string; department: string; department_name: string; kind_label: string; object_type: WoObject
   object_id: string; street: string | null; lat: number; lon: number; title: string; priority: string; status: WoStatus; status_label: string
@@ -55,10 +61,13 @@ export interface NoticeDoc { zone_id: string; zone_name: string; corporation_nam
   objection_days: number; today: string; rows: NoticeRow[]; department: string }
 export interface BulkPreview { preview: boolean; area: string; zone_id: string; zone_name: string | null; will_create: number
   by_department: { id: string; name: string; n: number; due_date: string }[]
-  skipped: { object_type: WoObject; object_id: string; reason: string; why: 'duplicate' | 'nothing_to_act_on'; existing?: string }[]
-  skipped_duplicates: number; skipped_nothing: number
-  items: { object_type: WoObject; object_id: string; title: string; street: string | null; department: string; priority: string }[]
-  created?: { id: number; number: string }[] }
+  skipped: { object_type: WoObject; object_id: string; reason: string; why: 'duplicate' | 'nothing_to_act_on' | 'other_zone'; existing?: string }[]
+  skipped_duplicates: number; skipped_nothing: number; skipped_other_zone?: number
+  /** geo-admin: each finding goes to the zone of its ward; how many are assigned automatically / need a person */
+  by_zone?: { id: string; name: string | null; n: number }[]; auto_assigned?: number; needs_person?: number
+  items: { object_type: WoObject; object_id: string; title: string; street: string | null; department: string; priority: string
+    zone?: string | null; ward?: string | null; route_rule?: string | null; assigned_to?: string | null }[]
+  created?: { id: number; number: string; route_rule?: string | null }[] }
 
 const qs = (f: WoFilters) => new URLSearchParams(Object.entries(f).filter(([, v]) => v !== undefined && v !== '' && v !== false)
   .map(([k, v]) => [k, String(v)])).toString()

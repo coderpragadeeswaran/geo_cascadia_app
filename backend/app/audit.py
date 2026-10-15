@@ -69,6 +69,11 @@ ACTIONS = {
     ("GET", "/workorders/notices.pdf"): ("workorder.notices_export", None, None),
     ("GET", "/workorders/notices.xlsx"): ("workorder.notices_export", None, None),
     ("POST", "/audit/verify"): ("audit.verify", None, None),
+    # geo-admin: Field users' wards, a password change, the Platform admin's actions
+    ("PUT", "/org/users/{user_id}/wards"): ("settings.user_wards", "user", "user_id"),
+    ("POST", "/auth/password"): ("auth.password", None, None),
+    ("GET", "/platform/corporations"): ("platform.list", None, None),
+    ("POST", "/platform/cities"): ("platform.add_city", "corporation", None),
 }
 AREA_PARAMS = ("slug", "area")
 
@@ -89,6 +94,8 @@ VERB = {
     "workorder.visit": "recorded the field visit for", "workorder.due": "changed the due date of",
     "workorder.photo": "opened the field photo of", "workorder.notices_draft": "drafted notices",
     "access": "tried to",
+    "settings.user_wards": "set the wards of the user", "auth.password": "changed their password",
+    "platform.list": "listed the corporations", "platform.add_city": "added the city",
 }
 ACTION_LABEL = {
     "auth.login": "Sign-in", "auth.logout": "Sign-out", "auth.session_expired": "Session expired",
@@ -107,6 +114,8 @@ ACTION_LABEL = {
     "workorder.status": "Work order: status", "workorder.due": "Work order: due date",
     "workorder.photo": "Work order: field photo", "workorder.notices_draft": "Notices: drafted",
     "workorder.notices_export": "Notices: download",
+    "settings.user_wards": "Settings: a Field user's wards", "auth.password": "Password change",
+    "platform.list": "Platform: list corporations", "platform.add_city": "Platform: add a city",
 }
 DECISION = {"approve": "approved", "reject": "rejected", "appeal": "sent back"}
 # what a refused request was trying to do (route -> plain words); anything else is named by its method + route
@@ -297,6 +306,8 @@ class AuditLog:
                         details.setdefault("label", lab)
             except Exception:                                    # noqa: BLE001 - a label is a nicety, never a failure
                 pass
+        if not row["area_corporation_id"] and ev.get("object_corporation"):
+            row["area_corporation_id"] = ev["object_corporation"]       # geo-admin: e.g. the corporation a city added
         row["details"] = clean(details)
         return row
 
@@ -447,7 +458,8 @@ def build_event(scope, code):
           "object_type": extra.pop("object_type", otype),
           "object_id": extra.pop("object_id", pp.get(id_param) if id_param else None),
           "area": area, "review_event_id": extra.pop("review_event_id", None),
-          "client_hash": app.state.audit.address.hash(client[0] if client else None), "details": extra,
+          "client_hash": app.state.audit.address.hash(client[0] if client else None),
+          "object_corporation": extra.pop("object_corporation", None), "details": extra,
           "is_test": is_test_request(scope, p)}
     if code >= 400:
         ev["details"].setdefault("status", code)
