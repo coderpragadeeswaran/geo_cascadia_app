@@ -35,8 +35,10 @@ export const staticUrl = (key: string, v: EvidenceView, size = '640x640') =>
  *  (11 px) whatever size the photo is shown at */
 export const PhotoScale = createContext(1)
 
-export function EvidencePhoto({ view, label, crosshair, className, children, swap, aim }: {
+export function EvidencePhoto({ view, label, crosshair, className, children, swap, aim, plain }: {
   view: EvidenceView; label?: string; crosshair?: boolean; className?: string; children?: React.ReactNode
+  /** D72: the Field app: no angles or technical notes on or under the photo */
+  plain?: boolean
   /** D60: the answer the caller already has (evidence API); omitted = asked here */
   swap?: { served?: boolean | null; current?: CurrentPhoto | null; date?: string | null }
   /** D60: what a current photo is aimed at when the stored one is gone (else the same heading) */
@@ -44,7 +46,7 @@ export function EvidencePhoto({ view, label, crosshair, className, children, swa
   const { data: cfg } = useConfig()
   const sw = usePhotoSwap(view, aim, swap)
   const shown: EvidenceView = shownView(sw, view)
-  const note = swapNote(sw)
+  const note = plain ? null : swapNote(sw)
   const fig = useRef<HTMLElement>(null)
   const [w, setW] = useState(640)
   useEffect(() => {
@@ -66,7 +68,7 @@ export function EvidencePhoto({ view, label, crosshair, className, children, swa
           onLoad={() => setState({ src, s: 'ok' })} onError={() => setState({ src, s: 'error' })} referrerPolicy="strict-origin-when-cross-origin" />
       )}
       {s === 'loading' && <div className="t-small absolute inset-0 flex animate-pulse items-center justify-center bg-white/5 text-white/60" role="status">Loading the Street View photo…</div>}
-      {s === 'nokey' && <div className="t-small absolute inset-0 flex flex-col items-center justify-center gap-2 px-6 text-center text-white/70"><ImageOff className="size-5" /> Street View photos need the Google Maps browser key (not set on the API)</div>}
+      {s === 'nokey' && <div className="t-small absolute inset-0 flex flex-col items-center justify-center gap-2 px-6 text-center text-white/70"><ImageOff className="size-5" /> Street View photos can’t be shown on this server.</div>}
       {s === 'error' && <div className="t-small absolute inset-0 flex flex-col items-center justify-center gap-2 text-white/70"><ImageOff className="size-5" /> No Street View image for this view</div>}
       {s === 'gone' && <div className="t-small absolute inset-0 flex flex-col items-center justify-center gap-2 px-6 text-center text-white/75"><ImageOff className="size-5" /> No Street View photo available here any more</div>}
       {s === 'ok' && sw.state === 'swapped' && (
@@ -85,7 +87,7 @@ export function EvidencePhoto({ view, label, crosshair, className, children, swa
         </svg>
       )}
       <figcaption className="t-data absolute inset-x-0 bottom-0 flex items-end justify-between gap-2 px-2.5 pb-1.5 pt-6 text-[13px] text-white/85" style={{ background: 'linear-gradient(transparent, rgb(0 0 0 / 0.72))' }}>
-        <span>{sw.state === 'swapped' ? `${Math.round(shown.heading)}°` : sw.state === 'none' ? '' : label ?? ''}</span><span className="shrink-0">Imagery © Google</span>
+        <span>{sw.state === 'swapped' ? (plain ? 'Current photo' : `${Math.round(shown.heading)}°`) : sw.state === 'none' ? '' : label ?? ''}</span><span className="shrink-0">Imagery © Google</span>
       </figcaption>
     </figure>
   )

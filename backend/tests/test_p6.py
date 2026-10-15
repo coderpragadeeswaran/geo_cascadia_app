@@ -15,7 +15,7 @@ import pytest
 from app.settings import ROOT
 from conftest import real_claimable
 
-POLY = {"type": "Polygon", "coordinates": [[[77.3425, 11.1080], [77.3440, 11.1080], [77.3440, 11.1092], [77.3425, 11.1080]]]}
+POLY = {"type": "Polygon", "coordinates": [[[76.9600, 11.0300], [76.9615, 11.0300], [76.9615, 11.0312], [76.9600, 11.0300]]]}
 BIG = {"type": "Polygon", "coordinates": [[[77.30, 11.10], [77.32, 11.10], [77.32, 11.12], [77.30, 11.12], [77.30, 11.10]]]}
 ORIGINALS = ["ward29", "trichy_bharathidasan_salai", "tiruppur_uthukuli_road"]
 REPLAY = os.path.join(ROOT, "data", "areas", "tiruppur_uthukuli_road")

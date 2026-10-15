@@ -1,15 +1,16 @@
 /** Explore top bar on the map scrim (docs/DESIGN.md): wordmark · area · the ask bar · Analyse · status · worker · 3D · layers. */
 import { useQueryClient } from '@tanstack/react-query'
 import { useMap } from '@vis.gl/react-google-maps'
-import { Check, ChevronDown, CloudOff, Crosshair, LogOut } from 'lucide-react'
-import { signOut, useCan, useMe } from '@/api/auth'
+import { Check, ChevronDown, CloudOff, Crosshair } from 'lucide-react'
+import { useCan } from '@/api/auth'
 import { useActiveJobs, useAreas } from '@/api/queries'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { Tip } from '@/components/ui/tooltip'
 import { deviceWord, shortArea, stageLine, stageShort } from '@/lib/labels'
 import { cn, plural } from '@/lib/utils'
 import { flyToArea } from '@/map/MapView'
-import { useUi } from '@/store/ui'
+import { usePanel, useUi } from '@/store/ui'
+import { AccountMenu } from './AccountMenu'
 import { AskBar } from './AskBar'
 import { LayerPanel } from './LayerPanel'
 
@@ -23,7 +24,6 @@ export function TopBar() {
         <AreaSwitcher />
       </div>
       {!analyse && !drive ? <AskBar /> : <div className="flex-1" />}
-      <SignedIn />
       <nav className="flex shrink-0 items-center gap-1" aria-label="Map actions">
         <AnalyseButton />
         <OfflineBadge />
@@ -31,8 +31,15 @@ export function TopBar() {
         <ThreeD />
         <LayerPanel />
       </nav>
+      <Account />
     </header>
   )
+}
+
+/** D72: the account menu at the far right; with a side panel open it keeps its badge and drops the name (fits 1366 px) */
+function Account() {
+  const panel = usePanel()
+  return <AccountMenu compact={!!panel} className="-mr-2" />
 }
 
 function AreaSwitcher() {
@@ -47,7 +54,7 @@ function AreaSwitcher() {
     <DropdownMenu onOpenChange={(o) => { if (o) qc.invalidateQueries({ queryKey: ['areas'] }) }}>
       <DropdownMenuTrigger asChild>
         <button className="btn -ml-1 max-w-[300px] px-1.5" aria-label="Switch area">
-          <span className="t-title truncate text-ink" style={{ fontSize: 18 }}>{cur ? shortArea(cur.name) : 'Loading…'}</span>
+          <span className="t-title truncate text-ink" style={{ fontSize: 18 }}>{cur ? shortArea(cur.name) : areas && !areas.length ? 'No areas yet' : 'Loading…'}</span>
           <ChevronDown className="ink3" />
         </button>
       </DropdownMenuTrigger>
@@ -64,26 +71,6 @@ function AreaSwitcher() {
         ))}
       </DropdownMenuContent>
     </DropdownMenu>
-  )
-}
-
-/** D69: who is signed in and Sign out. D70 fix: two short lines (name; role · zone) that keep their width when a side
- *  panel narrows the bar (the ask bar gives way instead), so the name and role always show; the full line on hover. */
-function SignedIn() {
-  const u = useMe().data?.user
-  const qc = useQueryClient()
-  if (!u) return null
-  const full = `Signed in as ${u.name} · ${u.role_label} · ${u.zone_name ?? u.corporation_name}`
-  return (
-    <span className="flex shrink-0 items-center gap-1" aria-label={full}>
-      <span className="flex max-w-[210px] flex-col leading-[1.15]" title={full}>
-        <b className="truncate text-[14.5px] font-[560] text-ink">{u.name}</b>
-        <span className="t-small ink2 truncate" style={{ fontSize: 13 }}>{u.role_label}{u.zone_name ? ` · ${u.zone_name}` : ''}</span>
-      </span>
-      <Tip label={`Sign out (${u.name})`}>
-        <button className="btn btn-icon" aria-label="Sign out" onClick={() => signOut(qc)}><LogOut /></button>
-      </Tip>
-    </span>
   )
 }
 

@@ -183,10 +183,16 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
         return {"maps_js_key": settings.maps_browser_key, "map_id": settings.map_id, "offline": not D.db_online}
 
     @app.get("/mapdata", tags=["meta"])
-    def map_data_status():
+    def map_data_status(request: Request):
         """D53: the cities whose OpenStreetMap roads / buildings and Microsoft footprints are held locally (PostGIS), with
-        their snapshot dates and the attribution to show. Outside them the app asks OpenStreetMap's servers (30-day cache)."""
-        return {"offline": False, **mapdata.status()}
+        their snapshot dates and the attribution to show. Outside them the app asks OpenStreetMap's servers (30-day cache).
+        D72: a signed-in user gets its own corporation's city only."""
+        out = mapdata.status()
+        p = auth.current(request)
+        if p is not None and p.role in ("head", "zonal"):
+            city = (request.app.state.org.corps.get(p.corporation_id) or {}).get("city")
+            out = {**out, "cities": [c for c in out.get("cities") or [] if c.get("city") == city]}
+        return {"offline": False, **out}
 
     @app.get("/model-card", tags=["meta"])
     def model_card(D: Data = Depends(get_data)):

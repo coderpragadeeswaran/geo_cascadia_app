@@ -3,7 +3,7 @@
  *  tables. Fetched as a blob so a failure is said in words instead of opening an error page. */
 import { ChevronDown, Download, Loader2 } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
-import { API_URL } from '@/api/client'
+import { API_URL, plainError } from '@/api/client'
 import { cn } from '@/lib/utils'
 
 type Kind = 'pdf' | 'xlsx' | 'geojson' | 'shp.zip'
@@ -37,7 +37,7 @@ export function ReportButton({ area, street, className, compact = false }: { are
     try {
       const q = street ? `?street=${encodeURIComponent(street)}` : ''
       const r = await fetch(`${API_URL}/areas/${encodeURIComponent(area)}/report.${kind}${q}`, { credentials: 'include' })   // D69: the session cookie
-      if (!r.ok) throw new Error(r.status >= 500 ? 'server error' : `the API answered ${r.status}`)
+      if (!r.ok) throw new Error(plainError((await r.json().catch(() => ({})))?.detail, r.status))
       const name = /filename="([^"]+)"/.exec(r.headers.get('content-disposition') ?? '')?.[1] ?? `report.${kind}`
       const url = URL.createObjectURL(await r.blob())
       const a = document.createElement('a')
@@ -48,7 +48,7 @@ export function ReportButton({ area, street, className, compact = false }: { are
       a.remove()
       setTimeout(() => URL.revokeObjectURL(url), 10_000)
     } catch (e) {
-      setErr(e instanceof TypeError ? 'The API is not reachable.' : `Couldn’t make the report (${(e as Error).message}).`)
+      setErr(e instanceof TypeError ? 'The server isn’t answering. Try again in a moment.' : `Couldn’t make the report. ${(e as Error).message}`)
     } finally {
       setBusy(null)
     }

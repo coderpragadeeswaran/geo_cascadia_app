@@ -1,5 +1,7 @@
-/** P7.5 guided tour: seven short steps in plain words, on the real data (CLAUDE.md §9.5): the key numbers → a building
- *  → Review → Analyse a street → Jobs → Trust (Gate 1 "Not verified") → done. Started from the ? button on the rail;
+/** P7.5 guided tour: short steps in plain words, on the real data (CLAUDE.md §9.5): the key numbers → a building
+ *  → Review → Work orders → Analyse a street → Jobs → Trust (Gate 1 "Not verified") → done. D72: per role, only the
+ *  steps of pages the role can open (Zonal office: no Analyse, Jobs or Trust step; Field has its own 3-step tour in
+ *  its app). Started from the ? button on the rail;
  *  opens by itself once, on the first visit (localStorage gc.tourSeen). Skippable at every step; Esc closes; ← → and
  *  Enter step through. Each step only reads what exists: with no area, no building, no worker or no model card it says
  *  so instead of failing. */
@@ -8,6 +10,7 @@ import { AnimatePresence, motion } from 'framer-motion'
 import { X } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { create } from 'zustand'
+import { useCan, useMe, type Can } from '@/api/auth'
 import { useActiveJobs, useAreas, useModelCard } from '@/api/queries'
 import type { AnyProps } from '@/api/types'
 import { kpis } from '@/lib/derive'
@@ -30,7 +33,8 @@ export const useTour = create<{ step: number | null; start: () => void; close: (
 }))
 
 type Ctx = ReturnType<typeof useCtx>
-interface Step { id: string; title: string; target?: string; /** 'right': top right, clear of a bottom sheet */ place?: 'right'; enter: (c: Ctx) => void; body: (c: Ctx) => React.ReactNode }
+interface Step { id: string; title: string; target?: string; /** 'right': top right, clear of a bottom sheet */ place?: 'right'
+  /** D72: shown only to a role that may open it */ need?: keyof Can; enter: (c: Ctx) => void; body: (c: Ctx) => React.ReactNode }
 
 const SHOWCASE = 'ward29'
 
@@ -47,7 +51,8 @@ function useCtx() {
     .sort((a, b) => a.id.localeCompare(b.id))[0] ?? records?.buildings[0] ?? null
   const bProps: AnyProps | null = building ? propsFor(props, 'building', building.id) : null
   const g1 = (mc as { gate1_position?: { status?: string } } | undefined)?.gate1_position
-  return { map, areas, cur, records, detail, building, bProps, worker: jobsError ? null : jobs?.worker ?? null, jobsKnown: !!jobs, g1 }
+  const role = useMe().data?.user?.role ?? null
+  return { map, areas, cur, records, detail, building, bProps, worker: jobsError ? null : jobs?.worker ?? null, jobsKnown: !!jobs, g1, role }
 }
 
 const STEPS: Step[] = [
@@ -81,12 +86,19 @@ const STEPS: Step[] = [
       : <>Clicking a building shows the Street View photo with its box, what was read and the register entry. This area has no building to show yet.</>,
   },
   {
-    id: 'review', title: 'A person has the last word',
+    id: 'review', title: 'A person has the last word', need: 'review',
     enter: () => { const ui = useUi.getState(); ui.select(null); ui.go('review') },
-    body: () => <>Anything uncertain waits here. Approve it (<span className="kbd">A</span>), reject it (<span className="kbd">R</span>) or appeal with a note or photo (<span className="kbd">E</span>); <span className="kbd">J</span> / <span className="kbd">K</span> move between items. Every decision is kept in a history and can be undone. It asks your name once, so the history says who decided.</>,
+    body: () => <>Anything uncertain waits here. Approve it (<span className="kbd">A</span>), reject it (<span className="kbd">R</span>) or appeal with a note or photo (<span className="kbd">E</span>); <span className="kbd">J</span> / <span className="kbd">K</span> move between items. Every decision is kept in a history under your name and can be undone.</>,
   },
   {
-    id: 'analyse', title: 'Analyse a new street', target: '[data-tour="analyse"]', place: 'right',
+    id: 'orders', title: 'From a finding to a site visit', need: 'workorders',
+    enter: () => { const ui = useUi.getState(); ui.select(null); ui.go('workorders') },
+    body: (c) => c.role === 'head'
+      ? <>A finding becomes a work order for a department. Head office sends it to a <b>zone</b>; that zone’s office assigns it to one of its field staff of the same department, who checks it on site with a photo. You see who has it at every step.</>
+      : <>Work orders sent to your zone wait here. Assign each one to your field staff of the order’s department (Revenue, Electrical or Town Planning); they record what they found on site, with a photo.</>,
+  },
+  {
+    id: 'analyse', title: 'Analyse a new street', target: '[data-tour="analyse"]', place: 'right', need: 'analyse',
     enter: () => { const ui = useUi.getState(); ui.go('explore'); ui.setAnalyse(true) },
     body: (c) => (
       <>
@@ -98,12 +110,12 @@ const STEPS: Step[] = [
     ),
   },
   {
-    id: 'jobs', title: 'Every analysis in one list',
+    id: 'jobs', title: 'Every analysis in one list', need: 'jobs',
     enter: () => { const ui = useUi.getState(); ui.setAnalyse(false); ui.go('jobs') },
     body: () => <>The original areas and every street analysed from the app, with status, time taken and cost. A running analysis shows its progress here and on the map.</>,
   },
   {
-    id: 'trust', title: 'How far to trust it',
+    id: 'trust', title: 'How far to trust it', need: 'trust',
     enter: () => useUi.getState().go('trust', 'gate1'),
     body: (c) => (
       <>
@@ -117,11 +129,15 @@ const STEPS: Step[] = [
   {
     id: 'done', title: 'That’s the tour',
     enter: () => useUi.getState().go('explore'),
-    body: () => <>Under the Hood (left rail) explains every step the analysis took, with real examples. Press <span className="kbd">?</span> at the bottom of the rail to see this tour again; <span className="kbd">Ctrl</span> <span className="kbd">K</span> searches and asks questions.</>,
+    body: (c) => <>{c.role === 'head' ? <>Under the Hood (left rail) explains every step the analysis took, with real examples. </> : <>Audit (left rail) shows who did what in your zone. </>}Press <span className="kbd">?</span> at the bottom of the rail to see this tour again; <span className="kbd">Ctrl</span> <span className="kbd">K</span> searches and asks questions.</>,
   },
 ]
 
-export const TOUR_STEPS = STEPS.length
+/** D72: the steps this role can open */
+function useSteps() {
+  const can = useCan()
+  return STEPS.filter((s) => !s.need || can[s.need])
+}
 
 /** the outline drawn around a step's target element (follows it while panels animate) */
 function useTargetRect(sel: string | undefined) {
@@ -148,8 +164,11 @@ export function Tour() {
   const ctx = useCtx()
   const ctxRef = useRef(ctx)
   ctxRef.current = ctx
+  const STEPS = useSteps()
+  const stepsRef = useRef(STEPS)
+  stepsRef.current = STEPS
   const next = useRef<HTMLButtonElement>(null)
-  const s = step == null ? null : STEPS[step]
+  const s = step == null ? null : STEPS[step] ?? null
   const rect = useTargetRect(s?.target)
 
   // first visit: open once, after the opening flight, on Explore only
@@ -162,7 +181,7 @@ export function Tour() {
 
   useEffect(() => {
     if (step == null) return
-    STEPS[step].enter(ctxRef.current)
+    stepsRef.current[step]?.enter(ctxRef.current)
     const t = setTimeout(() => next.current?.focus(), 60)
     return () => clearTimeout(t)
   }, [step])
@@ -173,7 +192,7 @@ export function Tour() {
     if (cur == null) return
     const n = cur + d
     if (n < 0) return
-    if (n >= STEPS.length) finish(); else to(n)
+    if (n >= stepsRef.current.length) finish(); else to(n)
   }
   const goRef = useRef(go)
   goRef.current = go

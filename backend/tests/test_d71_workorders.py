@@ -15,6 +15,7 @@ W29 = "ward29"
 HEAD, HEAD_T = "pytest.head.ccmc", "pytest.head.tcmc"
 ZN, ZS = "pytest.zonal.north", "pytest.zonal.south"
 FN, FN2, FS = "pytest.field.north", "pytest.field.north2", "pytest.field.south"
+FE, FT = "pytest.field.north.elec", "pytest.field.north.tp"      # D72: North's Electrical / Town Planning Field users
 
 
 def jpeg(text="pytest field photo"):
@@ -102,7 +103,7 @@ def test_roles_and_zones_for_every_action(online, wo):
     assert r.status_code == 200, r.text
     a = r.json()
     assert a["number"].startswith("WO-N-") and a["zone_name"] == "North" and a["department"] == "revenue"
-    assert a["status"] == "open" and a["due_date"] == (today() + timedelta(days=7)).isoformat()
+    assert a["status"] == "zone" and a["due_date"] == (today() + timedelta(days=7)).isoformat()   # D72: with the zone office
     r = create(online, HEAD, wo, kind="gap")
     assert r.status_code == 200 and r.json()["department"] == "electrical"
     assert r.json()["due_date"] == (today() + timedelta(days=14)).isoformat()
@@ -113,11 +114,12 @@ def test_roles_and_zones_for_every_action(online, wo):
     assert online.as_user(ZN).get(f"/workorders/{wid}").status_code == 200
     for u in (ZS, HEAD_T, FN, FN2):
         assert online.as_user(u).get(f"/workorders/{wid}").status_code == 403, u
-    # assign: only Head / Zonal, only to an active Field user of the order's zone
+    # assign (D72): only the zonal office of the order's zone, only to an active Field user of that zone and department
     assert online.as_user(FN).post(f"/workorders/{wid}/assign", json={"user_id": fn}).status_code == 403
     assert online.as_user(ZS).post(f"/workorders/{wid}/assign", json={"user_id": fn}).status_code == 403
-    assert online.as_user(HEAD).post(f"/workorders/{wid}/assign", json={"user_id": fs}).status_code == 403   # South user
-    assert online.as_user(HEAD).post(f"/workorders/{wid}/assign", json={"user_id": uid(online, ZN)}).status_code == 422
+    assert online.as_user(HEAD).post(f"/workorders/{wid}/assign", json={"user_id": fn}).status_code == 403  # Head: zones only
+    assert online.as_user(ZN).post(f"/workorders/{wid}/assign", json={"user_id": fs}).status_code == 403    # South user
+    assert online.as_user(ZN).post(f"/workorders/{wid}/assign", json={"user_id": uid(online, ZN)}).status_code == 422
     r = online.as_user(ZN).post(f"/workorders/{wid}/assign", json={"user_id": fn})
     assert r.status_code == 200 and r.json()["status"] == "assigned" and r.json()["assigned_to"]["id"] == fn
     # Field: sees only its own; the visit only by the assignee; never Head / Zonal
@@ -201,8 +203,12 @@ def test_bulk_preview_then_create(online, wo):
 
 
 # ------------------------------------------------------------------------------------------------ status transitions
-def _assigned(online, wo, kind="no_record", user=FN):
-    r = create(online, HEAD, wo, kind=kind, assigned_to=uid(online, user))
+def _assigned(online, wo, kind="no_record", user=None):
+    """D72: Head office sends it to North; North's zonal office assigns its Field user of the order's department"""
+    r = create(online, HEAD, wo, kind=kind)
+    assert r.status_code == 200 and r.json()["status"] == "zone", r.text
+    user = user or (FE if kind in ("gap", "asset") else FN)
+    r = online.as_user(ZN).post(f"/workorders/{r.json()['id']}/assign", json={"user_id": uid(online, user)})
     assert r.status_code == 200 and r.json()["status"] == "assigned", r.text
     return r.json()["id"]
 
@@ -221,7 +227,7 @@ def test_status_transitions(online, wo):
     r = visit(online, FN, wid)
     assert r.status_code == 200 and r.json()["status"] == "visited" and r.json()["field_result"] == "confirmed"
     assert visit(online, FN, wid).status_code == 409                            # visited twice
-    assert online.as_user(HEAD).post(f"/workorders/{wid}/assign", json={"user_id": uid(online, FN2)}).status_code == 409
+    assert online.as_user(ZN).post(f"/workorders/{wid}/assign", json={"user_id": uid(online, FN2)}).status_code == 409
     assert st(wid, "fixed").status_code == 409
     r = st(wid, "notice_drafted")
     assert r.status_code == 200 and r.json()["notice_no"].startswith("RN-N-")
@@ -229,9 +235,9 @@ def test_status_transitions(online, wo):
     assert st(wid, "no_issue").status_code == 409
     assert st(wid, "closed").status_code == 200
     assert online.as_user(HEAD).patch(f"/workorders/{wid}", json={"due_date": (today() + timedelta(days=9)).isoformat()}).status_code == 409
-    assert online.as_user(HEAD).post(f"/workorders/{wid}/assign", json={"user_id": None}).status_code == 409
+    assert online.as_user(ZN).post(f"/workorders/{wid}/assign", json={"user_id": None}).status_code == 409
     tl = online.as_user(HEAD).get(f"/workorders/{wid}").json()["timeline"]
-    assert [e["action"] for e in tl] == ["created", "assigned", "visited", "notice_drafted", "closed"]
+    assert [e["action"] for e in tl] == ["created", "sent_to_zone", "assigned", "visited", "notice_drafted", "closed"]
     # a result other than "confirmed" never becomes a notice; it closes as "no issue found"
     wid = _assigned(online, wo)
     assert visit(online, FN, wid, result="not_found").status_code == 200
@@ -239,16 +245,19 @@ def test_status_transitions(online, wo):
     assert st(wid, "no_issue").json()["status"] == "no_issue"
     # Electrical: visited -> fixed -> closed; never a notice
     wid = _assigned(online, wo, kind="gap")
-    assert visit(online, FN, wid).status_code == 200
+    assert visit(online, FE, wid).status_code == 200
     assert st(wid, "notice_drafted").status_code == 409
     assert st(wid, "fixed").json()["status"] == "fixed"
     assert st(wid, "closed").json()["status"] == "closed"
     # Town Planning (optional, extra floor / use change): visited -> closed
     r = online.as_user(HEAD).post("/workorders", json={"area": W29, "object_type": "building", "department": "town_planning",
-                                                       "object_id": take(wo, "extra_floor"), "assigned_to": uid(online, FN)})
+                                                       "object_id": take(wo, "extra_floor")})
     assert r.status_code == 200 and r.json()["department"] == "town_planning" and r.json()["kind"] == "extra_floor"
     wid = r.json()["id"]
-    assert visit(online, FN, wid, result="different").status_code == 200
+    assert online.as_user(ZN).post(f"/workorders/{wid}/assign", json={"user_id": uid(online, FT)}).status_code == 200
+    r = online.as_user(FT).post(f"/workorders/{wid}/visit", data={"result": "different", "details": '{"floors": 3}'},
+                                files={"photo": ("visit.jpg", jpeg(), "image/jpeg")})
+    assert r.status_code == 200 and r.json()["field_details"] == {"floors": 3}
     assert st(wid, "fixed").status_code == 409 and st(wid, "notice_drafted").status_code == 409
     assert st(wid, "closed").json()["status"] == "closed"
     assert online.as_user(HEAD).post(f"/workorders/{wid}/status", json={"to": "visited"}).status_code == 422
@@ -299,8 +308,8 @@ def test_notice_list_only_confirmed_and_visited(online, wo):
     nf = _assigned(online, wo)
     el = _assigned(online, wo, kind="gap")
     waiting = _assigned(online, wo)
-    for wid, res in ((ok, "confirmed"), (nf, "not_found"), (el, "confirmed")):
-        assert visit(online, FN, wid, result=res).status_code == 200
+    for wid, res, who in ((ok, "confirmed", FN), (nf, "not_found", FN), (el, "confirmed", FE)):
+        assert visit(online, who, wid, result=res).status_code == 200
     doc = online.as_user(ZN).get("/workorders/notices").json()
     ids = [r["id"] for r in doc["rows"]]
     assert ok in ids and nf not in ids and el not in ids and waiting not in ids

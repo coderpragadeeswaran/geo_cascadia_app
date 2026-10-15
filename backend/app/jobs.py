@@ -26,7 +26,7 @@ from shapely.geometry import mapping, shape
 from shapely.ops import transform
 from shapely.validation import explain_validity
 
-from . import audit, loader, mapdata, minimap, planest, streetpick, views
+from . import audit, auth, loader, mapdata, minimap, planest, streetpick, views
 from .store import Data, OfflineError
 
 log = logging.getLogger("geo_cascadia")
@@ -146,6 +146,55 @@ def _get_job(c, job_id):
     return _job(r)
 
 
+def job_corp(request, j):
+    """D72: the corporation a job belongs to: the one recorded when it was started (input.corporation_id), else its
+    area's, else the city box holding its click / first polygon point (jobs started before D72)"""
+    inp = j.get("input") or {}
+    if inp.get("corporation_id"):
+        return inp["corporation_id"]
+    org = request.app.state.org
+    if j.get("area_slug"):
+        z = auth.area_zone(request, j["area_slug"])
+        if z:
+            return org.corp_of(z)
+    pt = inp.get("click") or {}
+    if pt.get("lat") is None and (inp.get("polygon") or {}).get("coordinates"):
+        lo, la = inp["polygon"]["coordinates"][0][0][:2]
+        pt = {"lat": la, "lon": lo}
+    if pt.get("lat") is not None:
+        for city, s, w, n, e in org.cities:
+            if s <= pt["lat"] <= n and w <= pt["lon"] <= e:
+                return next((c["id"] for c in org.corps.values() if c["city"] == city), None)
+    return None
+
+
+def other_corporation(request, j):
+    """D72: is this job another corporation's (for the signed-in Head office)? A job whose corporation can't be known
+    (an old job with no place, no area and no corporation recorded) is no one else's: it stays visible."""
+    p = auth.current(request)
+    if p is None or p.role != "head":
+        return False
+    c = job_corp(request, j)
+    return c is not None and c != p.corporation_id
+
+
+def own_job(request, j):
+    """D72: Head office sees and acts on its own corporation's analyses only (another corporation's: 404, as if absent)"""
+    if other_corporation(request, j):
+        raise HTTPException(404, "This analysis was not found.")
+    return j
+
+
+def _own_worker(request, w):
+    """the worker light names the street only when the job is this user's corporation's"""
+    p = auth.current(request)
+    job = w.get("job")
+    if job and p is not None and p.role == "head" and job.get("corporation_id") != p.corporation_id:
+        return {**w, "job": {"id": None, "street": None, "stage": job.get("stage"), "done": None, "total": None,
+                             "other_corporation": True}}
+    return w
+
+
 def _slugify(text, job_id):
     base = re.sub(r"[^a-z0-9]+", "_", (text or "area").lower()).strip("_")[:40] or "area"
     return f"{base}_{job_id[:6]}"
@@ -210,7 +259,9 @@ class EstimateIn(BaseModel):
 @router.post("/jobs/preview", tags=["jobs"])
 def job_preview(body: ClickIn, request: Request, D: Data = Depends(get_data)):
     """Resolve a map click to the street it lands on (no job created) — for the confirm sheet. The estimate comes from
-    the real camera plan (P7.2): planning starts here in the background; poll GET /jobs/plan-estimate/{key}."""
+    the real camera plan (P7.2): planning starts here in the background; poll GET /jobs/plan-estimate/{key}.
+    D72: only inside the user's own corporation (403 "This street is outside <City> Corporation.")."""
+    auth.need_in_city(request, [(body.lat, body.lon)])
     try:
         res = pick_street(request.app.state.settings, D, body.lat, body.lon, pending_ok=True)
     except streetpick.Pending as p:
@@ -246,6 +297,7 @@ class PlanIn(BaseModel):
 def job_plan_estimate(body: PlanIn, request: Request, D: Data = Depends(get_data)):
     """Start (or join) the real-planner estimate for the street under {lat, lon}, or for a trimmed stretch of it.
     Same job polygon as POST /jobs would store. Returns {key, status, estimate?}."""
+    auth.need_in_city(request, [(body.lat, body.lon)])                  # D72
     pick = pick_street(request.app.state.settings, D, body.lat, body.lon)
     if body.include_elsewhere:
         pick = streetpick.with_elsewhere(pick)
@@ -269,6 +321,17 @@ def job_create(body: JobIn, request: Request, D: Data = Depends(get_data)):
     settings = request.app.state.settings
     if not D.db_online and not D.probe():
         raise OfflineError("offline data mode — read only (jobs need the database)")
+    # D72: Analyse only inside the user's own corporation; the job remembers that corporation and who started it, so
+    # the new area is tagged to it (zone "Unassigned" until Head office sets it)
+    if body.polygon is not None:
+        try:
+            ring = (body.polygon.get("coordinates") or [[]])[0]
+            pts = [(float(la), float(lo)) for lo, la, *_ in ring]
+        except (TypeError, ValueError, AttributeError):
+            raise HTTPException(422, "polygon must be a GeoJSON Polygon") from None
+    else:
+        pts = [(body.lat, body.lon)] if body.lat is not None and body.lon is not None else []
+    me = auth.need_in_city(request, pts) if pts else auth.need_principal(request)
     job_id = str(uuid.uuid4())
     if body.polygon is not None:
         try:
@@ -299,6 +362,7 @@ def job_create(body: JobIn, request: Request, D: Data = Depends(get_data)):
     else:
         raise HTTPException(422, "give {lat, lon} or {polygon}")
     inp["slug"] = _slugify(inp["name"], job_id)
+    inp["corporation_id"], inp["started_by"] = me.corporation_id, me.username
     # P7.2: this job's cost cap (the worker pauses above it) and the rates behind the confirm sheet's estimate, so the
     # worker's check prices the plan the same way
     inp["cost_cap_usd"] = body.cost_cap_usd if body.cost_cap_usd is not None else settings.job_cost_cap_usd
@@ -337,7 +401,9 @@ def job_list(request: Request, active: bool = False, limit: int = 50, D: Data = 
             return [_job(r) for r in c.execute(f"select {JOB_COLS} from jobs j left join areas a on a.id = j.area_id "
                                                f"{where} order by j.created_at desc limit %s", (max(1, min(limit, 200)),))]
     jobs, off = D.read(fn)
-    return {"offline": off, "jobs": jobs, "worker_online": worker_online(request.app), "worker": worker_status(request.app)}
+    jobs = [j for j in jobs if not other_corporation(request, j)]          # D72: only this corporation's analyses
+    return {"offline": off, "jobs": jobs, "worker_online": worker_online(request.app),
+            "worker": _own_worker(request, worker_status(request.app))}
 
 
 class ClearIn(BaseModel):
@@ -363,7 +429,8 @@ def job_clear_test(body: ClearIn, request: Request, D: Data = Depends(get_data))
             ids = [str(r[0]) for r in c.execute(TEST_JOB_SQL)]
             if body.ids is not None:
                 ids = [i for i in ids if i in set(body.ids)]
-            jobs = [_get_job(c, i) for i in ids]
+            jobs = [j for j in (_get_job(c, i) for i in ids) if not other_corporation(request, j)]   # D72: its own only
+            ids = [j["id"] for j in jobs]
         if not body.dry_run:
             for jb in jobs:
                 if jb["area_slug"]:
@@ -384,7 +451,7 @@ def job_get(job_id: str, request: Request, D: Data = Depends(get_data)):
     """One job, with the confirm sheet's planner estimate stored when it was queued (an estimate, not a measurement)."""
     def fn(s):
         with s.pool.connection() as c:
-            return _get_job(c, job_id)
+            return own_job(request, _get_job(c, job_id))
     job = D.write(fn)
     # P7.2: the planner estimate stored with the job (jobs created before P7.2 have none)
     return {"offline": False, "job": job, "worker_online": worker_online(request.app),
@@ -396,7 +463,7 @@ def job_minimap(job_id: str, request: Request, D: Data = Depends(get_data)):
     """D39: the Jobs page's mini-map: roads around the requested stretch and, once analysed, its camera stops."""
     def fn(s):
         with s.pool.connection() as c:
-            return _get_job(c, job_id)
+            return own_job(request, _get_job(c, job_id))
     job = D.write(fn)
     slug = job.get("area_slug")
     bundle, _ = D.read(lambda s: s.bundle(slug)) if slug else (None, False)
@@ -412,7 +479,7 @@ def job_cancel(job_id: str, request: Request, D: Data = Depends(get_data)):
     live worker (queued, paused, interrupted) is cancelled at once."""
     def fn(s):
         with s.pool.connection() as c:
-            j = _get_job(c, job_id)
+            j = own_job(request, _get_job(c, job_id))
             audit.note(request, street=j.get("street"))                 # D70
             if j["status"] not in ("queued", "running", "expired_token", "needs_approval"):
                 raise HTTPException(409, f"job is already {j['status'].replace('_', ' ')}")
@@ -431,7 +498,7 @@ def job_remove(job_id: str, request: Request, D: Data = Depends(get_data)):
     removed by deleting the area; queued / running / paused jobs are cancelled first."""
     def fn(s):
         with s.pool.connection() as c:
-            j = _get_job(c, job_id)
+            j = own_job(request, _get_job(c, job_id))
             audit.note(request, street=j.get("street"))                 # D70
             # also a finished job whose area was deleted before deleting took the job with it (D35 F8)
             if (j["status"] not in REMOVABLE and j["status"] != "done") or j["area_slug"]:
@@ -475,7 +542,7 @@ def job_approve(job_id: str, request: Request, D: Data = Depends(get_data)):
     """A person accepts a job's cost estimate: it goes back to the queue with the cost cap lifted for this job."""
     def fn(s):
         with s.pool.connection() as c:
-            j = _get_job(c, job_id)
+            j = own_job(request, _get_job(c, job_id))
             audit.note(request, street=j.get("street"))                 # D70
             if j["status"] != "needs_approval":
                 raise HTTPException(409, f"job is {j['status'].replace('_', ' ')}, not waiting for approval")
@@ -490,7 +557,7 @@ def job_retry(job_id: str, request: Request, D: Data = Depends(get_data)):
     resumed claim and continues from the progress it saved on Drive (photos already bought are not fetched again)."""
     def fn(s):
         with s.pool.connection() as c:
-            j = _get_job(c, job_id)
+            j = own_job(request, _get_job(c, job_id))
             audit.note(request, street=j.get("street"))                 # D70
             if not j["retryable"]:          # failed with an error: not cancelled, not "no Street View", no area
                 raise HTTPException(409, f"job is {j['display_status'].replace('_', ' ')}: only a failed job can be retried")
@@ -511,8 +578,9 @@ def job_retry(job_id: str, request: Request, D: Data = Depends(get_data)):
 
 @router.get("/worker/status", tags=["worker"])
 def worker_status_public(request: Request):
-    """For the app's top bar: is a worker connected, on which device, and which street it is analysing."""
-    return {"offline": False, **worker_status(request.app)}
+    """For the app's top bar: is a worker connected, on which device, and which street it is analysing (D72: the street
+    only when it is this corporation's)."""
+    return {"offline": False, **_own_worker(request, worker_status(request.app))}
 
 
 # ------------------------------------------------------------------------------------------------ worker
@@ -578,7 +646,8 @@ def _seen(request, worker_id, device=None, job=None):
 def _job_brief(j):
     if j and j["input"].get("hidden"):
         return ""                                     # D64: a hidden job is not named in the top bar
-    return {"id": j["id"], "street": j["street"], "stage": j["stage"], "done": j["done"], "total": j["total"]} if j else None
+    return {"id": j["id"], "street": j["street"], "stage": j["stage"], "done": j["done"], "total": j["total"],
+            "corporation_id": (j["input"] or {}).get("corporation_id")} if j else None
 
 
 @router.post("/worker/next", tags=["worker"], dependencies=[Depends(worker_auth)])
@@ -830,11 +899,23 @@ def worker_result(request: Request, job: str = Form(...), files: List[UploadFile
                 shutil.rmtree(tmp, ignore_errors=True)
         with s.pool.connection() as c:
             res = loader.load_area(c, folder, slug=slug, source_job_id=j["id"])
+            # D72: the new area belongs to the corporation of the person who started it, zone "Unassigned" until Head
+            # office sets it in Settings (an area already placed keeps its zone)
+            corp = j["input"].get("corporation_id")
+            tagged = bool(corp) and c.execute(
+                """insert into area_zones (area_slug, zone_id) select %s, z.id from zones z
+                   where z.corporation_id = %s and z.name = 'Unassigned' on conflict (area_slug) do nothing returning zone_id""",
+                (slug, corp)).fetchone() is not None
             c.execute("""update jobs set status = 'done', stage = 'done', area_id = %s, finished_at = now(), heartbeat_at = now(),
                          message = null, is_test = is_test or %s where id = %s""",
                       (res["area_id"], bool(wr.get("replay_of")), j["id"]))
             out = _get_job(c, j["id"])
         s.invalidate(slug)
+        if tagged:
+            org = request.app.state.org
+            org.load(s.pool)
+            org.fallback.pop(slug, None)
+            org.write_file()
         _osm_tags_later(s, request.app.state.settings, slug)
         from . import boxchoice                                  # D62: which box is "this building" (display only)
         boxchoice.write_later(folder, os.path.join(request.app.state.settings.data_dir, "cache", "p45_overpass"), log)

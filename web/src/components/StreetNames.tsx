@@ -49,7 +49,7 @@ export function StreetNames({ slug }: { slug: string }) {
   }
   return (
     <div>
-      <p className="t-small ink2">{n ? `${n} of ${data.streets.length} streets have more than one name in our sources.` : `All ${data.streets.length} streets have one name in our sources.`}{' '}
+      <p className="t-small ink2">{n ? `${n} of ${data.streets.length} streets have more than one name in our sources.` : data.streets.length === 1 ? 'The street has one name in our sources.' : `All ${data.streets.length} streets have one name in our sources.`}{' '}
         <button className="link" onClick={() => setAll(!all)}>{all ? 'Show only mismatches' : 'Show all streets'}</button></p>
       {err && <p className="t-small mt-1" style={{ color: 'var(--ns-no-record)' }}>{err}</p>}
       <ul className="mt-3 space-y-4">

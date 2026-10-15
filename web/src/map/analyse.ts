@@ -14,7 +14,14 @@ import { mainLine, slice } from './trim'
 const FIND_LIMIT_MS = 30_000          // give up looking for the street after this long
 const DETAILS_LIMIT_MS = 90_000       // a street shown without its full name / length keeps updating this long
 const ASK_TIMEOUT_MS = 10_000          // one ask (the server waits ≤ 4 s)
-export type PickError = { kind: 'busy' | 'no_road' | 'offline' | 'other'; message: string }
+export type PickError = { kind: 'busy' | 'no_road' | 'offline' | 'outside' | 'other'; message: string }
+/** D72: the signed-in Head office's corporation (its city box, w s e n): a click outside it is answered here, without
+ *  asking the server (which refuses it too) */
+let city: { box: [number, number, number, number]; name: string } | null = null
+export const setAnalyseCity = (c: typeof city) => { city = c }
+export const outsideCity = (lat: number, lng: number) =>
+  !!city && !(lng >= city.box[0] && lng <= city.box[2] && lat >= city.box[1] && lat <= city.box[3])
+export const outsideMessage = () => `This street is outside ${city?.name ?? 'your'} Corporation.`
 export const BUSY = 'Map server is busy — try again in a minute.'
 const sleep = (ms: number, signal: AbortSignal) => new Promise<void>((res) => {
   const t = setTimeout(res, ms)
@@ -68,6 +75,11 @@ export const useAnalyse = create<AnalyseState>((set, get) => ({
     const mine = new AbortController()
     ctrl = mine
     const t0 = performance.now()
+    if (outsideCity(lat, lng)) {                                  // D72: never analysed outside the corporation
+      ctrl = null
+      set({ clickAt: { lat, lng }, loading: false, startedAt: null, preview: null, error: { kind: 'outside', message: outsideMessage() } })
+      return
+    }
     // a click on the street already shown keeps its trim; another street starts untrimmed
     set({ clickAt: { lat, lng }, loading: true, startedAt: t0, error: null })
     try {
@@ -108,6 +120,7 @@ export const useAnalyse = create<AnalyseState>((set, get) => ({
         : err.status === 503 || err.status === 504 ? { kind: 'busy', message: err.offline ? 'Offline: looking up streets needs the server.' : BUSY }
           : err.status === 422 ? { kind: 'no_road', message: 'No road here. Point at a street with a blue line and click.' }
             : err.status === 0 ? { kind: 'offline', message: 'The server is not reachable.' }
+              : err.status === 403 ? { kind: 'outside', message: err.message.replace(/^Not allowed:\s*/, '') }
               : err.status >= 500 ? { kind: 'other', message: 'Couldn’t prepare this street — server error.' }
                 : { kind: 'other', message: err.message } })
     } finally {

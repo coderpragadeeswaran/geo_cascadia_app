@@ -12,11 +12,13 @@ export function OsmShopsSummary({ area }: { area: string | null }) {
   return (
     <>
       <p className="text-[17px]">Our camera found <b className="font-[600]">{plural(n.camera, 'business', 'businesses')}</b>; OpenStreetMap lists <b className="font-[600]">{fmt.format(n.osm)}</b> along these streets.</p>
-      <dl className="t-small mt-2 grid max-w-[520px] grid-cols-[1fr_auto] gap-x-4 gap-y-1">
-        <dt>Near each other (within {sh.match_m} m, location only)</dt><dd className="t-data text-right">{fmt.format(n.matched)} <span className="ink3">({!n.matched ? 'none' : !n.matched_same_name ? 'names didn’t match' : `${fmt.format(n.matched_same_name)} with the same name`})</span></dd>
-        <dt>Seen by our camera, not in OpenStreetMap</dt><dd className="t-data text-right">{fmt.format(n.camera_only)}</dd>
-        <dt>In OpenStreetMap, not seen by our camera</dt><dd className="t-data text-right">{fmt.format(n.osm_only)}</dd>
-        <dt className="ink3">Other OpenStreetMap points left out (worship, schools, ATMs …)</dt><dd className="t-data ink3 text-right">{fmt.format(n.osm_other_points)}</dd>
+      {/* D72: label | number | note in their own columns (the note used to squeeze the labels into two lines) */}
+      <dl className="t-small mt-2 grid max-w-[760px] grid-cols-[minmax(0,1fr)_56px_minmax(0,220px)] items-baseline gap-x-4 gap-y-1">
+        <dt>Near each other (within {sh.match_m} m, location only)</dt><dd className="t-data m-0 text-right">{fmt.format(n.matched)}</dd>
+        <dd className="m-0 ink3">{!n.matched ? 'none' : !n.matched_same_name ? 'names didn’t match' : `${fmt.format(n.matched_same_name)} with the same name`}</dd>
+        <dt>Seen by our camera, not in OpenStreetMap</dt><dd className="t-data m-0 text-right">{fmt.format(n.camera_only)}</dd><dd className="m-0" />
+        <dt>In OpenStreetMap, not seen by our camera</dt><dd className="t-data m-0 text-right">{fmt.format(n.osm_only)}</dd><dd className="m-0" />
+        <dt className="ink3">Other OpenStreetMap points left out (worship, schools, ATMs …)</dt><dd className="t-data m-0 ink3 text-right">{fmt.format(n.osm_other_points)}</dd><dd className="m-0" />
       </dl>
       <p className="t-small ink2 mt-2">{sh.rule}</p>
       <p className="t-small ink3 mt-1">{sh.note} OpenStreetMap names looked up {sh.fetched?.slice(0, 10)}; point positions from the app's copy (snapshot {sh.osm_snapshot}). Ask “Businesses not in OpenStreetMap” to see them on the map.</p>

@@ -4,9 +4,14 @@ the system finds a likely issue -> an officer creates a work order for a departm
 within 15 days of the notice (the notice list shows that date). Departments: data/org/departments.json (editable; the
 names are to be confirmed with the corporation).
 
-Statuses: open -> assigned -> visited -> notice_drafted (Revenue) | fixed (Electrical) -> closed; no_issue = closed
-without action (from open / assigned / visited). "Overdue" is shown, never stored: past the due date (India time) and not
-closed / no issue found. One OPEN work order per object (a partial unique index in migration 016).
+Statuses: open -> zone -> assigned -> visited -> notice_drafted (Revenue) | fixed (Electrical) -> closed; no_issue =
+closed without action (from open / zone / assigned / visited). "Overdue" is shown, never stored: past the due date (India
+time) and not closed / no issue found. One OPEN work order per object (a partial unique index in migration 016).
+
+D72, the chain of a real corporation: Head office sends an order to a ZONE ("zone" = with the zonal office; "open" only
+while it waits for a zone, i.e. its area is still "Unassigned"); that zone's zonal office assigns it to one of ITS Field
+staff, and only to one whose department is the order's department (Revenue / Electrical / Town Planning). Head office
+never assigns a person, but sees who it went to; every re-route and re-assignment is an event and an audit row.
 
 Who may do what (auth.POLICY + the checks here): Head office any zone of its corporation, Zonal office its own zone:
 create (one, or in bulk with a preview), assign to a Field user of the order's zone, change the due date, draft notices,
@@ -35,11 +40,14 @@ from . import audit, auth, lighting, minimap, storage
 router = APIRouter(tags=["workorders"])
 IST = timezone(timedelta(hours=5, minutes=30))
 LOCK_KEY = 707101                      # pg_advisory_xact_lock: one writer at a time takes the next number
-STATUS_LABEL = {"open": "Open", "assigned": "Assigned", "visited": "Visited", "notice_drafted": "Notice drafted",
-                "fixed": "Fixed", "closed": "Closed", "no_issue": "No issue found"}
+STATUS_LABEL = {"open": "Waiting for a zone", "zone": "With zone office", "assigned": "Assigned", "visited": "Visited",
+                "notice_drafted": "Notice drafted", "fixed": "Fixed", "closed": "Closed", "no_issue": "No issue found"}
 STATUSES = list(STATUS_LABEL)
 CLOSED = ("closed", "no_issue")
 RESULT_LABEL = {"confirmed": "Confirmed", "not_found": "Not found", "different": "Different from the finding"}
+# D72: the quick choices behind "Different" (the Field app's step 2)
+DIFF_LABEL = {"more_floors": "more floors", "shop_to_house": "now a house (was a shop)",
+              "house_to_shop": "now a shop (was a house)", "bigger": "bigger building", "other": "other"}
 KIND_LABEL = {"not_in_register": "Not in the property register", "extra_floor": "More floors than recorded",
               "use_change": "Used differently than recorded", "bigger_area": "Bigger than the recorded area",
               "wrong_pin": "Register pin in the wrong place", "asset_not_in_register": "Not in the asset register",
@@ -48,7 +56,8 @@ KIND_LABEL = {"not_in_register": "Not in the property register", "extra_floor": 
 DISC_KIND = [("extra_floor", "extra_floor"), ("use_change", "use_change"), ("area_understated", "bigger_area"),
              ("location_shift", "wrong_pin")]
 PRIORITIES = ("High", "Medium", "Low")
-EVENT_WORDS = {"created": "Created", "assigned": "Assigned", "unassigned": "Assignment cleared", "visited": "Field visit recorded",
+EVENT_WORDS = {"created": "Created", "sent_to_zone": "Sent to zone", "assigned": "Assigned", "unassigned": "Assignment cleared",
+               "visited": "Field visit recorded",
                "notice_drafted": "Notice drafted", "fixed": "Marked fixed", "closed": "Closed", "no_issue": "Closed: no issue found",
                "due_changed": "Due date changed"}
 NOTICE_HEADER = "Draft — for officer review. Register data is synthetic (demo)."
@@ -134,9 +143,11 @@ def is_test(request, p):
 
 
 SELECT = """select w.*, ua.name as assigned_name, ua.title as assigned_title, ua.username as assigned_username,
-                   uc.name as created_name, uv.name as visited_name
+                   ua.department as assigned_department, uc.name as created_name, uv.name as visited_name,
+                   ub.name as assigned_by_name, uz.name as zone_assigned_by_name
             from work_orders w left join users ua on ua.id = w.assigned_to left join users uc on uc.id = w.created_by
-            left join users uv on uv.id = w.visited_by"""
+            left join users uv on uv.id = w.visited_by left join users ub on ub.id = w.assigned_by
+            left join users uz on uz.id = w.zone_assigned_by"""
 
 
 def overdue(r, on=None):
@@ -158,10 +169,14 @@ def public(request, r, on=None):
         "title": r["title"], "priority": r["priority"], "priority_source": r["priority_source"],
         "status": r["status"], "status_label": STATUS_LABEL[r["status"]], "overdue": overdue(r, on),
         "created_by": r["created_name"], "created_at": iso(r["created_at"]),
-        "assigned_to": ({"id": r["assigned_to"], "name": r["assigned_name"], "title": r["assigned_title"]}
-                        if r["assigned_to"] else None),
-        "assigned_at": iso(r["assigned_at"]), "due_date": iso(r["due_date"]),
+        "assigned_to": ({"id": r["assigned_to"], "name": r["assigned_name"], "title": r["assigned_title"],
+                         "department": r.get("assigned_department")} if r["assigned_to"] else None),
+        "assigned_at": iso(r["assigned_at"]), "assigned_by": r.get("assigned_by_name"),
+        "zone_assigned_by": r.get("zone_assigned_by_name"), "zone_assigned_at": iso(r.get("zone_assigned_at")),
+        "due_date": iso(r["due_date"]),
         "field_result": r["field_result"], "field_result_label": RESULT_LABEL.get(r["field_result"]),
+        "field_details": r.get("field_details"), "field_details_text": details_text(r.get("field_details")),
+        "question": question(r),
         "field_note": r["field_note"], "has_photo": bool(r["field_photo"]), "visited_by": r["visited_name"],
         "visited_at": iso(r["visited_at"]),
         "gps": ({"lat": r["gps_lat"], "lon": r["gps_lon"], "accuracy_m": r["gps_accuracy_m"]} if r["gps_lat"] is not None else None),
@@ -169,6 +184,30 @@ def public(request, r, on=None):
         "closed_at": iso(r["closed_at"]), "updated_at": iso(r["updated_at"]), "demo": r["demo"],
         "check": what_to_check(r),
     }
+
+
+def question(r):
+    """D72: the one question the Field app asks, in plain words (its answers: Yes / Not there / Different)"""
+    if r["object_type"] == "building":
+        return "Is this building here?"
+    if r["object_type"] == "asset":
+        return "Is this pole here?" if (r["title"] or "").startswith("Pole") else "Is this streetlight here?"
+    return "Is this stretch dark at night?"
+
+
+def details_text(d):
+    """'3 floors (1 more); now a shop (was a house); note: …' — the Different choices in plain words"""
+    if not d:
+        return None
+    out = []
+    if d.get("floors"):
+        out.append(f"{d['floors']} floor{'s' if d['floors'] != 1 else ''} seen")
+    for k in ("shop_to_house", "house_to_shop", "bigger"):
+        if d.get(k):
+            out.append(DIFF_LABEL[k])
+    if d.get("other"):
+        out.append(f"other: {d['other']}")
+    return "; ".join(out) or None
 
 
 def what_to_check(r):
@@ -334,14 +373,45 @@ def open_order(c, area, object_type, object_id):
                         and status not in ('closed', 'no_issue')""", (area, object_type, object_id)).fetchone()
 
 
-def field_user(c, user_id, zone_id):
-    """an active Field user of the order's zone (422 / 403 otherwise)"""
-    u = c.execute("select role, zone_id, active, name from users where id = %s", (user_id,)).fetchone()
+def field_user(c, user_id, zone_id, department=None):
+    """an active Field user of the order's zone and (D72) of the order's department (422 / 403 otherwise)"""
+    u = c.execute("select role, zone_id, active, name, department from users where id = %s", (user_id,)).fetchone()
     if not u or u[0] != "field" or not u[2]:
-        raise HTTPException(422, "assign to an active Field user")
+        raise HTTPException(422, "Assign it to an active Field user.")
     if u[1] != zone_id:
-        raise auth.forbidden("that Field user works in another zone.")
+        raise auth.forbidden("That Field user works in another zone.")
+    if department is not None and u[4] != department:
+        raise HTTPException(422, f"{u[3]} works in {auth.DEPARTMENT_NAME.get(u[4], 'another department')}; this work order "
+                                 f"is for {auth.DEPARTMENT_NAME.get(department, department)}. Choose someone from "
+                                 f"{auth.DEPARTMENT_NAME.get(department, department)}.")
     return u[3]
+
+
+def is_unassigned_zone(org, zone_id):
+    return (org.zones.get(zone_id) or {}).get("name") == "Unassigned"
+
+
+def target_zone(request, p, area_zone, wanted):
+    """D72: the zone an order goes to. Zonal office: its own zone (the area's). Head office: `wanted` (a zone of its
+    corporation, not "Unassigned") or the area's zone; an area still in "Unassigned" without `wanted` -> the order waits
+    at Head office ("open") until it is sent to a zone."""
+    org = request.app.state.org
+    if wanted is None:
+        return area_zone
+    if p.role != "head":
+        if wanted != p.zone_id:
+            raise auth.forbidden("A zonal office makes work orders for its own zone only.")
+        return wanted
+    if org.corp_of(wanted) != p.corporation_id:
+        raise auth.forbidden("That zone is outside your corporation.")
+    if is_unassigned_zone(org, wanted):
+        raise HTTPException(422, "Choose a zone (North, South, …), not “Unassigned”.")
+    return wanted
+
+
+def no_person_for_head(p, assignee):
+    if p.role == "head" and assignee is not None:
+        raise auth.forbidden("Head office sends a work order to a zone; the zonal office assigns its Field staff.")
 
 
 def _due(D, dept, due):
@@ -353,7 +423,9 @@ def _due(D, dept, due):
 
 
 def insert_order(c, request, p, area, zone_id, dept, obj, object_type, object_id, assignee, due, demo=False, test=False):
-    """one new order under the numbering lock: WO-<zone letter>-<next number of this corporation and letter>"""
+    """one new order under the numbering lock: WO-<zone letter>-<next number of this corporation and letter>.
+    D72: status "zone" (with the zonal office) once it has a real zone, "open" while its zone is "Unassigned",
+    "assigned" when the zonal office names its Field user at once."""
     org = request.app.state.org
     corp = org.corp_of(zone_id)
     letter = zone_letter(org, zone_id)
@@ -361,20 +433,25 @@ def insert_order(c, request, p, area, zone_id, dept, obj, object_type, object_id
     last = c.execute("""select max(substring(number from '([0-9]+)$')::int) from work_orders
                         where corporation_id = %s and number like %s""", (corp, f"WO-{letter}-%")).fetchone()[0]
     number = f"WO-{letter}-{(last or 0) + 1:04d}"
-    status = "assigned" if assignee else "open"
+    in_zone = not is_unassigned_zone(org, zone_id)
+    status = "assigned" if assignee else "zone" if in_zone else "open"
     kinds = obj["kinds"]
     kind = next((k for k in kinds if k in dept["kinds"]), kinds[0])
     wid = c.execute("""insert into work_orders (number, corporation_id, zone_id, area_slug, department, kind, findings,
                          object_type, object_id, street, lat, lon, title, priority, priority_source, status, created_by,
-                         assigned_to, assigned_by, assigned_at, due_date, demo, is_test)
+                         assigned_to, assigned_by, assigned_at, due_date, demo, is_test, zone_assigned_by, zone_assigned_at)
                        values (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s,
-                               case when %s::int is null then null else now() end, %s, %s, %s) returning id""",
+                               case when %s::int is null then null else now() end, %s, %s, %s, %s,
+                               case when %s then now() end) returning id""",
                     (number, corp, zone_id, area, dept["id"], kind, kinds, object_type, object_id, obj["street"], obj["lat"],
                      obj["lon"], obj["title"], obj["priority"], obj["priority_source"], status, getattr(p, "id", None),
-                     assignee, getattr(p, "id", None) if assignee else None, assignee, due, demo, test)).fetchone()[0]
+                     assignee, getattr(p, "id", None) if assignee else None, assignee, due, demo, test,
+                     getattr(p, "id", None) if in_zone else None, in_zone)).fetchone()[0]
     event(c, wid, p, "created", None, "open", department=dept["id"], kind=kind, due_date=due.isoformat(), demo=demo or None)
+    if in_zone:
+        event(c, wid, p, "sent_to_zone", "open", "zone", zone=(org.zones.get(zone_id) or {}).get("name"))
     if assignee:
-        event(c, wid, p, "assigned", "open", "assigned", assigned_to_id=assignee)
+        event(c, wid, p, "assigned", "zone", "assigned", assigned_to_id=assignee)
     return wid, number
 
 
@@ -390,10 +467,16 @@ def _bundle(request, slug):
 @router.get("/workorders/meta")
 def wo_meta(request: Request):
     """departments (data/org/departments.json), statuses, kinds and field results in plain words"""
-    auth.need_principal(request)
+    p = auth.need_principal(request)
     D = depts(request)
     doc = D.doc()
+    org = request.app.state.org
+    org.ensure(_pool(request))
+    # D72: the zones an order can be sent to (Head office: its corporation's, not "Unassigned"; Zonal office: its own)
+    zones = sorted((z for z in org.zones.values() if z["corporation_id"] == p.corporation_id and z["name"] != "Unassigned"
+                    and (p.role == "head" or z["id"] == p.zone_id)), key=lambda z: (z["ord"], z["name"]))
     return {"offline": False, "departments": D.all(), "confirm_with_corporation": doc.get("confirm_with_corporation", True),
+            "zones": [{"id": z["id"], "name": z["name"]} for z in zones],
             "statuses": [{"id": k, "label": v} for k, v in STATUS_LABEL.items()],
             "kinds": [{"id": k, "label": v} for k, v in KIND_LABEL.items()],
             "results": [{"id": k, "label": v} for k, v in RESULT_LABEL.items()], "today": today().isoformat()}
@@ -480,7 +563,8 @@ class ObjRef(BaseModel):
 class CreateIn(ObjRef):
     area: str = Field(max_length=80)
     department: Optional[str] = Field(None, description="revenue | electrical | town_planning; default: by the finding")
-    assigned_to: Optional[int] = Field(None, description="a Field user of the area's zone")
+    zone_id: Optional[str] = Field(None, description="Head office: the zone it goes to (default: the area's zone)")
+    assigned_to: Optional[int] = Field(None, description="Zonal office only: a Field user of its zone and the order's department")
     due_date: Optional[date] = Field(None, description="default: today + the department's due_days (7 Revenue, 14 Electrical)")
 
 
@@ -498,7 +582,8 @@ def wo_create(body: CreateIn, request: Request):
     object already has an open order (one open order per object)."""
     p = auth.need_principal(request)
     audit.note(request, area=body.area, object_kind=body.object_type, object_ref=body.object_id)
-    zone = _area_zone(request, p, body.area)
+    no_person_for_head(p, body.assigned_to)
+    zone = target_zone(request, p, _area_zone(request, p, body.area), body.zone_id)
     s, b = _bundle(request, body.area)
     obj = resolve(s, b, body.object_type, body.object_id)
     D = depts(request)
@@ -510,14 +595,14 @@ def wo_create(body: CreateIn, request: Request):
             if dup:
                 raise HTTPException(409, f"{dup[1]} is already open for this object (one open work order per object).")
             if body.assigned_to is not None:
-                field_user(c, body.assigned_to, zone)
+                field_user(c, body.assigned_to, zone, dept["id"])
             wid, number = insert_order(c, request, p, body.area, zone, dept, obj, body.object_type, body.object_id,
                                        body.assigned_to, due, test=is_test(request, p))
             r = _row(c, wid)
     except psycopg.errors.UniqueViolation:
         raise HTTPException(409, "This object already has an open work order (one open work order per object).") from None
     audit.note(request, object_type="work_order", object_id=str(wid), label=label_of(r), department=dept["id"], kind=r["kind"],
-               assigned_to=r["assigned_name"])
+               assigned_to=r["assigned_name"], zone_name=(request.app.state.org.zones.get(zone) or {}).get("name"))
     return {"offline": False, **public(request, r)}
 
 
@@ -525,7 +610,8 @@ class BulkIn(BaseModel):
     area: str = Field(max_length=80)
     items: List[ObjRef] = Field(max_length=500)
     department: Optional[str] = None
-    assigned_to: Optional[int] = None
+    zone_id: Optional[str] = Field(None, description="Head office: the zone they go to (default: the area's zone)")
+    assigned_to: Optional[int] = Field(None, description="Zonal office only")
     due_date: Optional[date] = None
     preview: bool = Field(True, description="true: only say what would be created (nothing is written)")
 
@@ -536,13 +622,16 @@ def wo_bulk(body: BulkIn, request: Request):
     skipped duplicates and objects with nothing to act on), then create in one transaction."""
     p = auth.need_principal(request)
     audit.note(request, area=body.area)
-    zone = _area_zone(request, p, body.area)
+    no_person_for_head(p, body.assigned_to)
+    zone = target_zone(request, p, _area_zone(request, p, body.area), body.zone_id)
     s, b = _bundle(request, body.area)
     D = depts(request)
     plan, skipped, seen = [], [], set()
     with _pool(request).connection() as c:
+        assignee_dept = None
         if body.assigned_to is not None:
             field_user(c, body.assigned_to, zone)
+            assignee_dept = c.execute("select department from users where id = %s", (body.assigned_to,)).fetchone()[0]
         for it in body.items:
             key = (it.object_type, it.object_id)
             if key in seen:
@@ -559,10 +648,16 @@ def wo_bulk(body: BulkIn, request: Request):
                 skipped.append({**it.model_dump(), "reason": f"{dup[1]} is already open", "why": "duplicate", "existing": dup[1]})
                 continue
             plan.append((it, obj, dept))
+        if assignee_dept is not None and any(d["id"] != assignee_dept for _, _, d in plan):
+            other = next(d for _, _, d in plan if d["id"] != assignee_dept)
+            raise HTTPException(422, f"Some of these go to {other['name']}, but the person chosen works in "
+                                     f"{auth.DEPARTMENT_NAME.get(assignee_dept, assignee_dept)}. Create them without "
+                                     "“assign all to”, or choose one department.")
         by_dept = {}
         for _, _, d in plan:
             by_dept[d["id"]] = by_dept.get(d["id"], 0) + 1
-        out = {"offline": False, "preview": body.preview, "area": body.area, "zone_id": zone, "will_create": len(plan),
+        out = {"offline": False, "preview": body.preview, "area": body.area, "zone_id": zone,
+               "zone_name": (request.app.state.org.zones.get(zone) or {}).get("name"), "will_create": len(plan),
                "by_department": [{"id": d["id"], "name": d["name"], "n": by_dept[d["id"]],
                                   "due_date": _due(D, d, body.due_date).isoformat()} for d in D.all() if d["id"] in by_dept],
                "skipped": skipped,
@@ -864,6 +959,8 @@ def _shape(request, r):
         rec = next((x for x in b["buildings"] if x["id"] == r["object_id"]), None)
         ring = ((rec or {}).get("footprint") or {}).get("polygon_latlon")
         out["object"] = {"type": "polygon", "ring": ring} if ring else {"type": "point", "lat": r["lat"], "lon": r["lon"]}
+        ds = [v.get("dist_m") for v in (((rec or {}).get("evidence") or {}).get("views") or []) if v.get("dist_m") is not None]
+        out["camera_m"] = round(min(ds)) if ds else None                 # D72: "about N m from the camera"
     elif r["object_type"] == "asset":
         rec = next((x for x in b["assets"] if x["id"] == r["object_id"]), None)
         out["object"] = {"type": "point", "lat": r["lat"], "lon": r["lon"], "asset": (rec or {}).get("type"),
@@ -893,17 +990,20 @@ def wo_get(wid: int, request: Request):
     with _pool(request).connection() as c:
         ev = c.cursor(row_factory=dict_row).execute(
             "select id, at, user_name, action, from_status, to_status, details from work_order_events "
-            "where work_order_id = %s order by id", (wid,)).fetchall()
+            "where work_order_id = %s order by at, case action when 'created' then 0 when 'sent_to_zone' then 1 else 2 end, id",
+            (wid,)).fetchall()
     names = {}
-    ids = {e["details"].get("assigned_to_id") for e in ev if (e["details"] or {}).get("assigned_to_id")}
+    ids = {(e["details"] or {}).get(k) for e in ev for k in ("assigned_to_id", "reassigned_from_id", "cleared_assignee_id")
+           if (e["details"] or {}).get(k)}
     if ids:
         with _pool(request).connection() as c:
             names = dict(c.execute("select id, name from users where id = any(%s)", (list(ids),)).fetchall())
     timeline = []
     for e in ev:
         d = dict(e["details"] or {})
-        if d.get("assigned_to_id"):
-            d["assigned_to"] = names.get(d["assigned_to_id"])
+        for k in ("assigned_to", "reassigned_from", "cleared_assignee"):
+            if d.get(f"{k}_id"):
+                d[k] = names.get(d[f"{k}_id"])
         timeline.append({"id": e["id"], "at": e["at"].isoformat(), "who": e["user_name"], "action": e["action"],
                          "label": EVENT_WORDS.get(e["action"], e["action"]), "from": e["from_status"], "to": e["to_status"],
                          "from_label": STATUS_LABEL.get(e["from_status"]), "to_label": STATUS_LABEL.get(e["to_status"]),
@@ -918,7 +1018,10 @@ def next_actions(p, r, D):
     if p.role == "field":
         return ["visit"] if st == "assigned" and r["assigned_to"] == p.id else []
     out = []
-    if st in ("open", "assigned"):
+    # D72: Head office routes to a zone; the zonal office assigns its own Field staff
+    if p.role == "head" and st in ("open", "zone", "assigned"):
+        out += ["route", "due"]
+    if p.role == "zonal" and st in ("zone", "assigned"):
         out += ["assign", "due"]
     if st == "visited":
         if dept.get("outcome") == "notice" and r["field_result"] == "confirmed":
@@ -929,9 +1032,9 @@ def next_actions(p, r, D):
             out.append("closed")
     if st in ("notice_drafted", "fixed"):
         out.append("closed")
-    if st in ("open", "assigned", "visited"):
+    if st in ("open", "zone", "assigned", "visited"):
         out.append("no_issue")
-    if st not in CLOSED and st not in ("open", "assigned"):
+    if st not in CLOSED and st not in ("open", "zone", "assigned"):
         out.append("due")
     return out
 
@@ -959,23 +1062,58 @@ def wo_photo(wid: int, request: Request):
 
 
 class AssignIn(BaseModel):
-    user_id: Optional[int] = Field(None, description="a Field user of the order's zone; null = clear (back to Open)")
+    user_id: Optional[int] = Field(None, description="a Field user of the order's zone and department; null = clear "
+                                                     "(back to the zone office)")
 
 
 @router.post("/workorders/{wid}/assign")
 def wo_assign(wid: int, body: AssignIn, request: Request):
-    """Head office / Zonal office: assign (or re-assign, or clear) while the order is Open or Assigned"""
+    """D72: the ZONAL OFFICE assigns (or re-assigns, or clears) one of its Field staff, of the order's department, while
+    the order is with the zone or assigned. Head office sends orders to zones (POST /workorders/{wid}/zone)."""
     p, r = need_wo(request, wid, field_ok=False)
-    if r["status"] not in ("open", "assigned"):
-        raise HTTPException(409, f"A work order that is {STATUS_LABEL[r['status']]} can't be re-assigned.")
+    if p.role == "head":
+        raise auth.forbidden("Head office sends a work order to a zone; the zonal office assigns its Field staff.")
+    if r["status"] not in ("zone", "assigned"):
+        raise HTTPException(409, f"A work order that is {STATUS_LABEL[r['status']]} can't be assigned.")
     with _pool(request).connection() as c:
-        name = field_user(c, body.user_id, r["zone_id"]) if body.user_id is not None else None
-        to = "assigned" if body.user_id is not None else "open"
+        name = field_user(c, body.user_id, r["zone_id"], r["department"]) if body.user_id is not None else None
+        to = "assigned" if body.user_id is not None else "zone"
         c.execute("""update work_orders set assigned_to = %s, assigned_by = %s, assigned_at = case when %s::int is null then null
                      else now() end, status = %s, updated_at = now() where id = %s""", (body.user_id, p.id, body.user_id, to, wid))
-        event(c, wid, p, "assigned" if body.user_id is not None else "unassigned", r["status"], to, assigned_to_id=body.user_id)
+        event(c, wid, p, "assigned" if body.user_id is not None else "unassigned", r["status"], to, assigned_to_id=body.user_id,
+              reassigned_from_id=r["assigned_to"] if r["assigned_to"] and r["assigned_to"] != body.user_id else None)
         r2 = _row(c, wid)
-    audit.note(request, assigned_to=name, assigned_to_id=body.user_id, to=to)
+    audit.note(request, assigned_to=name, assigned_to_id=body.user_id, to=to,
+               reassigned_from=r["assigned_name"] if r["assigned_to"] and r["assigned_to"] != body.user_id else None)
+    return {"offline": False, **public(request, r2)}
+
+
+class ZoneIn(BaseModel):
+    zone_id: str = Field(max_length=60, description="a zone of the Head office's corporation (not Unassigned)")
+
+
+@router.post("/workorders/{wid}/zone")
+def wo_zone(wid: int, body: ZoneIn, request: Request):
+    """D72: Head office sends an order to a zone, or re-routes it to another zone (an assigned Field user of the old zone
+    is cleared). Logged as an event and an audit row."""
+    p, r = need_wo(request, wid, field_ok=False)
+    if r["status"] not in ("open", "zone", "assigned"):
+        raise HTTPException(409, f"A work order that is {STATUS_LABEL[r['status']]} can't be sent to another zone.")
+    org = request.app.state.org
+    zone = target_zone(request, p, r["zone_id"], body.zone_id)
+    if zone == r["zone_id"] and r["status"] != "open":
+        raise HTTPException(409, f"It is already with {(org.zones.get(zone) or {}).get('name')} zone.")
+    with _pool(request).connection() as c:
+        c.execute("""update work_orders set zone_id = %s, status = 'zone', zone_assigned_by = %s, zone_assigned_at = now(),
+                     assigned_to = null, assigned_by = null, assigned_at = null, updated_at = now() where id = %s""",
+                  (zone, p.id, wid))
+        event(c, wid, p, "sent_to_zone", r["status"], "zone", zone=(org.zones.get(zone) or {}).get("name"),
+              from_zone=(org.zones.get(r["zone_id"]) or {}).get("name") if r["status"] != "open" else None,
+              cleared_assignee_id=r["assigned_to"])
+        r2 = _row(c, wid)
+    audit.note(request, zone_name=(org.zones.get(zone) or {}).get("name"),
+               from_zone=(org.zones.get(r["zone_id"]) or {}).get("name") if r["status"] != "open" else None,
+               cleared_assignee=r["assigned_name"])
     return {"offline": False, **public(request, r2)}
 
 
@@ -984,16 +1122,21 @@ def wo_visit(wid: int, request: Request, result: str = Form(..., description="co
              note: Optional[str] = Form(None, max_length=1000),
              photo: Optional[UploadFile] = File(None, description="required: jpeg / png / webp, ≤ 8 MB"),
              gps_lat: Optional[float] = Form(None), gps_lon: Optional[float] = Form(None),
-             gps_accuracy_m: Optional[float] = Form(None)):
+             gps_accuracy_m: Optional[float] = Form(None),
+             details: Optional[str] = Form(None, max_length=2000, description='D72, with result "different": JSON '
+                                           '{"floors": 3, "shop_to_house": true, "house_to_shop": true, "bigger": true, '
+                                           '"other": "short note"} — at least one')):
     """Field (the assigned user only): the visit's result, a note and a photo (required) -> Visited. GPS is optional
-    (the browser gives it only over HTTPS)."""
+    (the browser gives it only over HTTPS). D72: "Different" needs at least one quick choice (more floors with a count,
+    shop <-> house, bigger building, other with a short note)."""
     p, r = need_wo(request, wid)
     if p.role != "field":
         raise auth.forbidden("Only the Field user the work order is assigned to records the visit.")
     if r["status"] != "assigned":
         raise HTTPException(409, f"This work order is {STATUS_LABEL[r['status']]}: a visit is recorded only when it is Assigned.")
     if result not in RESULT_LABEL:
-        raise HTTPException(422, f"result must be one of {list(RESULT_LABEL)}")
+        raise HTTPException(422, "Choose an answer: Yes, it's here / Not there / Different.")
+    diff = parse_details(details) if result == "different" else None
     if photo is None or not photo.filename:
         raise HTTPException(422, "A photo is required to mark the work order as Visited.")
     if photo.content_type not in storage.ALLOWED:
@@ -1013,15 +1156,51 @@ def wo_visit(wid: int, request: Request, result: str = Form(..., description="co
                                 kind="workorder")
     with _pool(request).connection() as c:
         n = c.execute("""update work_orders set status = 'visited', field_result = %s, field_note = %s, field_photo = %s,
-                         visited_by = %s, visited_at = now(), gps_lat = %s, gps_lon = %s, gps_accuracy_m = %s, updated_at = now()
+                         visited_by = %s, visited_at = now(), gps_lat = %s, gps_lon = %s, gps_accuracy_m = %s, updated_at = now(),
+                         field_details = %s
                          where id = %s and status = 'assigned' and assigned_to = %s""",
-                      (result, note, path, p.id, *(gps or (None, None, None)), wid, p.id)).rowcount
+                      (result, note, path, p.id, *(gps or (None, None, None)), Jsonb(diff) if diff else None, wid,
+                       p.id)).rowcount
         if n != 1:
             raise HTTPException(409, "This work order changed meanwhile: open it again.")
-        event(c, wid, p, "visited", "assigned", "visited", result=result, has_note=bool(note), has_photo=True, gps=bool(gps))
+        event(c, wid, p, "visited", "assigned", "visited", result=result, has_note=bool(note), has_photo=True, gps=bool(gps),
+              different=sorted(k for k in (diff or {}) if k != "other") + (["other"] if (diff or {}).get("other") else []) or None)
         r2 = _row(c, wid)
-    audit.note(request, field_result=result, has_note=bool(note), has_photo=True, gps=bool(gps))
+    audit.note(request, field_result=result, has_note=bool(note), has_photo=True, gps=bool(gps),
+               different=sorted((diff or {}).keys()) or None)                   # the choices, never the note text
     return {"offline": False, **public(request, r2)}
+
+
+def parse_details(raw):
+    """the "Different" quick choices: at least one; floors 1-60; shop <-> house one way; other needs a short note"""
+    try:
+        d = json.loads(raw) if raw else {}
+    except ValueError:
+        d = None
+    if not isinstance(d, dict):
+        raise HTTPException(422, "Say what is different: more floors, shop or house, bigger, or other with a note.")
+    out = {}
+    if d.get("floors") not in (None, "", 0):
+        try:
+            fl = int(d["floors"])
+        except (TypeError, ValueError):
+            fl = 0
+        if not 1 <= fl <= 60:
+            raise HTTPException(422, "The number of floors must be between 1 and 60.")
+        out["floors"] = fl
+    if d.get("shop_to_house") and d.get("house_to_shop"):
+        raise HTTPException(422, "Choose one: now a house, or now a shop.")
+    for k in ("shop_to_house", "house_to_shop", "bigger"):
+        if d.get(k) is True:
+            out[k] = True
+    if d.get("other") is not None and d.get("other") is not False:
+        other = str(d["other"]).strip() if not isinstance(d["other"], bool) else ""
+        if not other:
+            raise HTTPException(422, "With “Other”, write a short note of what is different.")
+        out["other"] = other[:300]
+    if not out:
+        raise HTTPException(422, "Say what is different: more floors, shop or house, bigger, or other with a note.")
+    return out
 
 
 class StatusIn(BaseModel):

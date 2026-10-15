@@ -329,10 +329,10 @@ Done in the test copy (every database write checked against its project ref firs
   other 3 · reached by a cross-street ray 0.** By eye: 9 of the 15 are met first by only 1–3 of the street rays (seen
   through a narrow gap between two Overture outlines), so part of the 331 is the visible-from-the-street estimate being
   generous, not the camera plan missing a building in plain view.
-- Roles (live): commissioner sees 7 areas (CCMC); north.zonal 1 (Ward 29); south.zonal 0; north.field1 only its 3
+- Roles (live): coimbatore.commissioner (named `commissioner` until D72) sees 7 areas (CCMC); north.zonal 1 (Ward 29); south.zonal 0; north.field1 only its 3
   assigned items (no area cards).
-- Demo users (`tools/seed_org.py`; passwords only in the git-ignored `data/org/demo_users.local.json`): commissioner
-  (Head office, CCMC), north.zonal (Zonal office, North), north.field1 (Field, North), south.zonal (Zonal office, South),
+- Demo users (`tools/seed_org.py`; passwords only in the git-ignored `data/org/demo_users.local.json`): coimbatore.commissioner
+  (Head office, CCMC; `commissioner` until D72), north.zonal (Zonal office, North), north.field1 (Field, North), south.zonal (Zonal office, South),
   trichy.commissioner, tiruppur.commissioner, madurai.commissioner (Head office of the other three corporations).
   Three Ward 29 review items (188, 189, 190) are assigned to north.field1 for the demo.
 
@@ -488,7 +488,7 @@ afterwards.
   name 1, user created 1.
 - **Integrity: intact, 613 entries checked**, first broken none; latest chain hash `65362e698c4d…`.
 - 62 rows carry a `review_events` id; every one exists.
-- Live (API on :8000, demo users): commissioner (Head office, CCMC) saw 231 entries, north.zonal (North) 109 at
+- Live (API on :8000, demo users): coimbatore.commissioner (then `commissioner`; its audit rows keep that name) (Head office, CCMC) saw 231 entries, north.zonal (North) 109 at
   the time of the screenshots; north.field1 → `/audit` 403 (logged as "tried to open the Audit log — refused").
 - Top bar at 1366 × 768 with What stands out open: "North Zone AC (demo) / Zonal office · North", 177 px wide (was
   "Sig…"); hover: "Signed in as North Zone AC (demo) · Zonal office · North".
@@ -569,8 +569,8 @@ afterwards.
   entries hidden"; shown rows say "· test activity"; the CSV gets a "test activity" column). Zonal office has no box;
   `?test=true` from anyone but Head office answers 403 "Not allowed: only Head office can show test activity." (and is
   logged as refused). "Check log integrity" covers every row, test ones included.
-- **Numbers (end of 15 Oct):** 791 rows, 721 test, **70 visible** (commissioner's page 66, north.zonal's 40). The 70
-  are the demo users' rows from my scripted live checks and screenshots (commissioner 30, north.zonal 20, north.field1
+- **Numbers (end of 15 Oct):** 791 rows, 721 test, **70 visible** (coimbatore.commissioner's page 66, then `commissioner`; north.zonal's 40). The 70
+  are the demo users' rows from my scripted live checks and screenshots (`commissioner` 30 — now coimbatore.commissioner, the rows keep the old name —, north.zonal 20, north.field1
   9, south.zonal 7, trichy / tiruppur commissioners 2 each): real accounts driven by scripts, so they are not marked.
   Chain intact, 791 entries checked.
 - **Manual checklist:** `docs/MANUAL_CHECK_UPDATES_3.md` (the owner's checklist for every post-review change) is now in
@@ -701,7 +701,7 @@ log) and limited by zone, as for review.
 | WO-N-0008 | Electrical | Dark stretch gap60-005 | Ganapathy - Avarampalayam Road | High (lighting) | Fixed |
 | WO-N-0009 | Electrical | Streetlight not in the register (asset-0052) | 2nd Street, Gandhi Nagar | Low (no review item) | Closed |
 
-  Made by `tools/seed_workorders_demo.py` through the running API as north.zonal (Revenue), commissioner (Electrical)
+  Made by `tools/seed_workorders_demo.py` through the running API as north.zonal (Revenue), coimbatore.commissioner (then `commissioner`; Electrical)
   and north.field1 (visits, with a generated photo that says "DEMO … generated, not taken on site"), so each step has
   its ordinary audit row. **WO-N-0006's created / assigned dates and its timeline were moved 10 days back** (due 12 Oct)
   so Overdue can be seen; the audit log keeps the real time.
@@ -778,6 +778,267 @@ log) and limited by zone, as for review.
 - 03_APP_AND_FLOWS.md: the rail has "Orders"; drawers have a "Work order" section; Field users see work orders.
 - 04_BACKEND_DB_WORKER.md: tables `work_orders`, `work_order_events` (migration 016); `/workorders/*` routes.
 - 08, D69 / D70 manual check C10: "Businesses not in Overture" is no longer answered as 83 commercial buildings.
+
+---
+
+## 15 Oct 2026 · D72 — Each office sees only its own city or zone; Head office → zone → Field; departments; a 4-step Field visit; polish
+
+Done in the test copy (project ref `vasrdiqjlhksciwavbjw`; the live-project guard checked before every database write),
+branch `polish1` (from `workorders`). The workflow it enforces is a Tamil Nadu city corporation's: each city has its own
+Corporation Commissioner (**Head office**; no common commissioner across cities), which sees and does everything for its
+own city; a **Zonal office** sees only its zone and assigns that zone's work to its **Field** staff; Field does only what is
+assigned to it, on the phone.
+
+### Item 1 — Each user sees only their own city or zone on the map
+- **What.** Head office: the map opens framed on its own corporation (the city box already stored for the four cities in
+  `map_cities`), everything outside it dimmed, with a thin outline and a small label **"Outside Coimbatore Corporation ↑"**
+  (Tiruppur: "Outside Tiruppur Corporation"). Zonal office: the map opens framed on its zone's analysed areas (no zone
+  outlines exist yet, so the extent of the zone's areas); with none, an empty state **"No analysed areas in South zone
+  yet"** over its corporation instead of a blank map. Field: no map page (its map is inside each visit, item 6).
+- **Data never sent across corporations:** areas (already), the covered-city list (`/mapdata`: own city only), the jobs
+  list, one job and every job action (another corporation's job answers "not found"), the worker light's street, the "clear
+  test jobs" list. An old job with no corporation, area or place stays visible (it carries no location).
+- **Analyse refused outside the corporation**, on the server (`/jobs/preview`, `/jobs/plan-estimate`, `POST /jobs`, the
+  click or every polygon corner): 403 "Not allowed: This street is outside Coimbatore Corporation." The app answers the
+  same click itself without asking the server: **"This street is outside Coimbatore Corporation."**
+- **New areas are tagged** to the corporation of the person who started the analysis (the job records `corporation_id` and
+  `started_by`); the delivered area goes to that corporation's "Unassigned" zone (database + `data/org/zones.json`) until
+  Head office sets its zone in Settings.
+- **The empty-map bug.** The browser kept the previous user's area (e.g. Ward 29 after a Coimbatore sign-in), so a Zonal
+  office or another Head office (Tiruppur) first asked for an area it may not open (the probe showed a run of refused requests for Ward 29 on every first screen) and a
+  zone with no areas sat on a bare map. Now the area is replaced by one of the user's own **before** the map, key numbers
+  or lists ask for anything, the first flight frames the user's corporation or zone, and an empty zone shows its empty
+  state. The area switcher says "No areas yet" instead of "Loading…".
+- **How.** `GET /org/frame` (Head office and Zonal office): city name, the city box (w, s, e, n), the label, and the box to
+  frame (corporation: the city box; zone: the extent of its areas; none when empty). The map draws the mask as one Google
+  polygon with the city box as a hole (clicks pass through), the outline as a polyline and the label as an advanced
+  marker; the first camera flight uses the frame (later area changes fly to the area).
+
+### Item 2 — Work orders follow the chain
+- **Head office sends a work order to a ZONE**, never to a person: new status **"With zone office"** (`zone`); "Waiting
+  for a zone" (`open`) only while the area is still "Unassigned" and no zone was chosen. Head office may re-route an order
+  to another zone (`POST /workorders/{id}/zone`; the old zone's assignee is cleared); it always sees who has it (zone, who
+  sent it, the assignee and who assigned them).
+- **That zone's Zonal office assigns it** to one of its Field staff of the order's department (item 5); re-assigning
+  says "re-assigned from … to …" in the audit log and keeps the previous person in the timeline.
+- **Status flow:** Waiting for a zone → With zone office → Assigned → Visited → Notice drafted (Revenue) / Fixed
+  (Electrical) → Closed; No issue found from any of the first four. Head office can still move a visited order on.
+- **Demo orders:** the 9 Ward 29 orders now read: sent to North zone by the person who made them (Coimbatore
+  Commissioner for the Electrical ones, North Zone AC for the Revenue ones), **assigned by North Zone AC (demo)**; the three
+  Electrical orders moved to north.electrical1 (with their recorded visits). Timelines got the "Sent to zone" step at the
+  creation time. One system note row in the audit log records the change (#1837).
+
+### Item 3 — Who sees which page (server + rail + routes)
+
+| Page | Head office | Zonal office | Field |
+|---|---|---|---|
+| Explore (the map) | its corporation | its zone | — (a small plan inside each visit) |
+| Review | its corporation | its zone | — (its questions are in My work) |
+| Orders (work orders, notice list) | its corporation; sends to zones | its zone; assigns its staff | — |
+| Under the Hood | yes | **no** — "This page is for Head office." | no |
+| Trust | yes | **no** — "This page is for Head office." | no |
+| Jobs | its corporation's analyses | no — "This page is for Head office." | no |
+| Settings | yes | no — "This page is for Head office." | no |
+| Audit | its corporation | its zone | no |
+| My work (`#/field`) | no — "This page is for field staff, on their phones." | no | **only this** |
+
+- The API refuses the same (Under the Hood and Trust are Head office only now: `auth.POLICY`; "Not allowed: Under the
+  Hood is for Head office." / "Trust is for Head office."). Links into Hood / Trust (the "How do we know?" links, the
+  command palette, the question help) are offered only to Head office.
+- A page a role may not open shows the page name and one plain sentence; **no status code, no "the server answered"**.
+- Field is always at **`#/field`**: opened or sent to any other address (e.g. `#/hood`), it goes back to `#/field`.
+- **Guided tour per role:** only steps of pages the role can open. Head office: key numbers → a building → Review →
+  Work orders → Analyse → Jobs → Trust → done (8 steps). Zonal office: key numbers → a building → Review → Work orders →
+  done (5; no Analyse, Jobs or Trust). Field: its own 3-step tour (Your site visits → Four short steps → That's it), once
+  on the first visit and from the "?" in its header.
+
+### Item 4 — Account menu
+- The rail's bottom role item (initials that turned into "sign out" on hover) is gone; so is the top bar's sign-out icon.
+- **Top right on every page:** an initials badge + the name; it opens a panel with the name, user name, role (+ title),
+  department (Field), zone ("Whole corporation" for Head office), corporation and **Sign out**. On Explore with a side
+  panel open it keeps the badge and drops the name; measured at 1366 × 768 with "What stands out" open: the panel sits at
+  x 634–934, y 57–334 (fits). On the other pages it floats on a solid pill.
+
+### Item 5 — Departments for Field staff
+- Each Field user has a **department**: Revenue (Bill Collector / Revenue Inspector), Engineering – Electrical
+  (electrical engineering staff), Town Planning (Building Inspector) — migration 017 `users.department` (required for
+  Field; the existing Field users became Revenue).
+- **"Assign to" offers only staff of the order's department** (dark stretch / pole or streetlight → Electrical; property
+  findings → Revenue; plan checks → Town Planning) and the server refuses a mismatch: 422 "North Bill Collector 1 (demo)
+  works in Revenue; this work order is for Engineering – Electrical. Choose someone from Engineering – Electrical." Bulk
+  "assign all to" is offered only when every new order is for one department, and refused otherwise.
+- New demo user **north.electrical1** ("North Electrical 1 (demo)", Field, Engineering – Electrical, North; title "Junior
+  Engineer (Electrical)"); WO-N-0007 / 0008 / 0009 moved to them.
+- **Settings** shows each Field user's department and changes it; the add-user form asks for it (titles per department).
+- **The engineering titles are placeholders — confirm with the corporation:** "Junior Engineer (Electrical)",
+  "Assistant Engineer (Electrical)", "Electrical Inspector", "Building Inspector", "Town Planning Inspector" (as the
+  department names already were, D71).
+
+### Item 6 — The Field visit: a 4-step phone flow
+For a person standing in the street; English (Tamil comes later); icons first, few words, touch targets ≥ 48 px (the
+answer cards 64 px, the step buttons 56 px), no technical text (no "How do we know?", percentages, detector tags, box
+names, angles or "Live 360°": the photo shows only this building's orange outline).
+1. **Find it:** the street in large type and "About 36 m from the camera" (nearest analysis camera), the photo with the
+   building outlined, the small plan (this building; **"You are here"** once location is on), **Navigate** (opens Google
+   Maps walking directions to the spot in a new tab; nothing is requested by the app) and **Where am I?**.
+2. **Answer:** the question in large type ("Is this building here?"; a pole / streetlight / dark stretch has its own),
+   the finding in one line, then three big cards: **Yes, it's here / Not there / Different** ("Yes, it's dark / No, the
+   lamps work / Different" for a dark stretch). "Different" opens quick choices: **More floors** with a − / + counter, **Now a
+   shop / Now a house**, **Bigger building**, **Other** (a few words).
+3. **Photo:** a large camera button (the phone's camera), a preview and **Retake**; location optional (it needs https).
+4. **Check and submit:** the place, the question, the answer (+ what differs), the photo, the location, an optional note;
+   **Submit visit** stays disabled until the answer (and, for Different, a choice) and the photo exist, and the box says
+   what is missing ("Take a photo (step 3)").
+- "Step 2 of 4" with a 4-part bar on every step; Back / Next at the bottom of the screen. Then "Visit sent".
+- **Server:** `details` on `POST /workorders/{id}/visit` (stored as `work_orders.field_details`); "Different" needs at
+  least one choice (floors 1–60; shop → house and house → shop are exclusive; Other needs a note); the audit row lists
+  the choices, never the note text. The order then shows "What differs: 3 floors seen; now a shop (was a house)".
+- 390 × 844 first; the same flow on a desktop (centred, 680 px).
+
+### Item 7 — Readability and the technical-text sweep
+- **Drop-down lists:** the colour scheme follows the mode and every `option` gets the surface and ink colours (selected =
+  a solid sodium tint), so a native list is never light grey on white (e.g. the Audit "Role" filter, Settings).
+- **Strings changed** (developer text → plain words):
+
+| Where | Before | After |
+|---|---|---|
+| Settings › Areas and zones | "Saved to the database and to data/org/zones.json." (the API also sent the path) | "A change is saved at once." (no path in the answer) |
+| A page the role may not open | "Jobs isn't open to you · Not allowed: … · The server answered 403." | "Jobs · This page is for Head office." (and the other pages' sentences above) |
+| Any failed request (app-wide) | "API unreachable" · "HTTP 500" | "The server isn't answering. Try again in a moment." · a plain sentence by kind ("Something went wrong on the server. Try again in a moment.") |
+| Any 422 with field errors | a raw list (shown as "[object Object]") | "Some of the entries aren't valid. Check them and try again." |
+| Report download | "Couldn't make the report (the API answered 403)" · "The API is not reachable." | the server's own sentence · "The server isn't answering. Try again in a moment." |
+| Audit CSV export | "Couldn't export (the API answered 500)." | the server's own sentence · "Couldn't export: the server isn't answering." |
+| Notice list PDF / Excel | "HTTP 403" | the server's own sentence |
+| Drive the street | "Couldn't load the drive: the API didn't answer." | "Couldn't load the drive. Close it and try again." |
+| Examples sheet | "The API may be restarting; try again in a moment." | "Couldn't load the examples. Try again in a moment." |
+| Side panel | "…: the API didn't answer." | "…: the server didn't answer." |
+| Trust | "Couldn't load the model card from the API." | "Couldn't load the accuracy figures." |
+| Evidence photo | "Street View photos need the Google Maps browser key (not set on the API)" | "Street View photos can't be shown on this server." |
+| Evidence photos | "…: the API didn't answer." | "…: the server didn't answer." |
+| Bulk work orders › Skipped | "w1252504670: WO-N-0001 is already open" (an internal id as the label) | the reasons only, grouped: "WO-N-0001 is already open", "3 × This building matches the register: there is nothing to act on." |
+| Analyse / Settings errors | "Not allowed: This street is …" | "This street is outside Coimbatore Corporation." (no prefix) |
+| Settings › add user | "user name: 2-40 characters, a-z, 0-9, dot, dash or underscore" · "role must be head, zonal or field" · "no such user in your corporation" · "only a Zonal or Field user moves, …" | "A user name has 2 to 40 characters: small letters, digits, dot, dash or underscore." · "Choose a role: Head office, Zonal office or Field." · "That user is not in your corporation." · "Only a Zonal or Field user moves, and only to a zone of your corporation." |
+| Field visit | "result must be one of ['confirmed', 'not_found', 'different']" | "Choose an answer: Yes, it's here / Not there / Different." |
+| Assigning | "assign to an active Field user" · "that Field user works in another zone." | "Assign it to an active Field user." · "That Field user works in another zone." |
+| Order timeline / detail | "GPS recorded" · row "GPS" | "location recorded" · row "Location" |
+| Under the Hood › Street names | "All 1 streets have one name in our sources." | "The street has one name in our sources." |
+
+- **Under the Hood at 1366 × 768** (every area of each corporation, rendered 1366 px wide and checked section by section;
+  an automatic probe found nothing because the cases below don't overflow their own element):
+  - Step 05 "Signs read" funnel: a short bar's label ran off the bar, half on the orange ("also found o|n Google Maps"),
+    and the numbers wrapped ("2,031 / crops"). Now a label that doesn't fit sits after its bar, and the number column is
+    wider and never wraps. Before: `docs/screenshots/polish1/hood_signs_funnel_before_night.png`.
+  - Compare: the title said "Three runs, side by side" over 7 runs (now "All 7 runs, side by side"); "373 + 9 seen only
+    by camera" wrapped into three mono lines and the dates into two (now a small line under the number; dates on one
+    line; labels get the free width).
+  - Businesses vs OpenStreetMap: the "(names didn't match)" note squeezed the labels into two lines (now its own column).
+
+### Item 8 — Design pass on the new pages
+Night Survey tokens only (DESIGN.md), no new visual language.
+- **Settings:** proper section headings; the area table with fixed columns; the users table with fixed columns and a
+  department column (dot + short name); a separate **"Add a user"** section with labelled fields in a 3-column grid
+  (Full name, User name, Password / Role, Zone, Department / Title, Add user) instead of the cramped one-row form; success
+  and error messages in their own tone.
+- **Orders:** count tiles on one row at 1366 (short labels "No zone yet", "With zone", "Notice", "No issue"; the full name
+  on hover); "Assigned to" shows who has it at every stage ("with North zone office"); the detail shows Zone (who sent it,
+  when) and Assigned to (who assigned it, when); route / assign controls by role.
+- **Notice list:** wider number columns, the work-order number never broken across lines.
+- **Account menu, Field app:** as items 4 and 6. Audit: dropdown colours (item 7); otherwise unchanged.
+- **The `.btn` height trap:** `.ns .btn` is plain CSS and silently overrides Tailwind's `h-…` / `text-…` / icon sizes, so
+  the Field buttons first came out 34 px tall; the Field app now uses explicit touch-target classes (`tap`, `tap-lg`,
+  `tap-md`, `tap-icon`, `tap-square` in `index.css`).
+
+### Item 9 — The Coimbatore Head office demo user renamed
+- `commissioner` → **`coimbatore.commissioner`**, display name **"Coimbatore Commissioner (demo)"**: the database (its
+  sessions ended), the git-ignored passwords file (same password, new key), `tools/seed_org.py`,
+  `tools/seed_workorders_demo.py`, `tools/regression.py`, the tests, README, this file and the manual checklist.
+- **Audit rows are append-only:** the old rows keep "commissioner". One system note row (#1835): "system renamed the demo
+  user commissioner to coimbatore.commissioner (Coimbatore Commissioner (demo)); earlier log rows keep the old name".
+  `tools/audit_mark_tests.py` and `tools/audit_record_marking.py` keep the old name on purpose: they match those old rows.
+
+### Key numbers
+- **No finding number changed:** Ward 29 still **373 · 22 · 54 · 11 · 168 · 221** (regression and screenshots).
+- Frames (live): Coimbatore Commissioner → Coimbatore box 76.8636–77.0708 E, 10.9094–11.1085 N, 7 areas; Tiruppur → its
+  16 × 16 km box, 1 area; North Zone AC → 76.9699–76.9868 E, 11.0273–11.0379 N (Ward 29), 1 area; South Zone AC → empty.
+- Analyse at a Tiruppur point as Coimbatore Commissioner: 403 "Not allowed: This street is outside Coimbatore Corporation."
+- Work orders (Head office, North): 9 all · 0 waiting for a zone · 0 with zone office · 3 assigned · 2 visited · 1 notice
+  drafted · 1 fixed · 1 closed · 1 no issue found · 1 overdue; Revenue 6, Electrical 3, Town Planning 0. north.field1:
+  WO-N-0001…0006 (2 to visit); north.electrical1: WO-N-0007 (assigned), 0008 (fixed), 0009 (closed).
+- Audit: three system note rows #1835 (rename), #1836 (north.electrical1 created), #1837 (demo orders re-routed); chain
+  intact before (1,834) and after (1,837) the tool.
+
+### Limits
+- The "corporation boundary" is the **D53 city box** (the OSM city boundary + 550 m, a rectangle; Tiruppur has no city
+  boundary in OSM: 16 × 16 km around the city node). The dimming and the Analyse check use that rectangle, so a street just
+  outside the real boundary but inside the box is accepted, and the mask is square.
+- Zones have no outlines: a Zonal office is framed on the extent of its analysed areas; an area is in a zone only by
+  Settings (or the file), never by its position.
+- Department and title names, and the notice rules, are placeholders to confirm with the corporation.
+- A Field user's department can be changed in Settings while they hold orders of the old department; their open orders
+  keep them (the next re-assignment checks the department).
+- The Field app is English only; GPS needs https (on the laptop's plain-http address "Where am I?" says so); Navigate opens
+  Google Maps in a new tab (a Google page, outside the app).
+- The re-routed demo orders' "Sent to zone" step carries the creation time (it was not a separate action then); the audit
+  log has the real history and the note row.
+- A native drop-down list is drawn by the system: its colours are set, but screenshots can't capture an open one (the
+  "list open" screenshots show it opened in place with the same option colours).
+
+### Checks (15 Oct, test copy)
+- **API tests:** new `tests/test_d72_polish1.py` (9 tests): corporation isolation (each Head office's areas and covered
+  city, Analyse refused at the preview / estimate / job / polygon with the exact sentence, accepted inside), a Tiruppur job
+  invisible to Coimbatore and its delivered area tagged `tpcmc_unassigned` in the database and the file (cleaned up after),
+  the frames (corporation, zone, empty zone, Field refused with no status code in the sentence), the chain (Head office can't
+  name a person; the zone office assigns; a wrong department refused with the plain sentence; re-assignment logged as
+  "re-assigned from … to …"; re-routing to South clears the assignee, North loses it, South gets it; "Unassigned" refused;
+  another corporation and a Zonal office can't re-route), department-filtered assignees and bulk, page access per role with
+  the plain messages, Settings departments, the rename (users, the note row, old rows kept, seed and regression files), and
+  the Field submit validation (8 refusals with their sentences, photo required, "Different" details stored and shown,
+  the audit row has the choices and not the note). **9 passed.** D69 + D71 tests updated where the rule changed (Head
+  office no longer assigns people; Zonal office has no Hood / Trust; Electrical orders need Electrical staff): **47 passed**.
+  Tests that analysed a made-up street outside every city switch the city check off for themselves; the shared test polygons
+  moved into Coimbatore. **Whole backend suite: 640 passed, 1 skipped** (a first run, before the fixes for the new rules, had 11 failures, all from them: tests analysing a made-up street outside every city, and Tiruppur test jobs listed through the Coimbatore client; fixed as above, then the affected files 161 passed). `npm run test:ui`: 28 passed.
+- `npm run typecheck`, `npm run build`: pass.
+- `tools/regression.py --only ABD` (Head office of each corporation, Coimbatore = coimbatore.commissioner): **ALL PASSED,
+  67 checks** (as D71), no answer changed.
+- **Screenshots** (`web/scripts/polish1-shots.ts`, Night and Daylight) → `docs/screenshots/polish1/`: each role's first
+  screen at 1366 × 768 (Coimbatore and Tiruppur Head office, North Zonal, South Zonal = the empty state, Field), the Head
+  office map with the outside dimming and the Analyse refusal, the Field list and the four steps at 390 × 844 and on a
+  desktop (step 2 with "Different", step 4 with and without the photo; nothing submitted), the Field tour and the Electrical
+  user's list, the account menu (Explore with a side panel, Orders), a page Zonal may not open, Settings / add user / an
+  open list, Audit / an open "Role" list, Orders as Head office and Zonal office with details, the notice list, Under the
+  Hood (sign funnel before and after, Compare, OpenStreetMap panel).
+- **Google:** Maps JS map loads **20** (the 8 first-screen shots twice: once with the map's cloud style blocked by the
+  script's host list, then with it; + 4 probes). Street View images, Places and Geocoding: **0** (blocked throughout; the
+  evidence photos in the shots show "No Street View image for this view"). Everything else ran with Google blocked.
+
+### Files changed
+- Backend: new `migrations/017_polish1.sql`, `tests/test_d72_polish1.py`; `app/auth.py` (department and city on the
+  user, city boxes, `need_in_city`, Hood / Trust Head office only, `/org/frame`, `/workorders/{id}/zone` rules),
+  `app/orgapi.py` (`can`, `/org/frame`, departments and titles, assignees by zone + department, plain messages, no file
+  path), `app/jobs.py` (Analyse inside the corporation, job corporation, lists and actions per corporation, new areas
+  tagged), `app/workorders.py` (the chain, `zone` status, re-route, department match, visit details, question, camera
+  distance, timeline order), `app/audit.py` (sent to zone, re-assigned, system note), `app/main.py` (`/mapdata` per city);
+  tests `conftest.py` (departments, the Head office of a point's / a job's city), `test_d69_roles.py`,
+  `test_d70_audit.py`, `test_d71_workorders.py`, `test_d40.py`, `test_d53.py`, `test_pick_drive.py`, `test_p5.py`,
+  `test_p6.py`, `test_p6b.py`, `test_extras.py`.
+- Tools: new `tools/polish1_data.py` (the rename, north.electrical1, the demo re-route, the note rows; guarded, once);
+  `seed_org.py`, `seed_workorders_demo.py`, `regression.py`.
+- Web: new `components/AccountMenu.tsx`, `scripts/polish1-shots.ts`, `scripts/overflow-probe.ts`, `scripts/tall-shot.ts`;
+  `App.tsx`, `index.css`, `api/auth.ts`, `api/client.ts`, `api/workorders.ts`, `components/Rail.tsx`, `TopBar.tsx`,
+  `Tour.tsx`, `WorkOrder.tsx`, `EvidencePhoto.tsx`, `EvidenceViews.tsx`, `HowWeKnow.tsx`, `CommandPalette.tsx`,
+  `QueryHelp.tsx`, `ReportButton.tsx`, `DrivePanel.tsx`, `ExampleSheet.tsx`, `Panel.tsx`, `OsmPanels.tsx`,
+  `StreetNames.tsx`, `viz.tsx`, `map/MapView.tsx`, `map/analyse.ts`, `pages/Field.tsx` (rewritten), `Settings.tsx`
+  (rewritten), `WorkOrders.tsx`, `Audit.tsx`, `Hood.tsx`, `Trust.tsx`, `store/ui.ts`.
+- Data / docs: `data/org/departments.json` (note), README, DECISIONS D72, this entry (and the rename in D69–D71 above),
+  `docs/MANUAL_CHECK_UPDATES_3.md` (section J; rows in 0, A, C, D, E, F, I changed).
+
+### Lines that are now out of date in 00–07
+- 03_APP_AND_FLOWS.md: the account menu is top right (not on the rail); Zonal office has no Under the Hood or Trust; Field
+  has a 4-step visit at `#/field`; the map opens on the user's corporation or zone.
+- 04_BACKEND_DB_WORKER.md: migration 017 (`users.department`, work-order status `zone`, `field_details`); `/org/frame`,
+  `/workorders/{id}/zone`; Analyse only inside the user's corporation.
+- 08, D69 "Role × endpoint": Under the Hood and Trust are Head office only now; D71: Head office no longer assigns a Field
+  user (it sends the order to a zone).
 
 ---
 

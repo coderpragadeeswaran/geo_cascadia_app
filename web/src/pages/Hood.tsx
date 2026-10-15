@@ -64,7 +64,7 @@ export default function Hood() {
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="t-micro">Under the hood · how the results were produced</div>
         </div>
-        <h1 className="t-display mt-2 mb-2">{compare ? 'Three runs, side by side' : h ? `How ${shortArea(h.name)} was analysed` : 'Loading the run…'}</h1>
+        <h1 className="t-display mt-2 mb-2">{compare ? `${sorted.length === 1 ? 'One run' : `All ${sorted.length} runs`}, side by side` : h ? `How ${shortArea(h.name)} was analysed` : 'Loading the run…'}</h1>
         <p className="t-small ink2 mb-4 max-w-[700px]">
           <T plain="Follow the photos from Street View to the findings on the map. Every number is counted from the results themselves; open “see real examples” at any step to check it."
             tech={<>Numbers: <span className="t-data">GET /areas/{'{slug}'}/hood</span>, computed from export.json records and the run files (panos, plan, plan_anomalies, _views_done, detections, ocr, building_views, vlm_unmapped). Never from story[] text or meta.run counters (D2). Timings: resumed runs (D1).</>} />
@@ -698,13 +698,14 @@ function Compare({ slugs, onOpen }: { slugs: string[]; onOpen: (slug: string) =>
             <h3 className="t-title">{nm(h)}</h3>
             <p className="t-small mt-1" style={{ color: h.coverage.level === 'partial' ? 'var(--ns-sodium)' : 'var(--ns-ink2)' }}>
               {h.coverage.level === 'partial' ? `Low map coverage: ${Math.round((h.coverage.share_views_unmapped ?? 0) * 100)}% of photos face no mapped building` : 'Full map coverage'}</p>
-            <dl className="t-small mt-3 grid grid-cols-[auto_1fr] gap-x-3 gap-y-0.5">
+            <dl className="t-small mt-3 grid grid-cols-[minmax(0,1fr)_auto] gap-x-3 gap-y-0.5">
               <dt className="ink3">streets</dt><dd className="t-data text-right">{h.n.streets} · {fmt.format(h.n.streets_m)} m</dd>
-              <dt className="ink3">buildings</dt><dd className="t-data text-right">{fmt.format(h.n.buildings)}{h.n.camera_only_buildings ? <span className="ink3" title={CAMERA_ONLY_TIP}> {cameraOnlyText(h.n.camera_only_buildings)}</span> : null}</dd>
+              {/* D72: the camera-only note on its own line in plain type (it wrapped into three mono lines at 1366) */}
+              <dt className="ink3">buildings</dt><dd className="text-right"><span className="t-data">{fmt.format(h.n.buildings)}</span>{h.n.camera_only_buildings ? <span className="ink3 block text-[13px] leading-tight" title={CAMERA_ONLY_TIP}>{cameraOnlyText(h.n.camera_only_buildings)}</span> : null}</dd>
               <dt className="ink3">not in register</dt><dd className="t-data text-right">{fmt.format(h.n.match_no_record)}</dd>
               <dt className="ink3">use not known</dt><dd className="t-data text-right">{fmt.format(h.n.use_unknown)}</dd>
               <dt className="ink3">possible dark stretches</dt><dd className="t-data text-right">{fmt.format(h.n.gaps)}</dd>
-              <dt className="ink3">photos taken</dt><dd className="t-data text-right">{h.imagery?.oldest ? `${monthText(h.imagery.oldest)} – ${monthText(h.imagery.newest)}` : '—'}</dd>
+              <dt className="ink3">photos taken</dt><dd className="whitespace-nowrap text-right">{h.imagery?.oldest ? `${monthText(h.imagery.oldest)} – ${monthText(h.imagery.newest)}` : '—'}</dd>
               <dt className="ink3">story corrections</dt><dd className="t-data text-right">{h.corrections.length}</dd>
             </dl>
             <div className="flex-1" />

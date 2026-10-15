@@ -18,7 +18,7 @@ from app import storage
 from app.settings import ROOT, Settings
 from conftest import AREAS, TEST_REVIEWER, raw_export
 
-POLY = {"type": "Polygon", "coordinates": [[[77.3425, 11.1080], [77.3440, 11.1080], [77.3440, 11.1092], [77.3425, 11.1080]]]}
+POLY = {"type": "Polygon", "coordinates": [[[76.9600, 11.0300], [76.9615, 11.0300], [76.9615, 11.0312], [76.9600, 11.0300]]]}
 
 
 def _png(w=8, h=8):

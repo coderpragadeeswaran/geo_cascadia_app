@@ -36,6 +36,8 @@ FAIL_MAX_IP = 20                # ... and per address (an office shares one addr
 FAIL_WINDOW_S = 15 * 60
 SESSION_CACHE_S = 60            # a session is re-read from the database at most once a minute (sign-out clears it at once)
 ROLE_LABEL = {"head": "Head office", "zonal": "Zonal office", "field": "Field"}
+# D72: the department of a Field user (ids of data/org/departments.json; names to confirm with the corporation)
+DEPARTMENT_NAME = {"revenue": "Revenue", "electrical": "Engineering – Electrical", "town_planning": "Town Planning"}
 
 
 # ------------------------------------------------------------------------------------------------ passwords, tokens
@@ -77,11 +79,15 @@ class Principal:
     corporation_name: Optional[str] = None
     zone_name: Optional[str] = None
     expires_at: float = 0.0
+    department: Optional[str] = None            # D72: Field only (revenue | electrical | town_planning)
+    city_name: Optional[str] = None             # D72: the corporation's city ("Coimbatore")
 
     def public(self):
         return {"id": self.id, "username": self.username, "name": self.name, "title": self.title, "role": self.role,
                 "role_label": ROLE_LABEL.get(self.role, self.role), "corporation_id": self.corporation_id,
-                "corporation_name": self.corporation_name, "zone_id": self.zone_id, "zone_name": self.zone_name}
+                "corporation_name": self.corporation_name, "zone_id": self.zone_id, "zone_name": self.zone_name,
+                "department": self.department, "department_name": DEPARTMENT_NAME.get(self.department),
+                "city_name": self.city_name}
 
 
 OFFLINE = Principal(role="offline", name="Offline (read only)")
@@ -134,6 +140,7 @@ class Org:
         self._lock = threading.Lock()
         self.loaded = 0.0
         self.corps, self.zones, self.areas, self.fallback, self.cities = {}, {}, {}, {}, []
+        self.city_names = {}
 
     def load(self, pool):
         with pool.connection() as c:
@@ -142,11 +149,13 @@ class Org:
                      for r in c.execute("select id, corporation_id, name, ord from zones")}
             areas = dict(c.execute("select area_slug, zone_id from area_zones").fetchall())
             try:                                            # the D53 city boxes (s, w, n, e); none without migration 008
-                cities = c.execute("select city, ST_YMin(box), ST_XMin(box), ST_YMax(box), ST_XMax(box) from map_cities").fetchall()
+                rows = c.execute("select city, ST_YMin(box), ST_XMin(box), ST_YMax(box), ST_XMax(box), name from map_cities").fetchall()
             except Exception:                               # noqa: BLE001
-                cities = []
+                rows = []
+        cities = [tuple(r[:5]) for r in rows]
         with self._lock:
             self.corps, self.zones, self.areas, self.cities, self.loaded = corps, zones, areas, cities, time.monotonic()
+            self.city_names = {r[0]: r[5] for r in rows}
 
     def ensure(self, pool):
         """reload at most every 5 minutes (a Settings change reloads at once); raises when the database is down"""
@@ -173,6 +182,15 @@ class Org:
 
     def corp_of(self, zone_id):
         return (self.zones.get(zone_id) or {}).get("corporation_id")
+
+    def city_of(self, corp_id):
+        """D72: the corporation's city: {"city", "name", "box": (s, w, n, e)} from the D53 city box (the OSM city
+        boundary + 550 m; Tiruppur: 16 x 16 km around the city node, it has no boundary in OSM), or None"""
+        city = (self.corps.get(corp_id) or {}).get("city")
+        box = next((b for b in self.cities if b[0] == city), None)
+        if not box:
+            return None
+        return {"city": city, "name": self.city_names.get(city) or city.title(), "box": tuple(float(x) for x in box[1:])}
 
     def write_file(self):
         """keep data/org/zones.json in step with a change made in the app"""
@@ -222,7 +240,7 @@ class Sessions:
             return hit[0]
         with pool.connection() as c:
             row = c.execute("""select u.id, u.username, u.name, u.title, u.role, u.corporation_id, u.zone_id,
-                                      extract(epoch from s.expires_at)
+                                      extract(epoch from s.expires_at), u.department
                                from sessions s join users u on u.id = s.user_id
                                where s.token_hash = %s and s.expires_at > now() and u.active""", (th,)).fetchone()
         if not row:
@@ -262,10 +280,12 @@ class Sessions:
 
 
 def principal_from(row, org):
-    uid, username, name, title, role, corp, zone, exp = row
+    uid, username, name, title, role, corp, zone, exp = row[:8]
+    city = org.city_of(corp) if corp else None
     return Principal(role=role, id=uid, username=username, name=name, title=title, corporation_id=corp, zone_id=zone,
                      corporation_name=(org.corps.get(corp) or {}).get("name"), zone_name=(org.zones.get(zone) or {}).get("name"),
-                     expires_at=float(exp or 0))
+                     expires_at=float(exp or 0), department=row[8] if len(row) > 8 else None,
+                     city_name=city["name"] if city else None)
 
 
 def current(request: Request) -> Optional[Principal]:
@@ -391,6 +411,30 @@ def need_area(request: Request, slug):
     return p
 
 
+def in_city(request: Request, p: Principal, lat, lon) -> bool:
+    """D72: is this point inside the user's corporation (its D53 city box)? No box known: no (never guessed)"""
+    city = request.app.state.org.city_of(p.corporation_id)
+    if not city:
+        return False
+    s, w, n, e = city["box"]
+    return s <= lat <= n and w <= lon <= e
+
+
+def outside_city(request: Request, p: Principal):
+    city = request.app.state.org.city_of(p.corporation_id)
+    return f"This street is outside {city['name'] if city else 'your'} Corporation."
+
+
+def need_in_city(request: Request, points):
+    """D72: Analyse only inside the user's own corporation (403 otherwise; the app says the same before asking).
+    `points` = [(lat, lon), ...]: every one must be inside."""
+    p = need_principal(request)
+    request.app.state.org.ensure(request.app.state.data.pool)
+    if not all(in_city(request, p, la, lo) for la, lo in points):
+        raise forbidden(outside_city(request, p))
+    return p
+
+
 def need_principal(request: Request) -> Principal:
     p = current(request)
     if p is None:
@@ -427,6 +471,9 @@ WORKER = Rule(worker=True)
 VIEW = Rule(HZ, area="slug", offline=True, why="Field users see only the review items assigned to them.")
 HEAD_ONLY = Rule(HO, why="Only Head office can do this.")
 JOBS = Rule(HO, why="Only Head office can see and start analyses (Jobs).")
+# D72: Under the Hood and Trust are Head office pages (Zonal office: Explore, Review, Orders, Audit; Field: its own app)
+HOOD = Rule(HO, area="slug", offline=True, why="Under the Hood is for Head office.")
+TRUST = Rule(HO, offline=True, why="Trust is for Head office.")
 REPORT = Rule(HZ, area="slug", offline=True, why="Field users can't download reports.")
 REVIEW_ITEM = Rule(HZF, why="")          # checked in the handler (need_item)
 AUDIT = Rule(HZ, why="Field users can't open the Audit log.")
@@ -468,13 +515,10 @@ POLICY = {
     ("GET", "/areas/{slug}/report.geojson"): REPORT, ("GET", "/areas/{slug}/report.shp.zip"): REPORT,
     ("GET", "/areas/{slug}/osm"): VIEW, ("GET", "/areas/{slug}/overture"): VIEW, ("GET", "/areas/{slug}/overture/missed"): VIEW,
     ("GET", "/areas/{slug}/lighting"): VIEW,
-    ("GET", "/areas/{slug}/hood"): Rule(HZ, area="slug", offline=True, why="Field users can't open Under the Hood."),
-    ("GET", "/areas/{slug}/hood/examples"): Rule(HZ, area="slug", offline=True, why="Field users can't open Under the Hood."),
+    ("GET", "/areas/{slug}/hood"): HOOD, ("GET", "/areas/{slug}/hood/examples"): HOOD,
     # Trust (the per-area parts are filtered to the user's areas in the handlers)
-    ("GET", "/trust"): Rule(HZ, offline=True, why="Field users can't open Trust."),
-    ("GET", "/trust/sign-links"): Rule(HZ, offline=True, why="Field users can't open Trust."),
-    ("GET", "/trust/register"): Rule(HZ, offline=True, why="Field users can't open Trust."),
-    ("GET", "/trust/consistency"): Rule(HZ, offline=True, why="Field users can't open Trust."),
+    ("GET", "/trust"): TRUST, ("GET", "/trust/sign-links"): TRUST, ("GET", "/trust/register"): TRUST,
+    ("GET", "/trust/consistency"): TRUST,
     # questions (the body's area is checked in the handler)
     ("POST", "/query"): Rule(HZ, offline=True, why="Field users see only the review items assigned to them."),
     # review (each item is checked in the handler: zone, or assigned to the Field user)
@@ -485,6 +529,7 @@ POLICY = {
     ("POST", "/review/{item_id}/assign"): Rule(HZ, why="Only Head office and Zonal office assign review items."),
     # organisation (D69)
     ("GET", "/org"): Rule(HO, why="Only Head office can change settings."),
+    ("GET", "/org/frame"): Rule(HZ, why="Field users have no map page."),        # D72: where the map opens
     ("PUT", "/org/areas/{slug}"): Rule(HO, why="Only Head office can assign areas to zones."),
     ("GET", "/org/assignees"): Rule(HZ, why="Only Head office and Zonal office assign review items."),
     ("GET", "/org/users"): Rule(HO, why="Only Head office can manage users."),
@@ -499,7 +544,8 @@ POLICY = {
     ("GET", "/workorders/{wid}/plan"): WO_ANY, ("GET", "/workorders/{wid}/photo"): WO_ANY,
     ("GET", "/workorders/map"): Rule(HZ, why="Field users see only the work orders assigned to them."),
     ("POST", "/workorders"): WO_EDIT, ("POST", "/workorders/bulk"): WO_EDIT, ("POST", "/workorders/{wid}/assign"): WO_EDIT,
-    ("POST", "/workorders/{wid}/status"): WO_EDIT, ("PATCH", "/workorders/{wid}"): WO_EDIT,
+    ("POST", "/workorders/{wid}/status"): WO_EDIT,
+    ("POST", "/workorders/{wid}/zone"): Rule(HO, why="Only Head office sends a work order to a zone."), ("PATCH", "/workorders/{wid}"): WO_EDIT,
     ("POST", "/workorders/{wid}/visit"): Rule(frozenset({F}), why="Only the Field user the work order is assigned to records the visit."),
     ("GET", "/workorders/notices"): WO_NOTICES, ("POST", "/workorders/notices/draft"): WO_NOTICES,
     ("GET", "/workorders/notices.pdf"): WO_NOTICES, ("GET", "/workorders/notices.xlsx"): WO_NOTICES,

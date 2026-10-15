@@ -7,6 +7,8 @@ export type Role = 'head' | 'zonal' | 'field'
 export interface User {
   id: number; username: string; name: string; title: string | null; role: Role; role_label: string
   corporation_id: string; corporation_name: string | null; zone_id: string | null; zone_name: string | null
+  /** D72: Field only (revenue | electrical | town_planning); the corporation's city ("Coimbatore") */
+  department?: string | null; department_name?: string | null; city_name?: string | null
 }
 export interface Can {
   explore?: boolean; analyse?: boolean; approve_jobs?: boolean; jobs?: boolean; review?: boolean; assign?: boolean
@@ -14,12 +16,27 @@ export interface Can {
   field_list?: boolean; audit?: boolean
   /** D71: work orders (Field: only its own), creating them, the Revenue notice list */
   workorders?: boolean; create_workorders?: boolean; notices?: boolean
+  /** D72: Head office sends work orders to a zone; the zonal office assigns its Field staff */
+  route_workorders?: boolean; assign_workorders?: boolean
+}
+/** D72: where this user's map opens and what it dims (GET /org/frame) */
+export interface Frame {
+  role: Role; kind: 'corporation' | 'zone'; corporation_name: string | null; city_name: string | null
+  city_box: [number, number, number, number] | null; outside_label: string | null; zone_name: string | null
+  box: [number, number, number, number] | null; areas: number; empty: boolean
 }
 export interface Me { signed_in: boolean; offline: boolean; user: User | null; can: Can; expires_at?: number }
 
 export const useMe = () => useQuery({ queryKey: ['me'], queryFn: () => api<Me>('/auth/me'), staleTime: 60_000, retry: 1 })
 /** what the signed-in user may do; {} while unknown (everything hidden until the answer comes) */
 export const useCan = (): Can => useMe().data?.can ?? {}
+/** D72: the user's own corporation / zone (Head office and Zonal office; nothing for Field or offline) */
+export const useFrame = () => {
+  const me = useMe().data
+  const on = !!me?.signed_in && (me.user?.role === 'head' || me.user?.role === 'zonal')
+  return useQuery({ queryKey: ['frame', me?.user?.id], queryFn: () => api<Frame>('/org/frame'), enabled: on, staleTime: 5 * 60_000 })
+}
+export const initials = (name: string) => name.replace(/\(.*?\)/g, '').split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]).join('').toUpperCase()
 
 /** "North Zone AC (demo) · Zonal office · North" */
 export const whoLine = (u: User) => [u.name, u.role_label, u.zone_name ?? u.corporation_name].filter(Boolean).join(' · ')

@@ -37,6 +37,8 @@ TEST_USERS = {  # user name: (role, corporation, zone)
     "pytest.zonal.north": ("zonal", "ccmc", "ccmc_north"), "pytest.zonal.south": ("zonal", "ccmc", "ccmc_south"),
     "pytest.field.north": ("field", "ccmc", "ccmc_north"), "pytest.field.north2": ("field", "ccmc", "ccmc_north"),
     "pytest.field.south": ("field", "ccmc", "ccmc_south"),
+    # D72: an Electrical Field user of North (work orders go only to staff of their own department)
+    "pytest.field.north.elec": ("field", "ccmc", "ccmc_north"), "pytest.field.north.tp": ("field", "ccmc", "ccmc_north"),
     # the review test area is a copy of the Tiruppur run: decisions in the role tests are made there
     "pytest.zonal.tpcmc": ("zonal", "tpcmc", "tpcmc_unassigned"), "pytest.field.tpcmc": ("field", "tpcmc", "tpcmc_unassigned"),
 }
@@ -53,6 +55,7 @@ def _area_corp():
 AREA_CORP = _area_corp()
 _AREA_IN_PATH = __import__("re").compile(r"^/(?:areas|buildings|assets)/([a-z0-9_]+)")
 _ITEM_IN_PATH = __import__("re").compile(r"^/review/(\d+)")
+_JOB_IN_PATH = __import__("re").compile(r"^/jobs/([0-9a-f-]{36})")
 
 
 class SignedIn:
@@ -89,6 +92,32 @@ class SignedIn:
         area = area or next((v.split("&")[0] for k, v in (x.split("=", 1) for x in qs.split("&") if "=" in x) if k == "area"), None)
         body = kw.get("json")
         area = area or (body.get("area") if isinstance(body, dict) else None)
+        # D72: Analyse is refused outside the user's corporation: a click / polygon / job goes as the Head office of the
+        # city that holds it (as an area goes as the Head office of its corporation)
+        pt = None
+        if isinstance(body, dict) and body.get("lat") is not None and body.get("lon") is not None:
+            pt = (body["lat"], body["lon"])
+        elif isinstance(body, dict) and isinstance(body.get("polygon"), dict):
+            try:
+                lo, la = body["polygon"]["coordinates"][0][0][:2]
+                pt = (la, lo)
+            except (KeyError, IndexError, TypeError, ValueError):
+                pt = None
+        if pt and not area:
+            return f"pytest.head.{self._corp_of_point(*pt)}"
+        job = _JOB_IN_PATH.match(path)
+        if job and not area:
+            with self._c.app.state.data.pool.connection() as db:
+                row = db.execute("select input from jobs where id = %s::uuid", (job.group(1),)).fetchone()
+            inp = (row[0] if row else None) or {}
+            if inp.get("corporation_id"):
+                return f"pytest.head.{inp['corporation_id']}"
+            c = inp.get("click") or {}
+            if c.get("lat") is not None:
+                return f"pytest.head.{self._corp_of_point(c['lat'], c['lon'])}"
+            if (inp.get("polygon") or {}).get("coordinates"):
+                lo, la = inp["polygon"]["coordinates"][0][0][:2]
+                return f"pytest.head.{self._corp_of_point(la, lo)}"
         item = _ITEM_IN_PATH.match(path)
         if item and not area:                                # /review/{id}...: the item's area
             with self._c.app.state.data.pool.connection() as db:
@@ -96,6 +125,18 @@ class SignedIn:
                                  (int(item.group(1)),)).fetchone()
             area = row[0] if row else None
         return f"pytest.head.{self._corp(area)}"
+
+    def _corp_of_point(self, lat, lon):
+        """the corporation whose D53 city box holds the point; CCMC when none does"""
+        o = self._c.app.state.org
+        try:
+            o.ensure(self._c.app.state.data.pool)
+        except Exception:                                    # noqa: BLE001
+            pass
+        for city, s, w, n, e in o.cities:
+            if s <= lat <= n and w <= lon <= e:
+                return next((c["id"] for c in o.corps.values() if c["city"] == city), "ccmc")
+        return "ccmc"
 
     def _corp(self, slug):
         """the corporation the APP gives the area (zones.json, else the city its box lies in); CCMC when unknown"""
@@ -146,13 +187,14 @@ def online(test_passwords):
             pytest.skip(f"database unreachable ({app.state.data.last_error}) — online tests skipped")
         with app.state.data.pool.connection() as db:
             for u, (role, corp, zone) in TEST_USERS.items():
-                db.execute("""insert into users (username, name, title, role, corporation_id, zone_id, password_hash)
-                              values (%s, %s, 'pytest', %s, %s, %s, %s)
+                dept = None if role != "field" else {".elec": "electrical", ".tp": "town_planning"}.get(u[u.rfind("."):], "revenue")  # D72
+                db.execute("""insert into users (username, name, title, role, corporation_id, zone_id, password_hash, department)
+                              values (%s, %s, 'pytest', %s, %s, %s, %s, %s)
                               on conflict (username) do update set password_hash = excluded.password_hash, active = true,
                               role = excluded.role, corporation_id = excluded.corporation_id, zone_id = excluded.zone_id,
-                              name = excluded.name""",
+                              name = excluded.name, department = excluded.department""",
                            # Head office decisions keep the P5 marker name 'test' (rows written by tests)
-                           (u, "test" if role == "head" else u, role, corp, zone, auth.hash_password(test_passwords[u])))
+                           (u, "test" if role == "head" else u, role, corp, zone, auth.hash_password(test_passwords[u]), dept))
         tokens = {}
         for u in TEST_USERS:
             r = c.post("/auth/login", json={"username": u, "password": test_passwords[u]})

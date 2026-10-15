@@ -103,7 +103,7 @@ class Section:
 # ------------------------------------------------------------------------------------------------ D69: signed in
 # Every API call carries the session of the Head office whose corporation owns the area it names (CCMC by default), so the
 # run sees exactly what Head office sees. Passwords: data/org/demo_users.local.json (git-ignored, tools/seed_org.py).
-HEADS = ("commissioner", "trichy.commissioner", "tiruppur.commissioner", "madurai.commissioner")
+HEADS = ("coimbatore.commissioner", "trichy.commissioner", "tiruppur.commissioner", "madurai.commissioner")
 _SESS = {"cookie": {}, "area": {}}
 _REAL = {m: getattr(requests, m) for m in ("get", "post", "patch", "put", "delete")}
 

@@ -123,7 +123,14 @@ def click_cache():
         os.remove(os.path.join(d, f))
 
 
-def test_preview_of_a_street_with_gaps_is_not_a_500(online, gap_road, click_cache):   # D69: Head office only (signed in)
+@pytest.fixture
+def anywhere(monkeypatch):
+    """D72: Analyse is refused outside the user's corporation; these tests check the street picker on a made-up street
+    outside every covered city, so the corporation check is switched off for them only"""
+    from app import auth
+    monkeypatch.setattr(auth, "in_city", lambda *a, **k: True)
+
+def test_preview_of_a_street_with_gaps_is_not_a_500(online, gap_road, click_cache, anywhere):   # D69: Head office only (signed in)
     la, lo = ll(450)
     r = online.post("/jobs/preview", json={"lat": la, "lon": lo})
     assert r.status_code == 200, r.text
@@ -132,7 +139,7 @@ def test_preview_of_a_street_with_gaps_is_not_a_500(online, gap_road, click_cach
 
 
 @pytest.mark.parametrize("trim", [None, [(100, 200), (350, 450)]])
-def test_job_input_keeps_the_multipolygon(online, gap_road, click_cache, trim):
+def test_job_input_keeps_the_multipolygon(online, gap_road, click_cache, trim, anywhere):
     la, lo = ll(450 if trim is None else 150)
     body = {"lat": la, "lon": lo, "test": True, "include_elsewhere": True, **({"lines": stretch(*trim)} if trim else {})}   # D57
     r = online.post("/jobs", json=body)
@@ -157,7 +164,7 @@ def test_pipeline_area_takes_a_multipolygon(gap_road, tmp_path):
 
 
 # ------------------------------------------------------------------------------------------ 2. a 500 the browser can read
-def test_server_error_is_json_with_cors(online, monkeypatch):   # D69: Head office only (signed in)
+def test_server_error_is_json_with_cors(online, monkeypatch, anywhere):   # D69: Head office only (signed in)
     def boom(*a, **k):
         raise AttributeError("'MultiPolygon' object has no attribute 'exterior'")
     monkeypatch.setattr(streetpick, "pick", boom)
@@ -364,7 +371,7 @@ def test_some_refused_look_ups_in_a_run_that_goes_on_are_reported(W, sv, monkeyp
 
 
 # ------------------------------------------------------------------------------------------ 4. the backend's statuses
-POLY = {"type": "Polygon", "coordinates": [[[77.3425, 11.1080], [77.3440, 11.1080], [77.3440, 11.1092], [77.3425, 11.1080]]]}
+POLY = {"type": "Polygon", "coordinates": [[[76.9600, 11.0300], [76.9615, 11.0300], [76.9615, 11.0312], [76.9600, 11.0300]]]}
 
 
 def test_request_errors_fail_as_retryable_and_no_imagery_does_not(online):

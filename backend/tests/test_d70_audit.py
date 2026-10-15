@@ -419,7 +419,7 @@ def test_test_run_marker(online):
     app = online.app
     good = app.state.audit.address.test_marker()
     base = {"app": app, "client": ("10.0.0.5", 5000)}
-    p = auth.Principal(role="head", username="commissioner")
+    p = auth.Principal(role="head", username="coimbatore.commissioner")
     assert audit.is_test_request({**base, "headers": [(b"x-gc-test-run", good.encode())]}, p) is True
     assert audit.is_test_request({**base, "headers": [(b"x-gc-test-run", b"0" * 64)]}, p) is False
     assert audit.is_test_request({**base, "headers": []}, p) is False

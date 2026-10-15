@@ -5,6 +5,7 @@ import { Command } from 'cmdk'
 import { AnimatePresence, motion } from 'framer-motion'
 import { Layers3, MapPin, Search, Sparkles, Zap } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
+import { useCan } from '@/api/auth'
 import { useAreas } from '@/api/queries'
 import type { Band } from '@/api/types'
 import { runQuery, SPEC_QUERIES } from '@/lib/query'
@@ -62,6 +63,7 @@ export function CommandPalette() {
 
   const done = (fn: () => void) => () => { setOpen(false); fn() }
   const ui = useUi.getState
+  const can = useCan()
   const Item = ({ value, onSelect, icon, children, hint }: { value: string; onSelect: () => void; icon?: React.ReactNode; children: React.ReactNode; hint?: string }) => (
     <Command.Item value={value} onSelect={onSelect}
       className="flex cursor-pointer items-center gap-2.5 rounded-[var(--ns-r-control)] px-2.5 py-2 text-[16px] data-[selected=true]:bg-accent-soft">
@@ -118,13 +120,16 @@ export function CommandPalette() {
                 </Group>
                 <Group heading="Pages">
                   <Item value="page explore map" icon={<Zap />} onSelect={done(() => ui().go('explore'))}>Explore (the map)</Item>
-                  <Item value="page review queue" icon={<Zap />} onSelect={done(() => ui().go('review'))}>Review</Item>
-                  <Item value="page under the hood pipeline story" icon={<Zap />} onSelect={done(() => ui().go('hood'))}>Under the hood</Item>
-                  <Item value="page trust model card accuracy" icon={<Zap />} onSelect={done(() => ui().go('trust'))}>Trust</Item>
-                  <Item value="page jobs analyses" icon={<Zap />} onSelect={done(() => ui().go('jobs'))}>Jobs</Item>
+                  {can.review && <Item value="page review queue" icon={<Zap />} onSelect={done(() => ui().go('review'))}>Review</Item>}
+                  {can.workorders && <Item value="page work orders orders" icon={<Zap />} onSelect={done(() => ui().go('workorders'))}>Work orders</Item>}
+                  {can.hood && <Item value="page under the hood pipeline story" icon={<Zap />} onSelect={done(() => ui().go('hood'))}>Under the Hood</Item>}
+                  {can.trust && <Item value="page trust model card accuracy" icon={<Zap />} onSelect={done(() => ui().go('trust'))}>Trust</Item>}
+                  {can.jobs && <Item value="page jobs analyses" icon={<Zap />} onSelect={done(() => ui().go('jobs'))}>Jobs</Item>}
+                  {can.settings && <Item value="page settings zones users" icon={<Zap />} onSelect={done(() => ui().go('settings'))}>Settings</Item>}
+                  {can.audit && <Item value="page audit log" icon={<Zap />} onSelect={done(() => ui().go('audit'))}>Audit</Item>}
                 </Group>
                 <Group heading="Actions">
-                  <Item value="analyse a street" icon={<Zap />} onSelect={done(() => { ui().go('explore'); ui().setAnalyse(true) })}>Analyse a street…</Item>
+                  {can.analyse && <Item value="analyse a street" icon={<Zap />} onSelect={done(() => { ui().go('explore'); ui().setAnalyse(true) })}>Analyse a street…</Item>}
                   <Item value="what stands out overview findings" icon={<Zap />} onSelect={done(() => { ui().go('explore'); ui().resetFilter(); ui().setPanelOpen(true) })}>What stands out</Item>
                   <Item value="build a question by clicking" icon={<Zap />} onSelect={done(() => { ui().go('explore'); ui().setBuilder(true) })}>Build a question by clicking</Item>
                   <Item value="clear filters and question" icon={<Zap />} onSelect={done(() => ui().resetFilter())}>Clear filters and question</Item>

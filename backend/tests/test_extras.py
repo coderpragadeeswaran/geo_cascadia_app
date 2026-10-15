@@ -18,7 +18,7 @@ from geo_cascadia.geo import Frame
 sys.path.insert(0, os.path.join(ROOT, "tools"))
 import regression  # noqa: E402
 
-POLY = {"type": "Polygon", "coordinates": [[[77.3425, 11.1080], [77.3440, 11.1080], [77.3440, 11.1092], [77.3425, 11.1080]]]}
+POLY = {"type": "Polygon", "coordinates": [[[76.9600, 11.0300], [76.9615, 11.0300], [76.9615, 11.0312], [76.9600, 11.0300]]]}
 
 
 # ------------------------------------------------------------------------------------------------ F1

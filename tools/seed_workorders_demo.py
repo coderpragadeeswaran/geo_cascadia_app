@@ -1,7 +1,8 @@
 r"""D71: the demo work orders for Ward 29 (CCMC North), made through the running API as the demo users, so every step is
-an ordinary action with its audit row: north.zonal creates the Revenue orders, commissioner the Electrical ones, both
-assign them to north.field1, north.field1 records the visits (a generated photo that says "DEMO"), north.zonal moves them
-on. Then the orders are flagged demo = true (NOT is_test). One order's dates are moved 10 days back (created, assigned,
+an ordinary action with its audit row: north.zonal creates the Revenue orders, coimbatore.commissioner (Head office)
+the Electrical ones, which go to North zone; north.zonal assigns them to its Field staff of the order's department
+(D72: Revenue -> north.field1, Electrical -> north.electrical1), they record the visits (a generated photo that says
+"DEMO"), north.zonal moves them on. (The 15 Oct demo set was made before D72 and re-routed by tools/polish1_data.py.) Then the orders are flagged demo = true (NOT is_test). One order's dates are moved 10 days back (created, assigned,
 due 3 days ago) so the app can show "Overdue"; the audit log keeps the real time of every step.
 
     backend\.venv\Scripts\python tools\seed_workorders_demo.py [--api http://127.0.0.1:8001] [--apply]
@@ -77,9 +78,9 @@ def pick(b, lighting_rows):
          [("visit", "not_found"), ("status", "no_issue")]),
         ("Revenue · wrong pin · Assigned, overdue", "building", only("location_shift", ("extra_floor", "use_change", "area_understated")),
          "north.zonal", [("overdue", None)]),
-        ("Electrical · dark stretch · Assigned", "dark_stretch", gaps[0]["id"], "commissioner", []),
-        ("Electrical · dark stretch · Fixed", "dark_stretch", gaps[1]["id"], "commissioner", [("visit", "confirmed"), ("status", "fixed")]),
-        ("Electrical · streetlight not in the register · Closed", "asset", lamp, "commissioner",
+        ("Electrical · dark stretch · Assigned", "dark_stretch", gaps[0]["id"], "coimbatore.commissioner", []),
+        ("Electrical · dark stretch · Fixed", "dark_stretch", gaps[1]["id"], "coimbatore.commissioner", [("visit", "confirmed"), ("status", "fixed")]),
+        ("Electrical · streetlight not in the register · Closed", "asset", lamp, "coimbatore.commissioner",
          [("visit", "confirmed"), ("status", "fixed"), ("status", "closed")]),
     ]
 
@@ -105,15 +106,17 @@ def main():
     if not a.apply:
         print("dry run (add --apply to create them through the API)")
         return
-    S = {u: login(a.api, u) for u in ("north.zonal", "commissioner", "north.field1")}
-    field_id = ok(S["north.field1"].get(f"{a.api}/auth/me"))["user"]["id"]
+    S = {u: login(a.api, u) for u in ("north.zonal", "coimbatore.commissioner", "north.field1", "north.electrical1")}
+    staff = {"revenue": "north.field1", "electrical": "north.electrical1"}
+    ids = {d: ok(S[u].get(f"{a.api}/auth/me"))["user"]["id"] for d, u in staff.items()}
     made = []
     for label, t, oid, who, steps in plan:
-        w = ok(S[who].post(f"{a.api}/workorders", json={"area": AREA, "object_type": t, "object_id": oid, "assigned_to": field_id}))
+        w = ok(S[who].post(f"{a.api}/workorders", json={"area": AREA, "object_type": t, "object_id": oid}))
+        w = ok(S["north.zonal"].post(f"{a.api}/workorders/{w['id']}/assign", json={"user_id": ids[w["department"]]}))
         made.append(w["id"])
         for step, arg in steps:
             if step == "visit":
-                ok(S["north.field1"].post(f"{a.api}/workorders/{w['id']}/visit",
+                ok(S[staff[w["department"]]].post(f"{a.api}/workorders/{w['id']}/visit",
                                           data={"result": arg, "note": "Demo visit (generated)."},
                                           files={"photo": ("demo.jpg", photo(w["number"]), "image/jpeg")}))
             elif step == "status":

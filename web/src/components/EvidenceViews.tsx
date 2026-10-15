@@ -136,8 +136,11 @@ export function PhotoKey({ boxes, all, hidden, targetName, hl, setHl }: { boxes:
 
 /** ui-polish-2: the photo's largest width (px), so photo + key + the date / Front / Sign / Live 360° row fit at 1366×768
  *  and the next sections come into view: 300 in the Explore drawer, 400 in Review's wider middle column */
-export function EvidenceViews({ kind, id, at, target, maxPhoto = 300 }: {
-  kind: 'building' | 'asset' | 'unmapped'; id: string; at: { lat: number; lng: number }; target: keyof typeof TARGET_NAME; maxPhoto?: number }) {
+export function EvidenceViews({ kind, id, at, target, maxPhoto = 300, plain = false }: {
+  kind: 'building' | 'asset' | 'unmapped'; id: string; at: { lat: number; lng: number }; target: keyof typeof TARGET_NAME; maxPhoto?: number
+  /** D72: the Field app: the photo with only this object outlined (no tags, percentages, angles, "How do we know?" or
+   *  Live 360°) */
+  plain?: boolean }) {
   const area = useUi((s) => s.area)
   const { data: views, isPending, isError, refetch } = useEvidence(area, kind, id)
   const [i, setI] = useState(0)
@@ -156,9 +159,9 @@ export function EvidenceViews({ kind, id, at, target, maxPhoto = 300 }: {
     for (const b of v?.boxes ?? []) m[b.cls] = (m[b.cls] ?? 0) + 1
     return m
   }, [v])
-  if (isPending) return <div style={{ maxWidth: maxPhoto }} className="t-small ink3 flex aspect-square w-full animate-pulse items-center justify-center rounded-[var(--ns-r-control)] bg-line" role="status">Loading the evidence photos…</div>
-  if (isError) return <p className="t-small ink2 rounded-[var(--ns-r-control)] p-4" style={{ boxShadow: 'inset 0 0 0 1px var(--ns-line)' }}>Couldn’t load the evidence photos: the API didn’t answer. <button className="link" onClick={() => refetch()}>Try again</button></p>
-  if (!v) return <p className="t-small ink3 rounded-[var(--ns-r-control)] p-4" style={{ boxShadow: 'inset 0 0 0 1px var(--ns-line)' }}>No Street View evidence stored for this item.</p>
+  if (isPending) return <div style={{ maxWidth: maxPhoto }} className="t-small ink3 flex aspect-square w-full animate-pulse items-center justify-center rounded-[var(--ns-r-control)] bg-line" role="status">{plain ? 'Loading the photo…' : 'Loading the evidence photos…'}</div>
+  if (isError) return <p className="t-small ink2 rounded-[var(--ns-r-control)] p-4" style={{ boxShadow: 'inset 0 0 0 1px var(--ns-line)' }}>{plain ? 'Couldn’t load the photo.' : 'Couldn’t load the evidence photos: the server didn’t answer.'} <button className="link" onClick={() => refetch()}>Try again</button></p>
+  if (!v) return <p className="t-small ink3 rounded-[var(--ns-r-control)] p-4" style={{ boxShadow: 'inset 0 0 0 1px var(--ns-line)' }}>{plain ? 'No photo of this place.' : 'No Street View evidence stored for this item.'}</p>
   const drawn = v.boxes.find((x) => isDrawnTarget(x))
   const name = target === 'building' && drawn?.cls === 'signboard' ? 'This building’s sign' : TARGET_NAME[target]
   // D66: a Sign photo whose sign box couldn't be matched says so in one plain line (no "Orange = …" in the key)
@@ -168,6 +171,23 @@ export function EvidenceViews({ kind, id, at, target, maxPhoto = 300 }: {
   const sw = swapOf(v.served, v.current, v.date)
   const ok = showsBoxes(sw)                 // D61: also the same photo under a new Google ID
   const live = sw.state === 'swapped' && sw.current ? sw.current : ok ? shownView(sw, v) : null
+  if (plain) {
+    const t = ok ? drawn : undefined
+    return (
+      <div style={{ maxWidth: maxPhoto }}>
+        <EvidencePhoto view={v} plain label={name} swap={{ served: v.served, current: v.current, date: v.date }}>
+          {t ? (
+            <>
+              <rect x={t.x1} y={t.y1} width={t.x2 - t.x1} height={t.y2 - t.y1} fill="none" stroke="#000" strokeOpacity=".5" strokeWidth="9" rx="4" />
+              <rect x={t.x1} y={t.y1} width={t.x2 - t.x1} height={t.y2 - t.y1} fill="rgb(255 162 58 / 0.08)" stroke={TARGET} strokeWidth="5" rx="4" />
+            </>
+          ) : <></>}
+        </EvidencePhoto>
+        <div className="mt-1.5 flex flex-wrap items-center gap-1"><PhotoDate date={sw.state === 'swapped' ? sw.current?.date : v.date} />
+          {t && <span className="t-small ink2">Orange outline = {name.toLowerCase()}</span>}</div>
+      </div>
+    )
+  }
   return (
     <div>
       <div style={{ maxWidth: maxPhoto }}>

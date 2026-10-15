@@ -1,9 +1,8 @@
 /** The slim left rail (docs/DESIGN.md "App structure"): the map is home (Explore + Analyse are modes of the map); the rail
  *  reaches Review, Under the Hood, Trust and Jobs. Active item = sodium bar. Night / Daylight toggle at the bottom. */
-import { useQueryClient } from '@tanstack/react-query'
-import { Activity, CircleHelp, ClipboardList, Inbox, ListChecks, LogOut, Map as MapIcon, Moon, ScrollText, Settings2, ShieldCheck, Sun } from 'lucide-react'
+import { Activity, CircleHelp, ClipboardList, Inbox, ListChecks, Map as MapIcon, Moon, ScrollText, Settings2, ShieldCheck, Sun } from 'lucide-react'
 import { useMap } from '@vis.gl/react-google-maps'
-import { signOut, useCan, useMe, whoLine } from '@/api/auth'
+import { useCan, useMe } from '@/api/auth'
 import { useActiveJobs, useReviewRows } from '@/api/queries'
 import { useTour } from '@/components/Tour'
 import { Tip } from '@/components/ui/tooltip'
@@ -18,7 +17,7 @@ const ITEMS: { k: Page; label: string; short: string; Icon: typeof MapIcon; hint
   { k: 'trust', label: 'Trust', short: 'Trust', Icon: ShieldCheck, hint: 'Measured accuracy, limits and what we dropped' },
   { k: 'jobs', label: 'Jobs', short: 'Jobs', Icon: ListChecks, hint: 'Analyses: pre-computed runs and new streets' },
   { k: 'settings', label: 'Settings', short: 'Settings', Icon: Settings2, hint: 'Areas and zones, users (Head office)' },
-  { k: 'audit', label: 'Audit', short: 'Audit', Icon: ScrollText, hint: 'Who did what, when: the tamper-evident log (Head and Zonal office)' },
+  { k: 'audit', label: 'Audit', short: 'Audit', Icon: ScrollText, hint: 'Who did what, when: the tamper-evident log' },
 ]
 
 export function Rail() {
@@ -60,8 +59,8 @@ export function Rail() {
         )
       })}
       <div className="flex-1" />
-      <Account />
-      <Tip side="right" label={<><b className="font-semibold">Guided tour</b><br /><span className="ink2">Seven short steps through the app, on the real data</span></>}>
+      <Offline />
+      <Tip side="right" label={<><b className="font-semibold">Guided tour</b><br /><span className="ink2">A few short steps through the pages you can open, on the real data</span></>}>
         <button onClick={() => useTour.getState().start()} aria-label="Guided tour"
           className="flex w-full cursor-pointer flex-col items-center gap-1 py-2.5 text-ink3 transition-colors hover:text-ink">
           <CircleHelp className="size-[18px]" strokeWidth={1.6} />
@@ -79,25 +78,13 @@ export function Rail() {
   )
 }
 
-/** D69: who is signed in (initials), the full line on hover, and Sign out. Offline: nobody is signed in. */
-function Account() {
+/** Offline: nobody is signed in (D69). D72: who is signed in, and Sign out, moved to the account menu (top right). */
+function Offline() {
   const me = useMe().data
-  const qc = useQueryClient()
-  const u = me?.user
-  if (!u) return me?.offline ? (
+  if (me?.user || !me?.offline) return null
+  return (
     <Tip side="right" label={<><b className="font-semibold">Offline, read only</b><br /><span className="ink2">The database isn’t reachable, so nobody can sign in</span></>}>
       <span className="t-micro mb-1 px-1 text-center" style={{ color: 'var(--ns-sodium)' }}>offline</span>
-    </Tip>) : null
-  const initials = u.name.replace(/\(.*?\)/g, '').split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]).join('').toUpperCase()
-  return (
-    <Tip side="right" label={<><span className="ink2">Signed in as</span><br /><b className="font-semibold">{whoLine(u)}</b><br /><span className="ink3">Click to sign out</span></>}>
-      <button onClick={() => signOut(qc)} aria-label={`Signed in as ${whoLine(u)}. Sign out`}
-        className="group mb-1 flex w-full cursor-pointer flex-col items-center gap-1 py-2 text-ink3 transition-colors hover:text-ink">
-        <span className="t-data flex size-8 items-center justify-center rounded-full text-[12px] group-hover:hidden"
-          style={{ boxShadow: 'inset 0 0 0 1.5px var(--ns-sodium)', color: 'var(--ns-ink)' }}>{initials}</span>
-        <LogOut className="hidden size-[18px] group-hover:block" strokeWidth={1.6} />
-        <span className="text-[13px] leading-none" style={{ fontStretch: '85%', fontWeight: 560 }}>{u.role === 'head' ? 'Head' : 'Zonal'}</span>
-      </button>
     </Tip>
   )
 }

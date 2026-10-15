@@ -60,6 +60,7 @@ ACTIONS = {
     ("POST", "/workorders"): ("workorder.create", None, None),
     ("POST", "/workorders/bulk"): ("workorder.bulk_create", None, None),
     ("POST", "/workorders/{wid}/assign"): ("workorder.assign", "work_order", "wid"),
+    ("POST", "/workorders/{wid}/zone"): ("workorder.route", "work_order", "wid"),          # D72: Head office -> a zone
     ("POST", "/workorders/{wid}/visit"): ("workorder.visit", "work_order", "wid"),
     ("POST", "/workorders/{wid}/status"): ("workorder.status", "work_order", "wid"),
     ("PATCH", "/workorders/{wid}"): ("workorder.due", "work_order", "wid"),
@@ -83,6 +84,7 @@ VERB = {
     "settings.user_change": "changed the user", "settings.street_name": "changed a street's display name",
     "audit.export": "exported the audit log (CSV)", "audit.verify": "checked the audit log's integrity",
     "audit.mark_test": "marked audit rows as test",
+    "system.note": "noted",
     "workorder.create": "created work order", "workorder.bulk_create": "created work orders in bulk",
     "workorder.visit": "recorded the field visit for", "workorder.due": "changed the due date of",
     "workorder.photo": "opened the field photo of", "workorder.notices_draft": "drafted notices",
@@ -98,8 +100,10 @@ ACTION_LABEL = {
     "settings.user_change": "Settings: user changed", "settings.street_name": "Settings: street name",
     "audit.export": "Audit: CSV export", "audit.verify": "Audit: integrity check", "access": "Refused request",
     "audit.mark_test": "audit rows marked as test",
+    "system.note": "System note",
     "workorder.create": "Work order: create", "workorder.bulk_create": "Work orders: bulk create",
-    "workorder.assign": "Work order: assign", "workorder.visit": "Work order: field visit",
+    "workorder.assign": "Work order: assign", "workorder.route": "Work order: sent to zone",
+    "workorder.visit": "Work order: field visit",
     "workorder.status": "Work order: status", "workorder.due": "Work order: due date",
     "workorder.photo": "Work order: field photo", "workorder.notices_draft": "Notices: drafted",
     "workorder.notices_export": "Notices: download",
@@ -493,6 +497,7 @@ TRY = {"object.open": "tried to open", "review.decide": "tried to decide on", "r
        "workorder.create": "tried to create a work order for", "workorder.bulk_create": "tried to create work orders in",
        "workorder.assign": "tried to assign", "workorder.visit": "tried to record the field visit for",
        "workorder.status": "tried to change the status of", "workorder.due": "tried to change the due date of",
+       "workorder.route": "tried to send to a zone:",
        "workorder.photo": "tried to open the field photo of", "workorder.notices_draft": "tried to draft notices",
        "workorder.notices_export": "tried to download the notice list"}
 WO_STATUS = {"notice_drafted": "drafted the notice for", "fixed": "marked fixed", "closed": "closed",
@@ -530,6 +535,15 @@ def sentence(r):
         verb = f"downloaded the {fmt} report of".replace("  ", " ")
     elif a == "workorder.assign":
         verb = f"assigned to {d['assigned_to']}" if d.get("assigned_to") else "cleared the assignment of"
+        if d.get("assigned_to") and d.get("reassigned_from"):
+            verb = f"re-assigned from {d['reassigned_from']} to {d['assigned_to']}"
+    elif a == "workorder.route":
+        z = d.get("zone_name")
+        verb = (f"sent to {z} zone (was {d['from_zone']} zone)" if d.get("from_zone") else f"sent to {z} zone") if z \
+            else "sent to a zone"
+    elif a == "system.note":
+        verb = d.get("text") or "noted a change"
+        target = ""
     elif a == "workorder.status":
         verb = WO_STATUS.get(d.get("to"), "changed the status of")
     elif a == "workorder.visit":

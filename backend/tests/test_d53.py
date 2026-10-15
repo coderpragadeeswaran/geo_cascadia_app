@@ -188,7 +188,8 @@ def test_overpass_cache_expires_after_30_days(tmp_path):
 
 def test_mapdata_and_hood_lines(local, online):
     st = online.get("/mapdata").json()
-    assert st["available"] and len(st["cities"]) == 4 and "OpenStreetMap contributors" in st["attribution"]["osm"]
+    # D72: a signed-in Head office gets its own corporation's city only (Coimbatore here), not the four
+    assert st["available"] and [c["city"] for c in st["cities"]] == ["coimbatore"] and "OpenStreetMap contributors" in st["attribution"]["osm"]
     h = online.get("/areas/ward29/hood").json()["map_data"]
     assert h["city"]["city"] == "coimbatore" and h["run"]["kind"] == "snapshot"     # D64 re-run: read the app's OSM copy
 

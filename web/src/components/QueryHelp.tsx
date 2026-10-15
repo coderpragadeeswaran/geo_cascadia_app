@@ -1,5 +1,6 @@
 /** "How questions are understood": the short in-app version of docs/QUERY.md (rule-based, no LLM). */
 import { HelpCircle } from 'lucide-react'
+import { useCan } from '@/api/auth'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { useUi } from '@/store/ui'
 
@@ -21,6 +22,7 @@ export const SYNONYM_HINTS: [string, string][] = [
 
 export function QueryHelp({ compact }: { compact?: boolean }) {
   const go = useUi((s) => s.go)
+  const trust = !!useCan().trust
   return (
     <Popover>
       <PopoverTrigger asChild>
@@ -41,7 +43,7 @@ export function QueryHelp({ compact }: { compact?: boolean }) {
         <ul className="t-small mt-1">
           {SYNONYM_HINTS.map(([a, b]) => <li key={b} className="flex justify-between gap-3 rule-b py-1"><span className="ink2">{a}</span><span>→ {b}</span></li>)}
         </ul>
-        <button className="link t-small mt-3" onClick={() => go('trust', 'questions')}>Why rules and not an AI model →</button>
+        {trust && <button className="link t-small mt-3" onClick={() => go('trust', 'questions')}>Why rules and not an AI model →</button>}
       </PopoverContent>
     </Popover>
   )

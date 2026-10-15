@@ -33,15 +33,15 @@ def test_every_route_has_a_rule(online):
 MATRIX = [
     ("GET", "/areas/ward29", None, (200, 200, 403, 403, 401)),
     ("GET", "/areas/ward29/geojson?layers=buildings", None, (200, 200, 403, 403, 401)),
-    ("GET", "/areas/ward29/hood", None, (200, 200, 403, 403, 401)),
+    ("GET", "/areas/ward29/hood", None, (200, 403, 403, 403, 401)),          # D72: Under the Hood is Head office only
     ("GET", "/areas/ward29/report.xlsx", None, (200, 200, 403, 403, 401)),
     ("GET", f"/buildings/ward29/{B_IN_W29}", None, (200, 200, 403, 403, 401)),
     ("POST", "/query", {"area": "ward29", "text": "Show possible dark stretches"}, (200, 200, 403, 403, 401)),
     ("GET", "/review?area=ward29", None, (200, 200, 403, 200, 401)),      # Field: only its own items (none here)
-    ("GET", "/trust", None, (200, 200, 200, 403, 401)),
+    ("GET", "/trust", None, (200, 403, 403, 403, 401)),                      # D72: Trust is Head office only
     ("GET", "/model-card", None, (200, 200, 200, 403, 401)),
     ("GET", "/jobs", None, (200, 403, 403, 403, 401)),
-    ("POST", "/jobs/preview", {"lat": 0.0, "lon": 0.0}, (None, 403, 403, 403, 401)),  # Head: allowed (the answer is the picker's)
+    ("POST", "/jobs/preview", {"lat": 11.0316, "lon": 76.9745}, (None, 403, 403, 403, 401)),  # Head: allowed in its city (D72)
     ("GET", "/worker/status", None, (200, 403, 403, 403, 401)),
     ("GET", "/org", None, (200, 403, 403, 403, 401)),
     ("GET", "/org/users", None, (200, 403, 403, 403, 401)),
@@ -221,7 +221,7 @@ def test_head_moves_an_area_to_a_zone_and_back(online):
 # ------------------------------------------------------------------------------------------------ offline
 def test_offline_has_areas_only(offline):
     assert offline.get("/auth/me").json()["offline"] is True
-    r = offline.post("/auth/login", json={"username": "commissioner", "password": "x"})
+    r = offline.post("/auth/login", json={"username": "coimbatore.commissioner", "password": "x"})
     assert r.status_code == 503 and "nobody can sign in" in r.json()["detail"]
     assert offline.get("/areas").status_code == 200 and offline.get(f"/areas/{W29}").json()["offline"] is True
     for method, path in (("GET", "/review"), ("GET", "/jobs"), ("GET", "/org"), ("GET", "/org/users"),

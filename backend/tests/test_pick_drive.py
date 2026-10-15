@@ -142,6 +142,8 @@ def test_named_street_shown_while_its_full_length_loads(monkeypatch, tmp_path):
 
 
 def test_preview_answers_pending_never_503_while_slow(monkeypatch, online):     # D69: Head office (signed in)
+    from app import auth
+    monkeypatch.setattr(auth, "in_city", lambda *a, **k: True)          # D72: a made-up point outside every city
     import threading
     gate = threading.Event()
     def ask(url, query, wait_s=0.0):                                     # slow, then failing: nothing is ever cached

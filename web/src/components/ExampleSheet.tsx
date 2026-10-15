@@ -56,7 +56,7 @@ export function ExampleSheet({ area, exKey, label, onClose }: { area: string; ex
         )}
         <div className="min-h-0 overflow-y-auto px-5 pb-5 pt-3">
           {isPending && <div className="aspect-[4/3] w-full animate-pulse rounded-[var(--ns-r-control)] bg-line" />}
-          {isError && <p className="t-small ink2">Couldn’t load the examples. The API may be restarting; try again in a moment.</p>}
+          {isError && <p className="t-small ink2">Couldn’t load the examples. Try again in a moment.</p>}
           {data && !data.length && <p className="t-small ink3">No items of this kind in this area.</p>}
           {ex && <Example key={`${exKey}-${i}`} ex={ex} onClose={onClose} exKey={exKey} />}
         </div>

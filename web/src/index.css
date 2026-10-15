@@ -108,3 +108,37 @@ body {
 .gc-rise { animation: gc-rise 420ms cubic-bezier(0.2, 0.7, 0.2, 1) both; }
 @keyframes gc-rise { from { opacity: 0; transform: translateY(6px) } to { opacity: 1; transform: none } }
 @media (prefers-reduced-motion: reduce) { .gc-rise { animation: none; } }
+
+/* D72: every native list (select / option, date picker, scroll bars) follows the mode, so options are never light grey
+   on white. The colour scheme comes from data-mode on <html> (design/mode.ts). */
+html[data-mode="night"] { color-scheme: dark; }
+html[data-mode="daylight"] { color-scheme: light; }
+select,
+input,
+textarea {
+  color: var(--ns-ink);
+}
+select option,
+select optgroup {
+  background-color: var(--ns-bg2);
+  color: var(--ns-ink);
+}
+select option:disabled {
+  color: var(--ns-ink3);
+}
+select option:checked {
+  background-color: color-mix(in srgb, var(--ns-sodium) 26%, var(--ns-bg2));   /* solid: the native list has no page behind it */
+  color: var(--ns-ink);
+}
+
+/* D72: the Field app's touch targets (≥ 48 px). `.ns .btn` is plain CSS and wins over Tailwind's height / text-size /
+   icon-size utilities, so the sizes are set here. */
+.ns .btn.tap { height: 56px; padding: 0 16px; gap: 10px; font-size: 17px; }
+.ns .btn.tap-lg { height: 64px; font-size: 18px; }
+.ns .btn.tap-md { height: 48px; padding: 0 14px; gap: 8px; font-size: 16px; }
+.ns .btn.tap svg,
+.ns .btn.tap-md svg { width: 22px; height: 22px; }
+.ns .btn.tap-icon { width: 48px; height: 48px; padding: 0; justify-content: center; }
+.ns .btn.tap-icon svg { width: 22px; height: 22px; }
+.ns .btn.tap-square { width: 56px; height: 56px; padding: 0; justify-content: center; }
+.ns .btn.tap-square svg { width: 24px; height: 24px; }

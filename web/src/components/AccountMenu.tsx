@@ -1,0 +1,58 @@
+/** D72: the account menu, top right on every page: an initials badge + the name; it opens a panel with the name, role,
+ *  department (Field), zone, corporation and "Sign out". Replaces the rail's bottom role item (which turned into "sign
+ *  out" on hover) and the top bar's sign-out icon. Compact (badge only) where space is short. */
+import { useQueryClient } from '@tanstack/react-query'
+import { ChevronDown, LogOut } from 'lucide-react'
+import { useState } from 'react'
+import { initials, signOut, useMe } from '@/api/auth'
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
+import { cn } from '@/lib/utils'
+
+export function AccountMenu({ compact = false, className }: { compact?: boolean; className?: string }) {
+  const u = useMe().data?.user
+  const qc = useQueryClient()
+  const [busy, setBusy] = useState(false)
+  if (!u) return null
+  const rows: [string, string | null | undefined][] = [
+    ['Role', u.role_label + (u.title ? ` · ${u.title}` : '')],
+    ['Department', u.role === 'field' ? u.department_name : null],
+    ['Zone', u.role === 'head' ? 'Whole corporation' : u.zone_name],
+    ['Corporation', u.corporation_name],
+  ]
+  return (
+    <Popover>
+      <PopoverTrigger asChild>
+        <button className={cn('group flex h-10 min-w-0 shrink-0 cursor-pointer items-center gap-2 rounded-full pl-1 pr-2 transition-colors hover:bg-line', className)}
+          aria-label={`Account: ${u.name}, ${u.role_label}. Open the account menu`}>
+          <span className="t-data flex size-8 shrink-0 items-center justify-center rounded-full text-[12.5px]"
+            style={{ boxShadow: 'inset 0 0 0 1.5px var(--ns-sodium)', color: 'var(--ns-ink)', background: 'var(--ns-bg1)' }}>{initials(u.name)}</span>
+          {!compact && <span className="max-w-[170px] truncate text-[14.5px] font-[560] text-ink">{u.name}</span>}
+          <ChevronDown className="size-4 shrink-0 ink3 transition-transform group-data-[state=open]:rotate-180" />
+        </button>
+      </PopoverTrigger>
+      <PopoverContent align="end" className="w-[300px] p-0" aria-label="Account">
+        <div className="flex items-center gap-3 px-4 pb-3 pt-4">
+          <span className="t-data flex size-11 shrink-0 items-center justify-center rounded-full text-[15px]"
+            style={{ boxShadow: 'inset 0 0 0 1.5px var(--ns-sodium)', background: 'var(--ns-bg1)' }}>{initials(u.name)}</span>
+          <div className="min-w-0">
+            <div className="truncate text-[16.5px] font-[600] leading-tight">{u.name}</div>
+            <div className="t-small ink3 truncate">{u.username}</div>
+          </div>
+        </div>
+        <dl className="px-4 pb-2">
+          {rows.filter(([, v]) => v).map(([k, v]) => (
+            <div key={k} className="grid grid-cols-[96px_1fr] gap-3 py-1.5" style={{ borderTop: '1px solid var(--ns-line)' }}>
+              <dt className="t-small ink3">{k}</dt><dd className="t-small m-0 text-ink">{v}</dd>
+            </div>
+          ))}
+        </dl>
+        <div className="px-2 pb-2" style={{ borderTop: '1px solid var(--ns-line)' }}>
+          <button className="btn mt-2 h-11 w-full justify-start px-3 text-[15.5px]" disabled={busy}
+            onClick={async () => { setBusy(true); try { await signOut(qc) } finally { setBusy(false) } }}>
+            <LogOut className="size-[18px]" /> Sign out
+          </button>
+        </div>
+      </PopoverContent>
+    </Popover>
+  )
+}

@@ -13,6 +13,12 @@ USERNAME = re.compile(r"^[a-z0-9][a-z0-9._-]{1,39}$")
 TITLES = {"head": ["Commissioner", "Deputy Commissioner", "Assistant Commissioner (Revenue)"],
           "zonal": ["Zonal Assistant Commissioner", "Assistant Revenue Officer"],
           "field": ["Bill Collector", "Revenue Inspector"]}
+# D72: Field titles by department. The Electrical and Town Planning titles are placeholders: CONFIRM THEM WITH THE
+# CORPORATION (as the department names, data/org/departments.json).
+FIELD_TITLES = {"revenue": ["Bill Collector", "Revenue Inspector"],
+                "electrical": ["Junior Engineer (Electrical)", "Assistant Engineer (Electrical)", "Electrical Inspector"],
+                "town_planning": ["Building Inspector", "Town Planning Inspector"]}
+DEPARTMENTS = list(FIELD_TITLES)
 
 
 def _pool(request):
@@ -113,12 +119,15 @@ def can(p):
     r = p.role
     return {"explore": r in ("head", "zonal", "offline"), "analyse": r == "head", "approve_jobs": r == "head",
             "jobs": r == "head", "review": r in ("head", "zonal", "field"), "assign": r in ("head", "zonal"),
-            "hood": r in ("head", "zonal", "offline"), "trust": r in ("head", "zonal", "offline"),
+            # D72: Under the Hood and Trust are Head office pages (and the read-only offline view)
+            "hood": r in ("head", "offline"), "trust": r in ("head", "offline"),
             "reports": r in ("head", "zonal", "offline"), "settings": r == "head", "manage_users": r == "head",
             "edit_street_names": r == "head", "field_list": r == "field", "audit": r in ("head", "zonal"),
             # D71: work orders (Field: only its own, and it records visits); the Revenue notice list
             "workorders": r in ("head", "zonal", "field"), "create_workorders": r in ("head", "zonal"),
-            "notices": r in ("head", "zonal")}
+            "notices": r in ("head", "zonal"),
+            # D72: Head office sends work orders to a zone; the zonal office assigns its Field staff
+            "route_workorders": r == "head", "assign_workorders": r == "zonal"}
 
 
 # ------------------------------------------------------------------------------------------------ organisation
@@ -139,8 +148,33 @@ def org(request: Request):
         if o.corp_of(z) == p.corporation_id:
             areas.append({"slug": slug, "name": b["name"], "zone_id": z, "listed": slug in o.areas})
     areas.sort(key=lambda a: a["name"] or "")
-    return {"offline": False, "corporation": o.corps.get(p.corporation_id), "zones": zones, "areas": areas,
-            "file": "data/org/zones.json"}
+    return {"offline": False, "corporation": o.corps.get(p.corporation_id), "zones": zones, "areas": areas}
+
+
+@router.get("/org/frame", tags=["org"])
+def frame(request: Request):
+    """D72: where this user's map opens and what it dims. Head office: its corporation's city box (the D53 box: the OSM
+    city boundary + 550 m); Zonal office: the extent of its zone's analysed areas (no zone outlines exist yet), or none
+    with `empty` = true. Both get the city box for the "Outside <City> Corporation" dimming. Only this user's areas
+    are read; nothing of another corporation is sent."""
+    p = auth.need_principal(request)
+    o = request.app.state.org
+    o.ensure(_pool(request))
+    city = o.city_of(p.corporation_id)
+    out = {"offline": False, "role": p.role, "corporation_name": p.corporation_name,
+           "city_name": city["name"] if city else None,
+           "city_box": ([city["box"][1], city["box"][0], city["box"][3], city["box"][2]] if city else None),   # w, s, e, n
+           "outside_label": f"Outside {city['name']} Corporation" if city else None}
+    res, _ = request.app.state.data.read(lambda s: [(x, s.bundle(x)) for x in s.slugs()])
+    mine = [(slug, b) for slug, b in res if b is not None and auth.can_area(request, p, slug)]
+    boxes = [b["bbox"] for _, b in mine if b.get("bbox")]
+    ext = [min(x[0] for x in boxes), min(x[1] for x in boxes), max(x[2] for x in boxes), max(x[3] for x in boxes)] if boxes else None
+    if p.role == "zonal":
+        out.update({"kind": "zone", "zone_name": p.zone_name, "box": ext, "areas": len(mine), "empty": not mine})
+    else:
+        out.update({"kind": "corporation", "zone_name": None, "box": out["city_box"] or ext, "areas": len(mine),
+                    "empty": not mine})
+    return out
 
 
 class AreaZoneIn(BaseModel):
@@ -172,20 +206,33 @@ def set_area_zone(slug: str, body: AreaZoneIn, request: Request):
 
 
 @router.get("/org/assignees", tags=["org"])
-def assignees(area: str, request: Request):
-    """the Field users a review item of `area` can be assigned to: active Field users of that area's zone"""
-    p = auth.need_area(request, area)
-    pool = _pool(request)
-    z = auth.area_zone(request, area)
-    with pool.connection() as c:
-        rows = c.execute("""select id, name, title, username from users where role = 'field' and active and zone_id = %s
-                            order by name""", (z,)).fetchall()
+def assignees(request: Request, area: Optional[str] = None, zone: Optional[str] = None, department: Optional[str] = None):
+    """the Field users an item can be assigned to: active Field users of the area's zone (or of `zone`, a work order's
+    zone), and (D72) of `department` only when given (a work order goes only to its own department's staff)"""
+    p = auth.need_principal(request)
     o = request.app.state.org
+    if zone:
+        o.ensure(_pool(request))
+        if not (o.corp_of(zone) == p.corporation_id if p.role == "head" else zone == p.zone_id):
+            raise auth.forbidden("This zone is outside your " + ("corporation." if p.role == "head" else "zone."))
+        z = zone
+    elif area:
+        auth.need_area(request, area)
+        z = auth.area_zone(request, area)
+    else:
+        raise HTTPException(422, "Give an area or a zone.")
+    pool = _pool(request)
+    with pool.connection() as c:
+        rows = c.execute("""select id, name, title, username, department from users where role = 'field' and active
+                            and zone_id = %s and (%s::text is null or department = %s) order by name""",
+                         (z, department, department)).fetchall()
     return {"offline": False, "area": area, "zone_id": z, "zone_name": (o.zones.get(z) or {}).get("name"),
-            "users": [{"id": r[0], "name": r[1], "title": r[2], "username": r[3]} for r in rows]}
+            "department": department, "department_name": auth.DEPARTMENT_NAME.get(department),
+            "users": [{"id": r[0], "name": r[1], "title": r[2], "username": r[3], "department": r[4],
+                       "department_name": auth.DEPARTMENT_NAME.get(r[4])} for r in rows]}
 
 
-USER_COLS = "id, username, name, title, role, zone_id, active"
+USER_COLS = "id, username, name, title, role, zone_id, active, department"
 
 
 @router.get("/org/users", tags=["org"])
@@ -195,9 +242,11 @@ def users(request: Request):
         rows = c.execute(f"select {USER_COLS} from users where corporation_id = %s order by role, zone_id nulls first, name",
                          (p.corporation_id,)).fetchall()
     o = request.app.state.org
-    return {"offline": False, "titles": TITLES,
+    return {"offline": False, "titles": TITLES, "field_titles": FIELD_TITLES,
+            "departments": [{"id": d, "name": auth.DEPARTMENT_NAME[d]} for d in DEPARTMENTS],
             "users": [{**dict(zip(USER_COLS.split(", "), r)), "role_label": auth.ROLE_LABEL[r[4]],
-                       "zone_name": (o.zones.get(r[5]) or {}).get("name")} for r in rows]}
+                       "zone_name": (o.zones.get(r[5]) or {}).get("name"),
+                       "department_name": auth.DEPARTMENT_NAME.get(r[7])} for r in rows]}
 
 
 class UserIn(BaseModel):
@@ -206,6 +255,7 @@ class UserIn(BaseModel):
     title: Optional[str] = Field(None, max_length=80)
     role: str
     zone_id: Optional[str] = None
+    department: Optional[str] = Field(None, description="Field only: revenue | electrical | town_planning")
     password: str = Field(min_length=10, max_length=200)
 
 
@@ -217,26 +267,31 @@ def create_user(body: UserIn, request: Request):
     o = request.app.state.org
     uname = body.username.strip().lower()
     if not USERNAME.match(uname):
-        raise HTTPException(422, "user name: 2-40 characters, a-z, 0-9, dot, dash or underscore")
+        raise HTTPException(422, "A user name has 2 to 40 characters: small letters, digits, dot, dash or underscore.")
     if body.role not in auth.ROLE_LABEL:
-        raise HTTPException(422, "role must be head, zonal or field")
+        raise HTTPException(422, "Choose a role: Head office, Zonal office or Field.")
     zone = None if body.role == "head" else body.zone_id
     if body.role != "head" and o.corp_of(zone) != p.corporation_id:
-        raise HTTPException(422, "a Zonal or Field user needs a zone of your corporation")
+        raise HTTPException(422, "A Zonal or Field user needs a zone of your corporation.")
+    dept = body.department if body.role == "field" else None
+    if body.role == "field" and dept not in DEPARTMENTS:
+        raise HTTPException(422, "A Field user needs a department: Revenue, Electrical or Town Planning.")
     with pool.connection() as c:
         if c.execute("select 1 from users where username = %s", (uname,)).fetchone():
-            raise HTTPException(409, "that user name is taken")
-        uid = c.execute("""insert into users (username, name, title, role, corporation_id, zone_id, password_hash)
-                           values (%s, %s, %s, %s, %s, %s, %s) returning id""",
+            raise HTTPException(409, "That user name is taken.")
+        uid = c.execute("""insert into users (username, name, title, role, corporation_id, zone_id, password_hash, department)
+                           values (%s, %s, %s, %s, %s, %s, %s, %s) returning id""",
                         (uname, body.name.strip(), body.title, body.role, p.corporation_id, zone,
-                         auth.hash_password(body.password))).fetchone()[0]
-    audit.note(request, object_id=uid, target_user=uname, new_role=body.role, new_zone=zone)        # D70 (no password)
+                         auth.hash_password(body.password), dept)).fetchone()[0]
+    audit.note(request, object_id=uid, target_user=uname, new_role=body.role, new_zone=zone,
+               new_department=dept)                                                               # D70 (no password)
     return {"offline": False, "id": uid, "username": uname}
 
 
 class UserPatch(BaseModel):
     active: Optional[bool] = None
     zone_id: Optional[str] = None
+    department: Optional[str] = None
     password: Optional[str] = Field(None, min_length=10, max_length=200)
 
 
@@ -252,16 +307,21 @@ def update_user(user_id: int, body: UserPatch, request: Request):
         if row:
             changed = ([("switched off" if body.active is False else "switched on")] if body.active is not None else []) + \
                       ([f"zone {(o.zones.get(body.zone_id) or {}).get('name', body.zone_id)}"] if body.zone_id is not None else []) + \
+                      ([f"department {auth.DEPARTMENT_NAME.get(body.department, body.department)}"] if body.department is not None else []) + \
                       (["new password"] if body.password else [])
             audit.note(request, target_user=row[2], changed=changed)          # D70: what changed, never the password
         if not row or row[1] != p.corporation_id:
-            raise HTTPException(404, "no such user in your corporation")
+            raise HTTPException(404, "That user is not in your corporation.")
         if user_id == p.id and body.active is False:
-            raise HTTPException(422, "you can't switch off your own account")
+            raise HTTPException(422, "You can’t switch off your own account.")
         if body.zone_id is not None:
             if row[0] == "head" or o.corp_of(body.zone_id) != p.corporation_id:
-                raise HTTPException(422, "only a Zonal or Field user moves, and only to a zone of your corporation")
+                raise HTTPException(422, "Only a Zonal or Field user moves, and only to a zone of your corporation.")
             c.execute("update users set zone_id = %s where id = %s", (body.zone_id, user_id))
+        if body.department is not None:
+            if row[0] != "field" or body.department not in DEPARTMENTS:
+                raise HTTPException(422, "Only a Field user has a department: Revenue, Electrical or Town Planning.")
+            c.execute("update users set department = %s where id = %s", (body.department, user_id))
         if body.active is not None:
             c.execute("update users set active = %s where id = %s", (body.active, user_id))
         if body.password:

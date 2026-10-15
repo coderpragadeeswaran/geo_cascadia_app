@@ -5,7 +5,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { AnimatePresence, motion } from 'framer-motion'
 import { ClipboardList, ClipboardPlus, Loader2, X } from 'lucide-react'
 import { useEffect, useState } from 'react'
-import { useCan } from '@/api/auth'
+import { useCan, useMe } from '@/api/auth'
 import { api, ApiError } from '@/api/client'
 import {
   bulkWo, createWo, dayText, deptColor, refreshWo, useWoForObject, useWoMap, useWoMeta, whenText,
@@ -16,7 +16,7 @@ import { useUi } from '@/store/ui'
 import { GeoMini, type MiniLine, type MiniPoint, type MiniPolygon } from './GeoMini'
 
 const TONE: Record<string, string> = {
-  open: 'var(--ns-ink2)', assigned: 'var(--ns-sodium)', visited: 'var(--ns-discrepancy)', notice_drafted: 'var(--ns-no-record)',
+  open: 'var(--ns-ink2)', zone: 'var(--ns-ink)', assigned: 'var(--ns-sodium)', visited: 'var(--ns-discrepancy)', notice_drafted: 'var(--ns-no-record)',
   fixed: 'var(--ns-discrepancy)', closed: 'var(--ns-ink3)', no_issue: 'var(--ns-ink3)',
 }
 
@@ -43,13 +43,19 @@ export const PrioText = ({ p }: { p: string }) => <span className="t-small font-
 const field = 'h-9 w-full min-w-0 rounded-[var(--ns-r-control)] bg-transparent px-2.5 outline-none focus:shadow-[inset_0_0_0_1.5px_var(--ns-sodium)]'
 const ring = { boxShadow: 'inset 0 0 0 1px var(--ns-line-strong)' }
 
-/** Field users of the area's zone (Head / Zonal only) */
-export function useAssignees(area: string | null, enabled = true) {
+/** Field users of the area's zone, or (D72) of a work order's zone and department (Head / Zonal only) */
+export function useAssignees(area: string | null, enabled = true, by: { zone?: string | null; department?: string | null } = {}) {
+  const q = new URLSearchParams(by.zone ? { zone: by.zone } : area ? { area } : {})
+  if (by.department) q.set('department', by.department)
   return useQuery({
-    queryKey: ['assignees', area], enabled: enabled && !!area, staleTime: 60_000,
-    queryFn: () => api<{ zone_name: string | null; users: { id: number; name: string; title: string | null }[] }>(`/org/assignees?area=${area}`),
+    queryKey: ['assignees', area, by.zone ?? null, by.department ?? null], enabled: enabled && !!(area || by.zone), staleTime: 60_000,
+    queryFn: () => api<{ zone_name: string | null; department_name: string | null; users: { id: number; name: string; title: string | null }[] }>(`/org/assignees?${q}`),
   })
 }
+
+/** "North Bill Collector 1 (demo)" / "with North zone office" / "waiting for a zone" */
+export const whoHasIt = (w: WorkOrder) => w.assigned_to ? w.assigned_to.name
+  : w.status === 'zone' ? `with ${w.zone_name} zone office` : w.status === 'open' ? 'waiting for a zone' : 'not assigned'
 
 const addDays = (iso: string, d: number) => { const t = new Date(`${iso}T00:00:00`); t.setDate(t.getDate() + d); return t.toLocaleDateString('en-CA') }
 
@@ -87,22 +93,30 @@ function WoLink({ w }: { w: WorkOrder }) {
       <ClipboardList className="mt-0.5 size-4 shrink-0" style={{ color: deptColor(w.department) }} />
       <span className="min-w-0 flex-1">
         <span className="flex flex-wrap items-center gap-2"><span className="t-data font-[560]">{w.number}</span><StatusBadge s={w.status} label={w.status_label} overdue={w.overdue} /></span>
-        <span className="t-small ink2 block">{w.department_name} · due {dayText(w.due_date)}{w.assigned_to ? ` · ${w.assigned_to.name}` : ' · not assigned'}</span>
+        <span className="t-small ink2 block">{w.department_name} · due {dayText(w.due_date)} · {whoHasIt(w)}</span>
       </span>
       <span className="t-small sodium">Open</span>
     </button>
   )
 }
 
+/** D72: Head office sends the new order to a zone; the zonal office may name one of its Field staff of the department */
 function CreateForm({ area, type, id, kinds, onDone }: { area: string; type: WoObject; id: string; kinds: string[]; onDone: () => void }) {
   const qc = useQueryClient()
   const meta = useWoMeta().data
-  const who = useAssignees(area)
+  const head = useMe().data?.user?.role === 'head'
+  const areaZone = useAssignees(area, head).data
   const depts = (meta?.departments ?? []).filter((d) => d.kinds.some((k) => kinds.includes(k)))
   const auto = depts.find((d) => !d.optional) ?? depts[0]
   const [dept, setDept] = useState<string>('')
   const d = depts.find((x) => x.id === dept) ?? auto
+  const who = useAssignees(area, !head && !!d, { department: d?.id })
   const [assignee, setAssignee] = useState('')
+  const [zone, setZone] = useState('')
+  const zones = meta?.zones ?? []
+  const defZone = zones.find((z) => z.name === areaZone?.zone_name)?.id ?? ''
+  const z = zone || defZone
+  useEffect(() => setAssignee(''), [d?.id])
   const [due, setDue] = useState('')
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState<string | null>(null)
@@ -110,7 +124,8 @@ function CreateForm({ area, type, id, kinds, onDone }: { area: string; type: WoO
   const go = async () => {
     setBusy(true); setErr(null)
     try {
-      const w = await createWo({ area, object_type: type, object_id: id, department: d?.id, assigned_to: assignee ? Number(assignee) : null, due_date: due || undefined })
+      const w = await createWo({ area, object_type: type, object_id: id, department: d?.id, due_date: due || undefined,
+        ...(head ? { zone_id: z || null } : { assigned_to: assignee ? Number(assignee) : null }) })
       await refreshWo(qc)
       onDone()
       useUi.getState().go('workorders', String(w.id))
@@ -124,18 +139,28 @@ function CreateForm({ area, type, id, kinds, onDone }: { area: string; type: WoO
           <select className={field} style={ring} value={d?.id ?? ''} onChange={(e) => setDept(e.target.value)} aria-label="Department">
             {depts.map((x) => <option key={x.id} value={x.id}>{x.name}{x.optional ? ' (optional: building-plan check)' : ''}</option>)}
           </select></label>
-        <label className="flex flex-col gap-1"><span className="t-micro">Assign to</span>
-          <select className={field} style={ring} value={assignee} onChange={(e) => setAssignee(e.target.value)} aria-label="Assign to">
-            <option value="">Not yet</option>
-            {(who.data?.users ?? []).map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}
-          </select></label>
+        {head ? (
+          <label className="flex flex-col gap-1"><span className="t-micro">Send to zone</span>
+            <select className={field} style={ring} value={z} onChange={(e) => setZone(e.target.value)} aria-label="Send to zone">
+              {!z && <option value="">Choose a zone</option>}
+              {zones.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}
+            </select></label>
+        ) : (
+          <label className="flex flex-col gap-1"><span className="t-micro">Assign to</span>
+            <select className={field} style={ring} value={assignee} onChange={(e) => setAssignee(e.target.value)} aria-label="Assign to">
+              <option value="">Not yet</option>
+              {(who.data?.users ?? []).map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}
+            </select></label>
+        )}
         <label className="flex flex-col gap-1"><span className="t-micro">Due</span>
           <input type="date" className={field} style={ring} value={due} min={meta.today} onChange={(e) => setDue(e.target.value)} aria-label="Due date" /></label>
       </div>
-      <p className="t-small ink3 mt-2">Default due date: {d?.due_days} days ({d?.name}). {who.data && !who.data.users.length ? `No field staff in ${who.data.zone_name ?? 'this'} zone yet.` : ''}</p>
+      <p className="t-small ink3 mt-2">Default due date: {d?.due_days} days ({d?.name}). {head
+        ? 'The zone office assigns it to its own field staff.'
+        : who.data && !who.data.users.length ? `No ${d?.name ?? ''} field staff in ${who.data.zone_name ?? 'this'} zone yet.` : `Only ${d?.name ?? ''} field staff are offered.`}</p>
       {err && <p role="alert" className="t-small mt-1" style={{ color: 'var(--ns-no-record)' }}>{err}</p>}
       <div className="mt-2 flex gap-2">
-        <button className="btn btn-solid" onClick={go} disabled={busy || !d}>{busy ? <Loader2 className="animate-spin" /> : <ClipboardPlus />} Create</button>
+        <button className="btn btn-solid" onClick={go} disabled={busy || !d || (head && !z)}>{busy ? <Loader2 className="animate-spin" /> : <ClipboardPlus />} {head ? 'Create and send' : 'Create'}</button>
         <button className="btn" onClick={onDone}>Cancel</button>
       </div>
     </div>
@@ -160,7 +185,9 @@ export function BulkButton({ area, items, label }: { area: string | null; items:
 
 export function BulkDialog({ area, items, label, onClose }: { area: string; items: { object_type: WoObject; object_id: string }[]; label: string; onClose: () => void }) {
   const qc = useQueryClient()
-  const who = useAssignees(area)
+  const head = useMe().data?.user?.role === 'head'
+  const zones = useWoMeta().data?.zones ?? []
+  const [zone, setZone] = useState('')
   const [assignee, setAssignee] = useState('')
   const [pv, setPv] = useState<BulkPreview | null>(null)
   const [err, setErr] = useState<string | null>(null)
@@ -172,9 +199,13 @@ export function BulkDialog({ area, items, label, onClose }: { area: string; item
     return () => { live = false }
   }, [area, items])
   useEffect(() => { const k = (e: KeyboardEvent) => e.key === 'Escape' && onClose(); window.addEventListener('keydown', k); return () => window.removeEventListener('keydown', k) }, [onClose])
+  // D72: "assign all to" only when every new order is for one department (its staff only); Head office picks a zone
+  const oneDept = pv && pv.by_department.length === 1 ? pv.by_department[0] : null
+  const who = useAssignees(area, !head && !!oneDept, { department: oneDept?.id })
+  const z = zone || zones.find((x) => x.id === pv?.zone_id)?.id || ''
   const create = async () => {
     setBusy(true); setErr(null)
-    try { setDone(await bulkWo({ area, items, preview: false, assigned_to: assignee ? Number(assignee) : null })); await refreshWo(qc) }
+    try { setDone(await bulkWo({ area, items, preview: false, ...(head ? { zone_id: z || null } : { assigned_to: assignee ? Number(assignee) : null }) })); await refreshWo(qc) }
     catch (e) { setErr(e instanceof ApiError ? e.message : 'The server didn’t answer.') } finally { setBusy(false) }
   }
   return (
@@ -205,20 +236,30 @@ export function BulkDialog({ area, items, label, onClose }: { area: string; item
               <div className="mt-3">
                 <p className="t-small ink2">Skipped: {pv.skipped_duplicates > 0 && <><b className="font-[560]">{pv.skipped_duplicates}</b> already {pv.skipped_duplicates === 1 ? 'has' : 'have'} an open work order</>}
                   {pv.skipped_duplicates > 0 && pv.skipped_nothing > 0 && ' · '}{pv.skipped_nothing > 0 && <><b className="font-[560]">{pv.skipped_nothing}</b> with nothing to act on</>}.</p>
-                <ul className="t-small ink3 mt-1 max-h-[96px] overflow-y-auto">
-                  {pv.skipped.slice(0, 30).map((s) => <li key={`${s.object_type}:${s.object_id}`}>{s.object_id}: {s.reason}</li>)}
+                <ul className="t-small ink3 mt-1 max-h-[96px] list-disc overflow-y-auto pl-5">
+                  {Object.entries(pv.skipped.reduce<Record<string, number>>((m, s) => { m[s.reason] = (m[s.reason] ?? 0) + 1; return m }, {}))
+                    .map(([reason, n]) => <li key={reason}>{n > 1 ? `${n} × ` : ''}{reason}</li>)}
                 </ul>
               </div>
             )}
-            {pv.will_create > 0 && (
+            {pv.will_create > 0 && head && (
+              <label className="mt-4 flex flex-col gap-1"><span className="t-micro">Send all to zone</span>
+                <select className={field} style={ring} value={z} onChange={(e) => setZone(e.target.value)} aria-label="Send all to zone">
+                  {!z && <option value="">Choose a zone</option>}
+                  {zones.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}
+                </select>
+                <span className="t-small ink3">The zone office assigns them to its own field staff.</span></label>
+            )}
+            {pv.will_create > 0 && !head && (oneDept ? (
               <label className="mt-4 flex flex-col gap-1"><span className="t-micro">Assign all to (optional)</span>
                 <select className={field} style={ring} value={assignee} onChange={(e) => setAssignee(e.target.value)} aria-label="Assign all to">
                   <option value="">Not yet: assign later</option>
                   {(who.data?.users ?? []).map((u) => <option key={u.id} value={u.id}>{u.name}{u.title ? ` · ${u.title}` : ''}</option>)}
-                </select></label>
-            )}
+                </select>
+                <span className="t-small ink3">Only {oneDept.name} field staff are offered.</span></label>
+            ) : <p className="t-small ink3 mt-4">These go to more than one department: assign them one by one after creating them.</p>)}
             <div className="mt-4 flex gap-2">
-              <button className="btn btn-solid" disabled={busy || !pv.will_create} onClick={create}>{busy ? <Loader2 className="animate-spin" /> : <ClipboardPlus />} Create {fmt.format(pv.will_create)}</button>
+              <button className="btn btn-solid" disabled={busy || !pv.will_create || (head && !z)} onClick={create}>{busy ? <Loader2 className="animate-spin" /> : <ClipboardPlus />} Create {fmt.format(pv.will_create)}</button>
               <button className="btn" onClick={onClose}>Cancel</button>
             </div>
             <p className="t-small ink3 mt-2">Every work order is written to the audit log. One open work order per object.</p>
@@ -240,7 +281,9 @@ export function BulkDialog({ area, items, label, onClose }: { area: string; item
 }
 
 /** the place on a small plan: the object (outline / point / stretch), the buildings around it, the roads */
-export function WoPlanMini({ w, height = 220 }: { w: WoDetail; height?: number }) {
+export function WoPlanMini({ w, height = 220, you }: { w: WoDetail; height?: number
+  /** D72: the field person's own position (GPS), drawn as "You are here" and kept in the frame */
+  you?: { lat: number; lon: number } | null }) {
   const p = w.plan
   if (!p?.object) return null
   const tone = w.department === 'revenue' ? 'no_record' : w.department === 'electrical' ? 'sodium' : 'discrepancy'
@@ -251,9 +294,11 @@ export function WoPlanMini({ w, height = 220 }: { w: WoDetail; height?: number }
   else if (p.object.type === 'point') points.push({ lat: p.object.lat, lon: p.object.lon, tone: tone as MiniPoint['tone'], shape: 'dot', pulse: true, r_m: p.object.uncertainty_m ?? null, dashed: true,
     legend: p.object.asset === 'streetlight' ? 'This streetlight' : 'This pole', tip: w.title })
   else lines.push({ coords: p.object.coords, tone: 'dark', legend: 'This stretch', tip: w.title, measure: true })
+  if (you) points.push({ lat: you.lat, lon: you.lon, tone: 'discrepancy', shape: 'diamond', legend: 'You are here', tip: 'You are here' })
+  const frame = you ? [{ lat: you.lat, lon: you.lon }, { lat: w.lat, lon: w.lon }] : undefined
   return (
     <GeoMini label={`Where: ${w.street ?? w.number}`} height={height} contextPath={`/workorders/${w.id}/plan`} streets={p.streets}
-      highlight={w.street} polygons={polygons} points={points} lines={lines} minSpanM={w.object_type === 'dark_stretch' ? 140 : 90} />
+      highlight={w.street} polygons={polygons} points={points} lines={lines} minSpanM={w.object_type === 'dark_stretch' ? 140 : 90} frame={frame} />
   )
 }
 
@@ -277,8 +322,9 @@ export function Timeline({ events }: { events: TimelineEvent[] }) {
 
 function eventDetail(e: TimelineEvent) {
   const d = e.details
-  if (e.action === 'assigned' && d.assigned_to) return ` · to ${d.assigned_to}`
-  if (e.action === 'visited') return ` · result: ${String(d.result ?? '').replace('_', ' ')}${d.gps ? ' · GPS recorded' : ''}`
+  if (e.action === 'sent_to_zone' && d.zone) return ` · to ${d.zone} zone${d.from_zone ? ` (was ${d.from_zone})` : ''}${d.cleared_assignee ? `; ${d.cleared_assignee} no longer has it` : ''}`
+  if (e.action === 'assigned' && d.assigned_to) return ` · to ${d.assigned_to}${d.reassigned_from ? ` (was ${d.reassigned_from})` : ''}`
+  if (e.action === 'visited') return ` · result: ${String(d.result ?? '').replace('_', ' ')}${d.gps ? ' · location recorded' : ''}`
   if (e.action === 'notice_drafted' && d.notice_no) return ` · ${d.notice_no}, objection by ${dayText(String(d.objection_due ?? ''))}`
   if (e.action === 'due_changed') return ` · ${dayText(String(d.from ?? ''))} → ${dayText(String(d.due ?? ''))}`
   if (e.action === 'created' && d.due_date) return ` · due ${dayText(String(d.due_date))}`

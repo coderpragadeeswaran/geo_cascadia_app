@@ -87,14 +87,18 @@ All commands from the repo root, in PowerShell:
 3. Run the checks below (Tests) once.
 
 ### Sign-in and roles (D69)
-The app opens on a sign-in page. Roles follow a city corporation: **Head office** (its whole corporation; Analyse,
-reports, Settings: areas → zones and users), **Zonal office** (its zone; review and "Assign to"), **Field** (only the
-review items assigned to it, a phone-friendly list). The API enforces every rule (`backend/app/auth.py`).
+The app opens on a sign-in page. Roles follow a Tamil Nadu city corporation, one Head office per city (no common
+commissioner): **Head office** (its own corporation only; the map opens on it, everything outside dimmed; Analyse inside
+it; sends work orders to a zone; Under the Hood, Trust, Jobs, Settings, Audit), **Zonal office** (its zone; review,
+work orders: assigns its Field staff of the order's department; Audit), **Field** (Revenue / Electrical / Town Planning:
+only the work assigned to it, a 4-step phone visit at `#/field`). The API enforces every rule (`backend/app/auth.py`).
+D72 setup: `backend\migrate.py` (migration 017) and, once, `tools\polish1_data.py --apply` (renames `commissioner`,
+adds north.electrical1, re-routes the demo work orders).
 One-time setup after `backend\migrate.py` (migration 013):
 ```powershell
 backend\.venv\Scripts\python tools\seed_org.py      # corporations, zones, area -> zone (data/org/zones.json), demo users
 ```
-Demo user names: `commissioner`, `north.zonal`, `north.field1`, `south.zonal` (and one Head office per other
+Demo user names: `coimbatore.commissioner`, `north.zonal`, `north.field1`, `north.electrical1`, `south.zonal` (and one Head office per other
 corporation). Their passwords are in `data/org/demo_users.local.json`, which is git-ignored; `--reset-passwords` makes new
 ones. When the database is down nobody can sign in: the app shows the areas read-only, without review, jobs or settings.
 

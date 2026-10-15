@@ -5,6 +5,7 @@
 import { AnimatePresence, motion } from 'framer-motion'
 import { ChevronDown } from 'lucide-react'
 import { useState } from 'react'
+import { useCan } from '@/api/auth'
 import { cn } from '@/lib/utils'
 import { useUi, type Page } from '@/store/ui'
 
@@ -19,6 +20,8 @@ export function HowWeKnow({ children, links = [], className, label = 'How do we 
   const open = openProp ?? own
   const toggle = () => { const next = !open; if (onOpenChange) onOpenChange(next); if (openProp === undefined) setOwn(next) }
   const go = useUi((s) => s.go)
+  const can = useCan()
+  links = links.filter((l) => can[l.page])                  // D72: only pages this role can open (Hood / Trust: Head office)
   return (
     <div className={cn('mt-2', className)}>
       <button onClick={(e) => { e.stopPropagation(); toggle() }} aria-expanded={open}

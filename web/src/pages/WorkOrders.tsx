@@ -8,11 +8,11 @@ import { useEffect, useMemo, useState } from 'react'
 import { useCan, useMe } from '@/api/auth'
 import { ApiError } from '@/api/client'
 import {
-  assignWo, dayText, deptColor, downloadNotices, draftNotices, dueWo, refreshWo, statusWo, STATUS_ORDER, useNotices, useWo, useWoList,
+  assignWo, dayText, deptColor, downloadNotices, draftNotices, dueWo, refreshWo, routeWo, statusWo, STATUS_ORDER, useNotices, useWo, useWoList,
   useWoMeta, whenText, woPhoto, type WoAction, type WoDetail, type WoFilters,
 } from '@/api/workorders'
 import { Card } from '@/components/Detail'
-import { DeptChip, PrioText, StatusBadge, Timeline, useAssignees, WoPlanMini } from '@/components/WorkOrder'
+import { DeptChip, PrioText, StatusBadge, Timeline, useAssignees, whoHasIt, WoPlanMini } from '@/components/WorkOrder'
 import { logOpen } from '@/lib/audit'
 import { cn, fmt, plural } from '@/lib/utils'
 import { useUi } from '@/store/ui'
@@ -71,10 +71,10 @@ function List({ openId }: { openId: number | null }) {
     <div className={cn('grid gap-5', openId != null ? 'grid-cols-[minmax(0,1fr)_440px]' : 'grid-cols-1')}>
       <div className="min-w-0">
         {c && (
-          <div className="mb-4 grid grid-cols-[repeat(auto-fit,minmax(118px,1fr))] gap-2" aria-label="Counts by status">
+          <div className="mb-4 grid grid-cols-[repeat(auto-fit,minmax(104px,1fr))] gap-2" aria-label="Counts by status">
             <CountTile label="All" n={c.total} on={!f.status && !f.overdue} onClick={() => { setF((x) => ({ ...x, status: undefined, overdue: undefined })); setPage(1) }} />
             {STATUS_ORDER.map((s) => { const x = c.by_status.find((y) => y.id === s); return (
-              <CountTile key={s} label={x?.label ?? s} n={x?.n ?? 0} on={f.status === s} onClick={() => set('status', f.status === s ? undefined : s)} />) })}
+              <CountTile key={s} label={TILE[s] ?? x?.label ?? s} title={x?.label} n={x?.n ?? 0} on={f.status === s} onClick={() => set('status', f.status === s ? undefined : s)} />) })}
             <CountTile label="Overdue" n={c.overdue} on={!!f.overdue} alert={c.overdue > 0} onClick={() => set('overdue', !f.overdue)} />
           </div>
         )}
@@ -118,7 +118,7 @@ function List({ openId }: { openId: number | null }) {
                     <td className="py-2.5 pr-2">{openId == null && <span className="t-small">{w.department_name}</span>}</td>
                     <td className="py-2.5 pr-2"><PrioText p={w.priority} /></td>
                     <td className="py-2.5 pr-2"><StatusBadge s={w.status} label={w.status_label} overdue={w.overdue} /></td>
-                    <td className="py-2.5 pr-2">{openId == null && <span className="t-small">{w.assigned_to?.name ?? <span className="ink3">not assigned</span>}</span>}</td>
+                    <td className="py-2.5 pr-2">{openId == null && <span className={cn('t-small', !w.assigned_to && 'ink3')}>{whoHasIt(w)}</span>}</td>
                     <td className={cn('t-small py-2.5', w.overdue && 'font-[560]')} style={w.overdue ? { color: 'var(--ns-no-record)' } : undefined}>{dayText(w.due_date)}</td>
                   </tr>
                 ))}
@@ -139,9 +139,12 @@ function List({ openId }: { openId: number | null }) {
   )
 }
 
-function CountTile({ label, n, on, alert, onClick }: { label: string; n: number; on: boolean; alert?: boolean; onClick: () => void }) {
+/** D72: short tile labels so the counts fit one row at 1366 (the full status name is the tile's tooltip) */
+const TILE: Record<string, string> = { open: 'No zone yet', zone: 'With zone', notice_drafted: 'Notice', no_issue: 'No issue' }
+
+function CountTile({ label, n, on, alert, onClick, title }: { label: string; n: number; on: boolean; alert?: boolean; onClick: () => void; title?: string }) {
   return (
-    <button onClick={onClick} aria-pressed={on} className={cn('cursor-pointer rounded-[var(--ns-r-control)] px-3 py-2 text-left transition-colors hover:bg-line', on && 'bg-accent-soft')}
+    <button onClick={onClick} aria-pressed={on} title={title} className={cn('cursor-pointer rounded-[var(--ns-r-control)] px-3 py-2 text-left transition-colors hover:bg-line', on && 'bg-accent-soft')}
       style={{ boxShadow: `inset 0 0 0 1px ${on ? 'var(--ns-sodium)' : alert ? 'var(--ns-no-record)' : 'var(--ns-line-strong)'}` }}>
       <div className="t-data text-[22px] leading-none" style={alert ? { color: 'var(--ns-no-record)' } : undefined}>{fmt.format(n)}</div>
       <div className="t-small ink2 mt-1 truncate">{label}</div>
@@ -180,12 +183,15 @@ function Detail({ id, onClose }: { id: number; onClose: () => void }) {
 
 function DetailBody({ w }: { w: WoDetail }) {
   const qc = useQueryClient()
-  const who = useAssignees(w.area, w.next.includes('assign'))
+  // D72: the zone office offers only its own field staff of the order's department; Head office sends to a zone
+  const who = useAssignees(null, w.next.includes('assign'), { zone: w.zone_id, department: w.department })
+  const zones = useWoMeta().data?.zones ?? []
+  const [toZone, setToZone] = useState('')
   const [busy, setBusy] = useState<string | null>(null)
   const [err, setErr] = useState<string | null>(null)
   const [due, setDue] = useState(w.due_date)
   const [photo, setPhoto] = useState<string | null>(null)
-  useEffect(() => { setDue(w.due_date); setPhoto(null); setErr(null) }, [w.id, w.due_date])
+  useEffect(() => { setDue(w.due_date); setPhoto(null); setErr(null); setToZone('') }, [w.id, w.due_date])
   const run = async (key: string, f: () => Promise<unknown>) => {
     setBusy(key); setErr(null)
     try { await f(); await refreshWo(qc) } catch (e) { setErr(e instanceof ApiError ? e.message : 'The server didn’t answer.') } finally { setBusy(null) }
@@ -207,7 +213,10 @@ function DetailBody({ w }: { w: WoDetail }) {
         <Row k="Department"><DeptChip id={w.department} name={w.department_name} /></Row>
         <Row k="Finding">{w.kind_label}{w.findings.length > 1 ? <span className="ink3"> (+{w.findings.length - 1} more)</span> : ''}</Row>
         <Row k="Priority"><PrioText p={w.priority} /> <span className="t-small ink3">from {w.priority_source}</span></Row>
-        <Row k="Assigned to">{w.assigned_to ? `${w.assigned_to.name}${w.assigned_to.title ? ` · ${w.assigned_to.title}` : ''}` : <span className="ink3">not assigned</span>}</Row>
+        <Row k="Zone">{w.status === 'open' ? <span className="ink3">waiting to be sent to a zone</span>
+          : <>{w.zone_name}{w.zone_assigned_by && <span className="t-small ink3"> · sent by {w.zone_assigned_by}{w.zone_assigned_at ? `, ${whenText(w.zone_assigned_at)}` : ''}</span>}</>}</Row>
+        <Row k="Assigned to">{w.assigned_to ? <>{w.assigned_to.name}{w.assigned_to.title ? ` · ${w.assigned_to.title}` : ''}{w.assigned_by && <span className="t-small ink3 block">by {w.assigned_by}{w.assigned_at ? `, ${whenText(w.assigned_at)}` : ''}</span>}</>
+          : <span className="ink3">{w.status === 'zone' ? `not yet: with ${w.zone_name} zone office` : 'not assigned'}</span>}</Row>
         <Row k="Due"><span style={w.overdue ? { color: 'var(--ns-no-record)', fontWeight: 560 } : undefined}>{dayText(w.due_date)}{w.overdue ? ' · overdue' : ''}</span></Row>
         <Row k="Created">{whenText(w.created_at)} · {w.created_by ?? '—'}</Row>
       </div>
@@ -220,9 +229,10 @@ function DetailBody({ w }: { w: WoDetail }) {
       {w.field_result && (
         <section className="mt-4"><h3 className="t-micro mb-1">Field visit</h3>
           <Row k="Result"><b className="font-[560]">{w.field_result_label}</b></Row>
+          {w.field_details_text && <Row k="What differs">{w.field_details_text}</Row>}
           <Row k="By">{w.visited_by} · {whenText(w.visited_at)}</Row>
           {w.field_note && <Row k="Note">{w.field_note}</Row>}
-          <Row k="GPS">{w.gps ? <span className="t-data text-[13px]">{w.gps.lat.toFixed(5)}, {w.gps.lon.toFixed(5)}{w.gps.accuracy_m != null ? ` ±${Math.round(w.gps.accuracy_m)} m` : ''}</span> : <span className="ink3">not recorded (optional)</span>}</Row>
+          <Row k="Location">{w.gps ? <span className="t-data text-[13px]">{w.gps.lat.toFixed(5)}, {w.gps.lon.toFixed(5)}{w.gps.accuracy_m != null ? ` ±${Math.round(w.gps.accuracy_m)} m` : ''}</span> : <span className="ink3">not recorded (optional)</span>}</Row>
           {w.has_photo && (photo ? <img src={photo} alt={`Field photo of ${w.number}`} className="mt-2 w-full rounded-[var(--ns-r-control)]" />
             : <button className="btn btn-line mt-2 h-8" disabled={busy === 'photo'} onClick={() => run('photo', async () => setPhoto((await woPhoto(w.id)).url))}>
               {busy === 'photo' ? <Loader2 className="animate-spin" /> : <Camera className="size-4" />} Show the field photo</button>)}
@@ -238,8 +248,19 @@ function DetailBody({ w }: { w: WoDetail }) {
 
       {w.next.length > 0 && (
         <section className="mt-4" aria-label="Next steps"><h3 className="t-micro mb-1.5">Next step</h3>
+          {w.next.includes('route') && (
+            <div className="mb-2 flex items-end gap-2">
+              <label className="flex flex-1 flex-col gap-1"><span className="t-small ink3">{w.status === 'open' ? 'Send to a zone' : 'Send to another zone'}</span>
+                <select className={cn(field, 'w-full')} style={ring} value={toZone} disabled={busy === 'route'} aria-label="Send to zone" onChange={(e) => setToZone(e.target.value)}>
+                  <option value="">Choose a zone</option>
+                  {zones.filter((z) => w.status === 'open' || z.id !== w.zone_id).map((z) => <option key={z.id} value={z.id}>{z.name}</option>)}
+                </select></label>
+              <button className="btn btn-solid h-9" disabled={!toZone || busy === 'route'} onClick={() => run('route', () => routeWo(w.id, toZone))}>
+                {busy === 'route' ? <Loader2 className="animate-spin" /> : <Check className="size-4" />} Send</button>
+            </div>
+          )}
           {w.next.includes('assign') && (
-            <label className="mb-2 flex flex-col gap-1"><span className="t-small ink3">Assign to a field person of {w.zone_name} zone</span>
+            <label className="mb-2 flex flex-col gap-1"><span className="t-small ink3">Assign to {w.department_name} field staff of {w.zone_name} zone</span>
               <select className={cn(field, 'w-full')} style={ring} value={w.assigned_to?.id ?? ''} disabled={busy === 'assign'} aria-label="Assign to"
                 onChange={(e) => run('assign', () => assignWo(w.id, e.target.value ? Number(e.target.value) : null))}>
                 <option value="">Not assigned</option>
@@ -261,6 +282,7 @@ function DetailBody({ w }: { w: WoDetail }) {
             ))}
           </div>
           {w.status === 'assigned' && <p className="t-small ink3 mt-2">Waiting for {w.assigned_to?.name ?? 'the field person'} to visit and record the result with a photo.</p>}
+          {w.status === 'zone' && !w.next.includes('assign') && <p className="t-small ink3 mt-2">Waiting for {w.zone_name} zone office to assign it to its field staff.</p>}
           {w.status === 'visited' && w.department === 'revenue' && w.field_result === 'confirmed' && <p className="t-small ink3 mt-2">Or draft it with the others on the Notice list.</p>}
         </section>
       )}
@@ -328,14 +350,15 @@ function Notices() {
       {msg && <p role="status" className="t-small mb-3" style={{ color: 'var(--ns-sodium)' }}>{msg}</p>}
       {doc.isPending ? <p className="t-small ink3">Loading…</p> : doc.isError ? <p className="t-small ink2">{(doc.error as Error).message}</p> : (
         <table className="w-full table-fixed text-left" aria-label="Notice list">
-          <colgroup><col className="w-[150px]" /><col className="w-[118px]" /><col className="w-[180px]" /><col /><col className="w-[170px]" /><col className="w-[84px]" /><col className="w-[118px]" /></colgroup>
+          <colgroup><col className="w-[176px]" /><col className="w-[136px]" /><col className="w-[180px]" /><col /><col className="w-[170px]" /><col className="w-[84px]" /><col className="w-[118px]" /></colgroup>
           <thead><tr className="t-micro"><th className="py-2 font-normal">Notice no.</th><th className="py-2 font-normal">Assessment no.<br /><span className="normal-case tracking-normal">synthetic</span></th>
             <th className="py-2 font-normal">Street</th><th className="py-2 font-normal">Finding</th><th className="py-2 font-normal">Field-verified</th>
             <th className="py-2 font-normal">Evidence</th><th className="py-2 font-normal">Objection due</th></tr></thead>
           <tbody>
             {doc.data.rows.map((r) => (
               <tr key={r.id} className="rule-t align-top">
-                <td className="py-2.5 pr-2"><span className="t-data text-[13.5px]">{r.notice_no}</span>{r.proposed && <span className="t-small ink3 block">proposed · {r.work_order}</span>}{!r.proposed && <span className="t-small ink3 block">{dayText(r.notice_date)} · {r.work_order}</span>}</td>
+                <td className="py-2.5 pr-2"><span className="t-data text-[13.5px]">{r.notice_no}</span>
+                  <span className="t-small ink3 block">{r.proposed ? 'proposed' : dayText(r.notice_date)} · <span className="whitespace-nowrap">{r.work_order}</span></span></td>
                 <td className="py-2.5 pr-2">{r.assessment_no ? <span className="t-data text-[13.5px]">{r.assessment_no}</span> : <span className="t-small ink3">new (not in the register)</span>}</td>
                 <td className="t-small py-2.5 pr-2">{r.street ?? '—'}</td>
                 <td className="py-2.5 pr-3"><span className="line-clamp-3">{r.finding}</span></td>

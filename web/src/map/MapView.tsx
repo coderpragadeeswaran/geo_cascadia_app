@@ -3,8 +3,9 @@
  *  style, with satellite as an option. Tilt and extrusion only at street zoom (docs/DESIGN.md). */
 import { GoogleMapsOverlay } from '@deck.gl/google-maps'
 import type { PickingInfo } from '@deck.gl/core'
-import { Map, useMap, type MapCameraChangedEvent } from '@vis.gl/react-google-maps'
+import { AdvancedMarker, Map, useMap, type MapCameraChangedEvent } from '@vis.gl/react-google-maps'
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { useFrame as useOrgFrame, useMe } from '@/api/auth'
 import { useActiveJobs, useAreaGeo, useAreas, useBuildings, useCameraBuildings, useOvertureMissed } from '@/api/queries'
 import { useWoMap } from '@/api/workorders'
 import type { AnyProps, GapProps, QueryResponse } from '@/api/types'
@@ -12,7 +13,7 @@ import { colors, motion } from '@/design/tokens'
 import { queryApplies } from '@/lib/query'
 import { useFocus } from '@/lib/useAreaData'
 import { useUi } from '@/store/ui'
-import { pickedLines, useAnalyse } from './analyse'
+import { pickedLines, setAnalyseCity, useAnalyse } from './analyse'
 import { bboxCenter, fitZoom, flyTo, isFlying, OBJECT_TILT, STREET_TILT, tiltTo, yieldToUser } from './camera'
 import { useDriveMark } from './drive'
 import { mainLine, slice } from './trim'
@@ -79,6 +80,7 @@ function MapInstance({ mapId }: { mapId: string }) {
       <YieldToUser />
       <DeckLayers introDone={!!start.current} />
       <CameraDirector introDone={!!start.current} />
+      <OutsideCity />
       <CoverageLayer />
       <DiveController />
       <AnalyseController />
@@ -338,7 +340,9 @@ export function flyToArea(map: google.maps.Map, bbox: [number, number, number, n
 }
 
 /** Band transitions: tilt into 3D at street level, back to top-down above it; area changes fly to the area.
- *  The first flight is the opening (over the dark city), after which the streetlights fade on. */
+ *  The first flight is the opening, after which the streetlights fade on. D72: it frames the user's own corporation
+ *  (Head office: its city) or zone (Zonal office: the extent of its zone's areas; the city when it has none yet), not
+ *  whichever area happens to be selected; later area changes fly to the area. Offline (nobody signed in): the area. */
 function CameraDirector({ introDone }: { introDone: boolean }) {
   const map = useMap('main')
   const band = useUi((s) => s.band)
@@ -346,22 +350,31 @@ function CameraDirector({ introDone }: { introDone: boolean }) {
   const area = useUi((s) => s.area)
   const drive = useUi((s) => !!s.drive)
   const { data: areas } = useAreas()
+  const signedIn = !!useMe().data?.user
+  const frame = useOrgFrame()
   const intro = useRef(introDone)
   const lastArea = useRef<string | null>(introDone ? area : null)
 
   useEffect(() => {
-    if (!map || !areas || !area) return
+    if (!map) return
+    if (!intro.current) {
+      if (signedIn && frame.isPending) return
+      const box = frame.data?.box ?? frame.data?.city_box ?? null
+      const target = box ?? areas?.find((x) => x.slug === area)?.bbox ?? null
+      if (!target) return
+      const t = setTimeout(async () => {
+        intro.current = true; lastArea.current = area
+        await flyToArea(map, target, flat)
+        window.dispatchEvent(new Event(LIGHTS_ON))
+      }, 450)                                    // first load: start at city level, then frame
+      return () => clearTimeout(t)
+    }
+    if (!areas || !area) return
     const a = areas.find((x) => x.slug === area)
     if (!a || lastArea.current === area) return
-    const first = !intro.current
-    const delay = first ? 450 : 0                // first load: start at city level, then fly in
-    const t = setTimeout(async () => {
-      lastArea.current = area; intro.current = true
-      await flyToArea(map, a.bbox, flat)
-      if (first) window.dispatchEvent(new Event(LIGHTS_ON))
-    }, delay)
-    return () => clearTimeout(t)
-  }, [map, areas, area, flat])
+    lastArea.current = area
+    flyToArea(map, a.bbox, flat)
+  }, [map, areas, area, flat, signedIn, frame.isPending, frame.data])
 
   useEffect(() => {
     if (!map || drive) return                   // the drive controls its own camera
@@ -383,6 +396,40 @@ function CameraDirector({ introDone }: { introDone: boolean }) {
   }, [map, band, flat, drive])
 
   return null
+}
+
+/** D72: everything outside the user's corporation is dimmed, with a thin outline and a small "Outside <City>
+ *  Corporation" label (the D53 city box: the OSM city boundary + 550 m; Tiruppur: 16 × 16 km around the city node).
+ *  Nothing of another corporation is sent to this user; the mask only says where the corporation ends. The mask lets
+ *  clicks through: Analyse answers "This street is outside <City> Corporation" itself (analyse.ts). */
+function OutsideCity() {
+  const map = useMap('main')
+  const fr = useOrgFrame().data
+  const mode = useUi((s) => s.mode)
+  const box = fr?.city_box ?? null
+  useEffect(() => {
+    setAnalyseCity(fr?.role === 'head' && box && fr.city_name ? { box, name: fr.city_name } : null)
+    return () => setAnalyseCity(null)
+  }, [fr, box])
+  useEffect(() => {
+    if (!map || !box) return
+    const [w, s, e, n] = box
+    const M = 4                                                    // the dimmed frame reaches 4° beyond the box
+    const outer = [{ lat: n + M, lng: w - M }, { lat: n + M, lng: e + M }, { lat: s - M, lng: e + M }, { lat: s - M, lng: w - M }]
+    const hole = [{ lat: n, lng: w }, { lat: s, lng: w }, { lat: s, lng: e }, { lat: n, lng: e }]
+    const c = colors[mode]
+    const mask = new google.maps.Polygon({ paths: [outer, hole], strokeWeight: 0, fillColor: c.bg0, fillOpacity: mode === 'night' ? 0.62 : 0.5,
+      clickable: false, map, zIndex: 0 })
+    const edge = new google.maps.Polyline({ path: [...hole, hole[0]], strokeColor: c.ink3, strokeOpacity: 0.9, strokeWeight: 1, clickable: false, map, zIndex: 1 })
+    return () => { mask.setMap(null); edge.setMap(null) }
+  }, [map, box, mode])
+  if (!box || !fr?.outside_label) return null
+  return (
+    <AdvancedMarker position={{ lat: box[3], lng: (box[0] + box[2]) / 2 }} clickable={false} zIndex={1}>
+      <span className="t-micro pointer-events-none block whitespace-nowrap pb-1.5" style={{ color: 'var(--ns-ink2)', textShadow: '0 0 6px var(--ns-bg0)' }}>
+        {fr.outside_label} ↑</span>
+    </AdvancedMarker>
+  )
 }
 
 /** Street View coverage (layer toggle; Analyse mode has its own, limited by the flashlight) */

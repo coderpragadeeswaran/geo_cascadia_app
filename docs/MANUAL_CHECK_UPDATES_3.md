@@ -1,12 +1,15 @@
 # Manual check — updates after the 11 Oct review (test copy)
 
-Covers everything logged in `docs/explainer/08_updates_3.md` on branch **workorders**, plus D67 (docs only, branch
+Covers everything logged in `docs/explainer/08_updates_3.md` on branch **polish1**, plus D67 (docs only, branch
 `sign-link-v2`):
 - **D67** — sign-link study (no app change, docs only; its entry is on branch `sign-link-v2`)
 - **D68** — Overture coverage score + "fresh run" fix (Overture Places matching later removed)
 - **D69** — sign-in and roles: Head office / Zonal office / Field
 - **D70** — audit log, "Show test activity", top-bar fix (+ the log's own "audit rows marked as test" row, added with D71)
 - **D71** — work orders, field visits, the Revenue notice list, the "Open work orders" map layer; removed-feature words
+- **D72** — each office sees only its own city / zone; Head office → zone → Field; departments; the 4-step Field visit;
+  the account menu; readability; the rename `commissioner` → `coimbatore.commissioner` (section J; rows in 0, A, B, E, F, I
+  changed for it)
 
 Fill the **Result** column: `OK`, or `PROBLEM: <what you saw>`. Paste the filled file back.
 
@@ -15,9 +18,10 @@ Fill the **Result** column: `OK`, or `PROBLEM: <what you saw>`. Paste the filled
 ## 0. Before you start
 
 1. In `C:\projects - Copy\geo-cascadia-app`, check the branch:
-   `git branch --show-current` → must say **workorders**. It contains D68 + D69 (roles) + D70 (audit) + D71 (work orders).
-   If an API or `npm run dev` from an earlier session is still running, stop it first (Ctrl+C in its terminal), so the
-   app runs the new code: D71 needs the database migration 016 (already applied on the test project) and the new API.
+   `git branch --show-current` → must say **polish1**. It contains D68 + D69 (roles) + D70 (audit) + D71 (work orders)
+   + D72 (polish1). If an API or `npm run dev` from an earlier session is still running, stop it first (Ctrl+C in its
+   terminal), so the app runs the new code: D72 needs the database migration 017 (already applied on the test project)
+   and the new API.
 2. Start the app (two terminals):
    ```powershell
    cd "C:\projects - Copy\geo-cascadia-app"
@@ -29,10 +33,12 @@ Fill the **Result** column: `OK`, or `PROBLEM: <what you saw>`. Paste the filled
    ```
 3. Open `http://localhost:5173` in Chrome, at normal window size (1366 × 768 is the target).
 4. Demo passwords are in `data\org\demo_users.local.json` (never paste them anywhere).
-5. Demo users (user name → name shown in the app): `commissioner` → CCMC Commissioner (demo), Head office ·
-   `north.zonal` → North Zone AC (demo), Zonal office, North · `south.zonal` → South Zone AC (demo), Zonal office, South ·
-   `north.field1` → North Bill Collector 1 (demo), Field, North · `trichy.commissioner` → Tiruchirappalli Commissioner
-   (demo) · `tiruppur.commissioner` → Tiruppur Commissioner (demo).
+5. Demo users (user name → name shown in the app): `coimbatore.commissioner` → Coimbatore Commissioner (demo), Head
+   office (renamed from `commissioner` in D72; the old name no longer signs in) · `north.zonal` → North Zone AC (demo),
+   Zonal office, North · `south.zonal` → South Zone AC (demo), Zonal office, South · `north.field1` → North Bill
+   Collector 1 (demo), Field, Revenue, North · `north.electrical1` → North Electrical 1 (demo), Field, Engineering –
+   Electrical, North (new in D72) · `trichy.commissioner` → Tiruchirappalli Commissioner (demo) ·
+   `tiruppur.commissioner` → Tiruppur Commissioner (demo).
 
 **Cost while checking** (each kept separately):
 - **Google Street View:** each evidence photo you open = 1 Street View Static image (≈ $0.007 list price); each
@@ -40,7 +46,10 @@ Fill the **Result** column: `OK`, or `PROBLEM: <what you saw>`. Paste the filled
   load (≈ $0.007 list; Google bills it under Maps, not Street View). About 20 photos + 2 Live 360° + 10 map loads for this
   whole check ≈ $0.24 list; the D60 billing note shows ₹0 billed so far under the monthly free allowance.
   Section I adds about 6 map loads, 2 evidence photos and 1 Live 360° (optional) ≈ $0.07 list. The D71 screenshots
-  used about 26 Maps JS map loads (≈ $0.18 list) and no Street View photo.
+  used about 26 Maps JS map loads (≈ $0.18 list) and no Street View photo. Section J (D72) adds about 8 map loads and
+  2 evidence photos (the Field visit's step 1) ≈ $0.07 list; its "Navigate" opens Google Maps' own website in a new tab
+  (not billed to the app). The D72 screenshots used 20 Maps JS map loads (≈ $0.14 list) and no Street View photo,
+  Places or Geocoding request.
 - **Amazon Nova:** $0. Nothing in this check calls the cloud model (no new analysis is started).
 - **EC2:** $0. Everything runs on the laptop; the AWS server is not used.
 
@@ -52,30 +61,30 @@ Fill the **Result** column: `OK`, or `PROBLEM: <what you saw>`. Paste the filled
 |---|---|---|---|
 | A1 | Open the app signed out | Sign-in page in the dark Night Survey style; nothing else visible | |
 | A2 | Sign in with a **wrong password** for `north.zonal`, 3 times | "That user name and password don't match." each time; no crash (after 5 wrong tries in 15 min: "Too many failed sign-ins. Try again in N minutes.") | |
-| A3 | Sign in as **commissioner** | Top bar, two lines: **CCMC Commissioner (demo)** / **Head office**; hover: "Signed in as CCMC Commissioner (demo) · Head office · Coimbatore City Municipal Corporation"; Sign out icon next to it | |
-| A4 | As commissioner, look at the rail | Explore, Review, Hood, Trust, **Jobs**, **Settings**, **Audit**; at the bottom "CC · Head", Tour, Daylight | |
-| A5 | As commissioner, open the area switcher | The **7 Coimbatore** areas (Ward 29, Coimbatore; Sanganur Road; Rathinapuri (Sanganoor) Main Road; 3rd Street, Sridevi Nagar; Kattabomman Street Extention; Unnamed road near 5th Street; Unnamed road between Bharathiar Road and Sankara Linganar Street); **no** Trichy / Tiruppur / Madurai | |
-| A6 | As commissioner, open **Settings** | Areas and zones: Ward 29 = **North**; the other 6 Coimbatore areas = **Unassigned**; Users list | |
-| A7 | Sign out, sign in as **north.zonal** | Top bar: **North Zone AC (demo)** / **Zonal office · North** | |
-| A8 | As north.zonal, rail | Explore, Review, Hood, Trust, **Audit**; **no Jobs, no Settings**; no "Analyse" button on the map | |
-| A9 | As north.zonal, Review → open any item | An **"Assign to"** box listing **North Bill Collector 1 (demo) · Bill Collector** ("Field staff of North zone…") | |
+| A3 | Sign in as **coimbatore.commissioner** (changed by D72) | Top right: a **CC** badge + **Coimbatore Commissioner (demo)**; click it: a panel with the name, `coimbatore.commissioner`, Role "Head office · Commissioner", Zone "Whole corporation", Corporation "Coimbatore City Municipal Corporation", **Sign out** | |
+| A4 | As coimbatore.commissioner, look at the rail (changed by D72) | Explore, Review, Orders, Hood, Trust, **Jobs**, **Settings**, **Audit**; at the bottom Tour and Daylight only (no initials / sign-out item) | |
+| A5 | As coimbatore.commissioner, open the area switcher | The **7 Coimbatore** areas (Ward 29, Coimbatore; Sanganur Road; Rathinapuri (Sanganoor) Main Road; 3rd Street, Sridevi Nagar; Kattabomman Street Extention; Unnamed road near 5th Street; Unnamed road between Bharathiar Road and Sankara Linganar Street); **no** Trichy / Tiruppur / Madurai | |
+| A6 | As coimbatore.commissioner, open **Settings** | Areas and zones: Ward 29 = **North**; the other 6 Coimbatore areas = **Unassigned**; Users list with a **Department** column (changed by D72) | |
+| A7 | Account menu → **Sign out**, sign in as **north.zonal** | Top right: **NZ** badge + **North Zone AC (demo)**; its panel says Zonal office · Zonal Assistant Commissioner, Zone North | |
+| A8 | As north.zonal, rail (changed by D72) | Explore, Review, Orders, **Audit**; **no Hood, Trust, Jobs or Settings**; no "Analyse" button on the map | |
+| A9 | As north.zonal, Review → open any item | An **"Assign to"** box listing the North Field staff: **North Bill Collector 1 (demo) · Bill Collector** and **North Electrical 1 (demo) · Junior Engineer (Electrical)** (D72) | |
 | A10 | As north.zonal, assign one more item (e.g. a P1 "Not in the register" item) to North Bill Collector 1 (demo) | Saved; the item shows the assignee | |
-| A11 | As north.zonal, type `#/jobs` at the end of the address | "**Jobs isn't open to you**" · "Not allowed: Only Head office can see and start analyses (Jobs)." · "The server answered 403." — not a blank page | |
-| A12 | Sign out, sign in as **north.field1** | "My review items": **only assigned items**: 188 (8th Street, Ganapathy), 189 and 190 (4th Street, Tatabad / Vinobaji Street) + the one from A10 | |
+| A11 | As north.zonal, type `#/jobs` at the end of the address (changed by D72) | "**Jobs**" · "**This page is for Head office.**" · Back to the map — no "403", no "server answered", not a blank page | |
+| A12 | Sign out, sign in as **north.field1** (changed by D72) | The address becomes **`#/field`**; "My work": site visits first, then "Questions from your zonal office": **only assigned items**: 188 (8th Street, Ganapathy), 189 and 190 (4th Street, Tatabad / Vinobaji Street) + the one from A10 | |
 | A13 | As north.field1, open one item | Photo, the question, Yes / No / Not sure. **No owner name** anywhere (e.g. no "Owner 0012") | |
-| A14 | As north.field1, look for other pages | Its own page only: **no rail**, no map tools, Hood, Trust, Jobs, Audit or reports | |
+| A14 | As north.field1, look for other pages | Its own page only: **no rail**, no map tools, Hood, Trust, Jobs, Audit or reports; the header has ?, the theme switch and the account badge (D72) | |
 | A15 | As north.field1, press **Not sure** with the note "gate locked" | Saved as "Not sure" ("Not sure sends it back to your zonal office with your note"); stored note "Not sure: gate locked" | |
 | A16 | Right after A15 (same item), press **Undo** | Back to waiting | |
 | A17 | Phone size: Chrome DevTools → toggle device → 390×844 | Field list readable, buttons tappable, nothing cut off | |
 | A18 | Sign in as **south.zonal** | No areas at all (South has none yet); the API answers Ward 29 with "Not allowed: This area is outside your zone." | |
 | A19 | Sign in as **trichy.commissioner** | Sees **only** "Unseen street: Bharathidasan Salai, Tiruchirappalli", not Ward 29 | |
-| A20 | Back as commissioner → Review → open the item from A15 → History | Decisions show **North Bill Collector 1 (demo)** (the signed-in user's name, not a typed name) | |
+| A20 | Back as coimbatore.commissioner → Review → open the item from A15 → History | Decisions show **North Bill Collector 1 (demo)** (the signed-in user's name, not a typed name) | |
 
 ---
 
 ## B. Main numbers unchanged
 
-Sign in as **commissioner**, area **Ward 29**.
+Sign in as **coimbatore.commissioner**, area **Ward 29**.
 
 | # | Do | Expected | Result |
 |---|---|---|---|
@@ -118,7 +127,7 @@ Sign in as **commissioner**, area **Ward 29**.
 
 ## E. Reports
 
-Sign in as **commissioner**, Ward 29.
+Sign in as **coimbatore.commissioner**, Ward 29.
 
 | # | Do | Expected | Result |
 |---|---|---|---|
@@ -133,23 +142,23 @@ Sign in as **commissioner**, Ward 29.
 
 | # | Do | Expected | Result |
 |---|---|---|---|
-| F1 | As commissioner, rail → **Audit** | "AUDIT · HEAD OFFICE", title "**Who did what, when**", lead names **Coimbatore City Municipal Corporation**; card "The log" with **Export CSV** and **Check log integrity**; columns Time · Who · What · Result; newest first | |
-| F2 | Find your own actions from sections A–E | Sign-ins ("commissioner signed in"); the 3 failed ones from A2 ("**Sign-in failed for north.zonal**", result **Failed**); the assignment from A10 ("north.zonal assigned to North Bill Collector 1 (demo): review item …"); A15–A16 ("north.field1 sent back: review item …", "north.field1 undid a decision on: review item …"); report downloads E1–E3 ("commissioner downloaded the PDF report of: Ward 29, Coimbatore"); refused attempts marked **Refused**: A11 ("north.zonal tried to open Jobs — refused"), A18 if the app asked for Ward 29 ("south.zonal tried to … Ward 29, Coimbatore — refused"), E4 ("north.field1 tried to download the PDF report of: Ward 29, Coimbatore — refused") | |
+| F1 | As coimbatore.commissioner, rail → **Audit** | "AUDIT · HEAD OFFICE", title "**Who did what, when**", lead names **Coimbatore City Municipal Corporation**; card "The log" with **Export CSV** and **Check log integrity**; columns Time · Who · What · Result; newest first | |
+| F2 | Find your own actions from sections A–E | Sign-ins ("coimbatore.commissioner signed in"; rows from before D72 keep "commissioner signed in"); the 3 failed ones from A2 ("**Sign-in failed for north.zonal**", result **Failed**); the assignment from A10 ("north.zonal assigned to North Bill Collector 1 (demo): review item …"); A15–A16 ("north.field1 sent back: review item …", "north.field1 undid a decision on: review item …"); report downloads E1–E3 ("coimbatore.commissioner downloaded the PDF report of: Ward 29, Coimbatore"); refused attempts marked **Refused**: A11 ("north.zonal tried to open Jobs — refused"), A18 if the app asked for Ward 29 ("south.zonal tried to … Ward 29, Coimbatore — refused"), E4 ("north.field1 tried to download the PDF report of: Ward 29, Coimbatore — refused") | |
 | F3 | Each row's wording | Plain words, e.g. "north.zonal opened: Building on 8th Street, Ganapathy, Ward 29, Coimbatore"; Who = user name, then "Zonal office · North" (Head office: "Head office · whole corporation"); a grey line with the action and number, e.g. "Opened an object · #379"; time | |
 | F4 | Filter **Person** = "north.field1 · Field" | Only north.field1's rows | |
 | F5 | Filter **Result** = **Refused** | Only "tried to … — refused" rows, badge "REFUSED"; the export button now says "Export CSV (filtered)" | |
 | F6 | Filter **From** = today, then **To** = a day before From | Today's rows only; then "No entries match these filters."; **Clear** resets every filter | |
-| F7 | **Export CSV** | A file `audit_ccmc_<date>_<time>.csv` downloads; a new row "commissioner exported the audit log (CSV)" appears | |
+| F7 | **Export CSV** | A file `audit_ccmc_<date>_<time>.csv` downloads; a new row "coimbatore.commissioner exported the audit log (CSV)" appears | |
 | F8 | Open the CSV in Excel, search for a password, "Owner 0", or a long token-like string | None found; "client address hash" is a 16-character code, never an address; "test activity" column empty | |
 | F9 | **Check log integrity** | "**Intact: N entries checked.** Every entry still matches its hash and links to the one before it." and "The whole log is checked (one chain for every corporation). **Latest chain hash** xxxxxxxxxxxxxxxx… — note it down to compare later." (N counts every entry, test ones included) | |
-| F10 | Footer under the table (commissioner) | "1–50 of N entries · **M test entries hidden**" | |
-| F11 | Tick **Show test activity** (commissioner) | The pytest.* users' rows appear, each with "· test activity" in its grey line; the entry count rises by M; "test activity shown"; Export CSV now includes them with "test activity" = yes | |
+| F10 | Footer under the table (coimbatore.commissioner) | "1–50 of N entries · **M test entries hidden**" | |
+| F11 | Tick **Show test activity** (coimbatore.commissioner) | The pytest.* users' rows appear, each with "· test activity" in its grey line; the entry count rises by M; "test activity shown"; Export CSV now includes them with "test activity" = yes | |
 | F12 | Sign in as **north.zonal** → Audit | "AUDIT · ZONAL OFFICE", lead says "**North zone**"; only rows whose person OR area is North (north.zonal, north.field1, and anyone's action on Ward 29 — e.g. south.zonal's refused Ward 29 attempt does appear, because Ward 29 is in North); nothing about Trichy; **no** "Show test activity" box | |
 | F13 | As north.zonal, open `http://localhost:8000/audit?test=true` | 403: "Not allowed: only Head office can show test activity." | |
-| F14 | As commissioner, on a row "opened: Building on 8th Street, Ganapathy…", click **Open** | Explore opens with that building's drawer; a new row "commissioner opened: Building on 8th Street, Ganapathy, Ward 29, Coimbatore" appears | |
+| F14 | As coimbatore.commissioner, on a row "opened: Building on 8th Street, Ganapathy…", click **Open** | Explore opens with that building's drawer; a new row "coimbatore.commissioner opened: Building on 8th Street, Ganapathy, Ward 29, Coimbatore" appears | |
 | F15 | Open a building drawer → **Live 360°** (1 dynamic Street View, see cost) | A row "opened: Evidence photo of building on …"; pans and hovers on the map add **no** rows | |
-| F16 | Sign in as **north.field1** → add `#/audit` to the address | Only "My review items" (Field has no Audit page); opening `http://localhost:8000/audit` gives 403 "Not allowed: Field users can't open the Audit log." and a row "north.field1 tried to open the Audit log — refused" | |
-| F17 | As north.zonal, Explore → **What stands out** (side panel open) | Top bar still shows **North Zone AC (demo)** / **Zonal office · North** (not "Sig…"); hover: "Signed in as North Zone AC (demo) · Zonal office · North" | |
+| F16 | Sign in as **north.field1** → add `#/audit` to the address | The address goes back to `#/field`, "My work" (Field has no Audit page; D72); opening `http://localhost:8000/audit` gives 403 "Not allowed: Field users can't open the Audit log." and a row "north.field1 tried to open the Audit log — refused" | |
+| F17 | As north.zonal, Explore → **What stands out** (side panel open) (changed by D72) | The account badge **NZ** stays at the top right of the map (the name is dropped while the panel is open); clicking it opens the full panel (North Zone AC (demo), Zonal office, North, Sign out), inside the window | |
 
 ---
 
@@ -164,39 +173,86 @@ Sign in as **commissioner**, Ward 29.
 
 ## I. Work orders and the notice list (D71)
 
-Ward 29 has 9 demo work orders (WO-N-0001 … WO-N-0009), all assigned to North Bill Collector 1 (demo). Steps marked
-(changes data) create or change orders: they are written to the audit log like any action.
+Ward 29 has 9 demo work orders (WO-N-0001 … WO-N-0009): since D72 sent to North zone and assigned by North Zone AC
+(demo); the Revenue ones (0001–0006) to North Bill Collector 1 (demo), the Electrical ones (0007–0009) to North
+Electrical 1 (demo). Steps marked (changes data) create or change orders: they are written to the audit log like any
+action.
 
 | # | Do | Expected | Result |
 |---|---|---|---|
-| I1 | Sign in as **commissioner**; look at the rail | A new item **Orders** (clipboard) between Review and Hood | |
-| I2 | Rail → **Orders** | "WORK ORDERS · HEAD OFFICE", title **Work orders**; tiles **9 All · 0 Open · 3 Assigned · 2 Visited · 1 Notice drafted · 1 Fixed · 1 Closed · 1 No issue found · 1 Overdue** (red edge); By department **Revenue · 6, Engineering – Electrical · 3, Town Planning · 0**; By zone **North 9** | |
+| I1 | Sign in as **coimbatore.commissioner**; look at the rail | A new item **Orders** (clipboard) between Review and Hood | |
+| I2 | Rail → **Orders** (changed by D72) | "WORK ORDERS · HEAD OFFICE", title **Work orders**; tiles **9 All · 0 No zone yet · 0 With zone · 3 Assigned · 2 Visited · 1 Notice · 1 Fixed · 1 Closed · 1 No issue · 1 Overdue** (red edge; full names on hover); By department **Revenue · 6, Engineering – Electrical · 3, Town Planning · 0**; By zone **North 9** | |
 | I3 | Same page, first rows of the list | **WO-N-0006** "Register pin about 19 m from the building", 8th Street, Ganapathy, Revenue, Low, **ASSIGNED + OVERDUE**, due **12 Oct 2026** in red; then WO-N-0001 "Building not in the property register", High, Assigned, due 22 Oct 2026 | |
 | I4 | Click the **Overdue** tile; then **Department** = Engineering – Electrical; then **Clear** | Only WO-N-0006; then only WO-N-0007, 0008, 0009; Clear brings back all 9 | |
-| I5 | Click **WO-N-0004** | Detail on the right: "Used as shop / business, register says house", Revenue, Finding "Used differently than recorded", Priority **High** from review priority 2; What to check; a small plan with the pink building; Field visit: Confirmed, North Bill Collector 1 (demo), GPS "not recorded (optional)"; Notice **RN-N-2026-0001**, objection by **30 Oct 2026** (15 days); Next step **Close**; Timeline **Created → Assigned → Field visit recorded (result: confirmed) → Notice drafted** | |
+| I5 | Click **WO-N-0004** | Detail on the right: "Used as shop / business, register says house", Revenue, Finding "Used differently than recorded", Priority **High** from review priority 2; What to check; a small plan with the pink building; Zone "North · sent by North Zone AC (demo)"; Assigned to "North Bill Collector 1 (demo) · Bill Collector, by North Zone AC (demo)"; Field visit: Confirmed, North Bill Collector 1 (demo), Location "not recorded (optional)"; Notice **RN-N-2026-0001**, objection by **30 Oct 2026** (15 days); Next step **Close**; Timeline **Created → Sent to zone (to North zone) → Assigned → Field visit recorded (result: confirmed) → Notice drafted** (changed by D72) | |
 | I6 | In I5, **Show the field photo** | A generated photo that says "DEMO field photo · WO-N-0004 · generated, not taken on site" (a private, 10-minute link) | |
 | I7 | In I5, **Open on the map** | Explore opens with that building's drawer; its **Work order** section shows WO-N-0004 · NOTICE DRAFTED | |
 | I8 | Sign in as **north.zonal** → Orders | "WORK ORDERS · ZONAL OFFICE"; Zone shows **North** (no zone filter); the same 9 orders | |
-| I9 | As north.zonal, Explore → key number **22 Not in register** → **Create work orders for these 22** | Preview: "**20** new work orders of 22: Revenue 20 · due 22 Oct 2026"; "Skipped: **2** already have an open work order" (WO-N-0001, WO-N-0002); "Assign all to (optional)"; press **Cancel** — nothing is created | |
+| I9 | As north.zonal, Explore → key number **22 Not in register** → **Create work orders for these 22** | Preview: "**20** new work orders of 22: Revenue 20 · due <today + 7 days>"; "Skipped: **2** already have an open work order" ("WO-N-0001 is already open", "WO-N-0002 is already open"; no internal ids); "Assign all to (optional)" offers **only North Bill Collector 1 (demo)** ("Only Revenue field staff are offered.", D72); press **Cancel** — nothing is created | |
 | I10 | As north.zonal, Explore → key number **11 Possible dark stretches** | Each stretch card has **+ Work order**, except Sathy Main Road 660 m (shows **WO-N-0007 · ASSIGNED**) and the Ganapathy - Avarampalayam Road stretch (**WO-N-0008 · FIXED**) | |
-| I11 | (changes data) Pick any building marked "Not in the register" without an order (e.g. from I9's list) → drawer → **Work order** → **Create work order** → Department Revenue, Assign to North Bill Collector 1 (demo), due date as offered → **Create** | The Orders page opens on a new **WO-N-0010** (or the next number), Assigned; timeline Created + Assigned | |
+| I11 | (changes data) As north.zonal, pick any building marked "Not in the register" without an order (e.g. from I9's list) → drawer → **Work order** → **Create work order** → Department Revenue, Assign to North Bill Collector 1 (demo) (the only one offered), due date as offered → **Create** | The Orders page opens on a new **WO-N-0010** (or the next number), Assigned; timeline Created → Sent to zone → Assigned (changed by D72) | |
 | I12 | Open the same building again → **Create work order** | Not offered: the section shows the open order (one open order per object) | |
-| I13 | Sign in as **north.field1** | "MY WORK"; "**3 site visits to do**" (WO-N-0006 TO VISIT + OVERDUE, WO-N-0001, WO-N-0007; + I11's order if made); the other orders listed with their status; review items below | |
-| I14 | As north.field1, open **WO-N-0006** | Number, OVERDUE, title, "What to check" ("Is the register's location for this property wrong?…"), the evidence photo (1 Street View image), a small plan, the form: Confirmed / Not found / Different, note, **Add photo (required)**, **Add my location** | |
-| I15 | Choose **Confirmed**, press **Mark visited** without a photo | "**A photo is required to mark it Visited.**" — nothing saved | |
-| I16 | (changes data) Add any photo (JPEG/PNG), note "checked", **Mark visited** | "You recorded: **Confirmed**"; back on the list it shows VISITED. "Add my location" on http://localhost says a location only where the browser allows it (optional) | |
+| I13 | Sign in as **north.field1** (changed by D72) | "My work"; "**2 site visits to do**" (8th Street, Ganapathy: "Register pin about 19 m from the building", **Overdue · was due 12 Oct 2026**; 8th Street, Ganapathy: "Building not in the property register"; + I11's order if made); "Done" lists the visited ones; the questions below (WO-N-0007 is now North Electrical 1's) | |
+| I14 | As north.field1, open the overdue one (WO-N-0006) (changed by D72) | The 4-step visit: "**Step 1 of 4** · Find it": the street, "About … m from the camera", the photo with the building outlined (1 Street View image), the small plan, **Navigate**, **Where am I?** (details in section J) | |
+| I15 | Go to step 4 without a photo (changed by D72) | "Before you submit: Take a photo (step 3)"; **Submit visit** disabled — nothing saved | |
+| I16 | (changes data) Step 2 **Yes, it's here** → step 3 take / add any photo → step 4 **Submit visit** (changed by D72) | "**Visit sent**"; back on the list it is under "Done" with "You found: Confirmed". Location stays optional ("Where am I?" on http://localhost works only where the browser allows it) | |
 | I17 | As north.field1, look for any owner name, or open `http://localhost:8000/workorders/notices` | No "Owner …" anywhere; the address answers 403 "Not allowed: Field users can't open the notice list." | |
 | I18 | Phone size (DevTools 390×844) on the Field list and an order | Readable, buttons tappable, nothing cut off | |
 | I19 | Sign in as **north.zonal** → Orders → **Notice list** | Banner "**Draft — for officer review. Register data is synthetic (demo).**"; Ready to draft · **2** (3 if I16 was done): **RN-N-2026-0002 (proposed) · WO-N-0002**, new (not in the register), 2nd Street, Gandhi Nagar, "Building not in the property register", objection **30 Oct 2026**; **RN-N-2026-0003 · WO-N-0003**, assessment **7/213**, 4th Street, Tatabad / Vinobaji Street, "2 floors seen, 1 in the register" | |
 | I20 | **Drafted** | RN-N-2026-0001 · WO-N-0004, assessment 3/323, 8th Street, Ganapathy, objection 30 Oct 2026 | |
 | I21 | **PDF** and **Excel** | Files `notice_list_ccmc_north_ready_<date>.pdf / .xlsx`; first line "Draft — for officer review. Register data is synthetic (demo)."; the same rows; Evidence links open the order in the app; no owner column | |
 | I22 | (changes data) **Draft notices** → "Yes, draft" | "Drafted 2 notices dated <today>; objection by <today + 15 days>"; they move to Drafted with their numbers; WO-N-0002 / 0003 now "Notice drafted" | |
-| I23 | Orders → WO-N-0008 (Fixed) | Next step **Close**; there is no "Draft notice" for Electrical | |
+| I23 | Orders → WO-N-0008 (Fixed) | Next step **Close**; there is no "Draft notice" for Electrical; Assigned to **North Electrical 1 (demo)** by North Zone AC (demo) (D72) | |
 | I24 | Explore → Layers → **Open work orders** (off by default) → zoom to 8th Street, Ganapathy | Pink dots (Revenue) with a **red ring** on WO-N-0006 (overdue), orange (Electrical) on Sathy Main Road; a click on a dot opens the order | |
-| I25 | Rail → **Audit** (commissioner), Action = "Work order: create" / "Notices: download" / "Work order: field visit" | Plain rows, e.g. "north.zonal created work order: WO-N-0001 (Building on 8th Street, Ganapathy), Ward 29, Coimbatore", "north.field1 recorded the field visit (confirmed) for: …", "north.zonal downloaded the notice list (Excel): North zone"; your actions from I11–I22 appear | |
-| I26 | Audit → Action = "audit rows marked as test" (commissioner) | One row: "**system** marked 88 audit rows as test (trigger paused for one statement)"; as north.zonal it is not shown | |
+| I25 | Rail → **Audit** (coimbatore.commissioner), Action = "Work order: create" / "Notices: download" / "Work order: field visit" / "Work order: sent to zone" (D72) | Plain rows, e.g. "north.zonal created work order: WO-N-0001 (Building on 8th Street, Ganapathy), Ward 29, Coimbatore", "north.field1 recorded the field visit (confirmed) for: …", "north.zonal downloaded the notice list (Excel): North zone"; your actions from I11–I22 appear | |
+| I26 | Audit → Action = "audit rows marked as test" (coimbatore.commissioner) | One row: "**system** marked 88 audit rows as test (trigger paused for one statement)"; as north.zonal it is not shown | |
 | I27 | Audit → **Check log integrity** | "Intact: N entries checked." | |
 | I28 | Open `data\org\departments.json` | Revenue (7 days), Engineering – Electrical (14 days), Town Planning (optional); "CONFIRM THEM WITH THE CORPORATION" in the note | |
+
+---
+
+## J. Own city / zone, the chain, departments, the Field visit, polish (D72)
+
+Use a normal Chrome window (1366 × 768) and, for the Field rows, DevTools' device mode at 390 × 844. Steps marked
+(changes data) create or change records; they are written to the audit log like any action.
+
+| # | Do | Expected | Result |
+|---|---|---|---|
+| J1 | Sign in as **coimbatore.commissioner** (in a window where someone else was signed in before) | The map flies to **Coimbatore**: the whole corporation (a square box) framed, Ward 29 glowing inside; everything outside the box dimmed, a thin outline and the label **"OUTSIDE COIMBATORE CORPORATION ↑"** above its top edge; key numbers of Ward 29 (373 · 22 · 54 · 11 · 168) | |
+| J2 | Zoom out twice | Neighbouring towns (Tiruppur, Palakkad …) dimmed, Coimbatore clear; no area of another corporation anywhere | |
+| J3 | **Analyse** → click on the map **outside** the box (e.g. near Tiruppur) | The card at the bottom: "**This street is outside Coimbatore Corporation.**" with **Leave**; no street is looked up | |
+| J4 | Sign out → sign in as **tiruppur.commissioner** | The map opens on **Tiruppur** (its box, Uthukuli Road glowing), "Outside Tiruppur Corporation"; the area switcher lists **only** Uthukuli Road, Tiruppur; **Jobs** lists only Tiruppur analyses | |
+| J5 | Sign out → sign in as **north.zonal** | The map opens framed on **Ward 29** (North zone's only area), streets and findings visible — not an empty map | |
+| J6 | Sign out → sign in as **south.zonal** | Coimbatore framed and the card **"No analysed areas in South zone yet"** ("When Head office analyses a street in South zone, or places an analysed area in it, it appears here with its findings."); the area switcher says **"No areas yet"** | |
+| J7 | As **north.zonal**, rail and addresses `#/hood`, `#/trust`, `#/jobs`, `#/settings` | Rail: Explore, Review, Orders, Audit (+ Tour, Daylight). Each address: the page name and "**This page is for Head office.**" + Back to the map; no number like 403 anywhere | |
+| J8 | As **north.zonal**, open a building drawer → **How do we know?** | No links to Under the Hood or Trust (Head office still has them) | |
+| J9 | As north.zonal, **?** (Tour) | **5 steps** (numbers → a building → Review → Work orders → done); no Analyse, Jobs or Trust step. As coimbatore.commissioner: **8 steps** (adds Analyse, Jobs, Trust) | |
+| J10 | **Account menu** (top right, any page): click the badge | Panel: name, user name, Role (+ title), Zone (Head office: "Whole corporation"), Corporation, **Sign out**; Field users also see their Department. With Explore's **What stands out** open the badge stays (name hidden) and the panel fits in the window | |
+| J11 | The rail's bottom | Only Tour and Daylight / Night; no initials item that turns into "sign out" on hover | |
+| J12 | As coimbatore.commissioner → **Settings** → Users | A **Department** column: North Bill Collector 1 (demo) = **Revenue**, North Electrical 1 (demo) = **Electrical**; other roles "—"; no file name anywhere on the page | |
+| J13 | Settings → **Add a user** | A separate section with labelled fields on three rows (Full name, User name, Password / Role, Zone, Department / Title) and **Add user**; with Role = Field and Department = Engineering – Electrical the titles are Junior Engineer (Electrical), Assistant Engineer (Electrical), Electrical Inspector (placeholders, to confirm with the corporation) | |
+| J14 | Open any drop-down (Settings › Department, Audit › **Role**) in **Night**, then in **Daylight** | The list is readable in both: dark list with light text at Night, light list with dark text in Daylight; never light grey on white | |
+| J15 | As coimbatore.commissioner → **Orders** → **WO-N-0007** | Zone "North · sent by Coimbatore Commissioner (demo)"; Assigned to "North Electrical 1 (demo) · Junior Engineer (Electrical), by North Zone AC (demo)"; Next step **Send to another zone** (a zone list + Send) and the due date — **no "Assign to"** for Head office; timeline Created → Sent to zone → Assigned | |
+| J16 | (changes data) As coimbatore.commissioner, Explore → a dark stretch without an order (key number **11 Possible dark stretches** → a card with "+ Work order") → **+ Work order** | The form shows Department **Engineering – Electrical**, **Send to zone = North**, the due date; "The zone office assigns it to its own field staff."; **Create and send** → the order is "**With zone office**" (WITH ZONE OFFICE badge), timeline Created → Sent to zone | |
+| J17 | (changes data) Sign in as **north.zonal** → Orders → the order from J16 → **Assign to** | Only **North Electrical 1 (demo)** is offered ("Assign to Engineering – Electrical field staff of North zone"); choose it → Assigned, "by North Zone AC (demo)" | |
+| J18 | As north.zonal, Orders → WO-N-0001 (Revenue) → **Assign to** | Only **North Bill Collector 1 (demo)** is offered (the Electrical user is not) | |
+| J19 | Sign in as **north.electrical1** on the phone (390 × 844) | Address `#/field`; a 3-step "How it works" sheet opens once (Your site visits → Four short steps → That's it); "North Electrical 1 (demo) · Engineering – Electrical · North zone"; the site visit **Sathy Main Road** (WO-N-0007) (+ J17's order if made); Done: WO-N-0008, WO-N-0009 | |
+| J20 | As north.electrical1, open Sathy Main Road → Next | Step 2: "**Is this stretch dark at night?**" with **Yes, it's dark / No, the lamps work / Different**; step 1 says "A stretch of road: the plan shows where it runs." (no photo) | |
+| J21 | Sign in as **north.field1** on the phone → open "8th Street, Ganapathy · Building not in the property register" (WO-N-0001) | "**Step 1 of 4** · Find it": the street in large type, "About … m from the camera", the photo with the **orange outline** of the building ("Orange outline = this building"; 1 Street View image), the small plan, **Navigate**, **Where am I?**; Back / Next at the bottom; every button easy to tap (≥ 48 px) | |
+| J22 | Step 1 → **Where am I?** on http://localhost | "Location works only on a secure (https) address. You can skip it." (on https the plan shows a diamond "You are here") | |
+| J23 | Step 1 → **Navigate** | Google Maps opens in a new tab with walking directions to the building | |
+| J24 | **Next** → step 2 → **Different** | Quick choices: **More floors** (then − 3 + style counter), **Now a shop / Now a house** (one or the other), **Bigger building**, **Other** (a short text box) | |
+| J25 | Anywhere in the four steps | No "How do we know?", no percentages, no box letters (B1, S1 …), no "Live 360°", no angles or model names | |
+| J26 | Step 3 → the big **Take a photo** button | The phone camera (or a file picker on the laptop); after a photo: the preview and **Retake**; "Location (optional)" with **Add** | |
+| J27 | Go to step 4 without a photo | "Before you submit: **Take a photo (step 3)**"; **Submit visit** greyed out; with "Different" and no choice also "Say what is different (step 2)" | |
+| J28 | (changes data) Step 2 **Yes, it's here** → step 3 a photo → step 4 **Submit visit** | "**Visit sent**" with **Back to my work**; the order is under Done ("You found: Confirmed"); as north.zonal the order shows the Field visit and the photo | |
+| J29 | The same Field flow at a normal desktop width | The same four steps, centred, readable | |
+| J30 | As coimbatore.commissioner → Under the Hood → Ward 29 → **05 · Signs read** | The last bar's label "**also found on Google Maps**" sits **after** its short bar (not half on the orange); the numbers ("2,031 crops", "148 buildings") on one line each | |
+| J31 | Under the Hood → **Compare all 7** | Title "**All 7 runs, side by side**"; in each card "373" with "+ 9 seen only by camera" on a small line under it, the photo dates on one line, nothing outside a card | |
+| J32 | Try to sign in as **`commissioner`** (the old name) | "That user name and password don't match." (the user is now `coimbatore.commissioner`) | |
+| J33 | As coimbatore.commissioner → Audit → Action = **System note** | Three rows: "system renamed the demo user commissioner to coimbatore.commissioner (Coimbatore Commissioner (demo)); earlier log rows keep the old name" (#1835), "system created the demo user north.electrical1 …" (#1836), "system re-routed the 9 Ward 29 demo work orders through North zone …" (#1837); older rows still say "commissioner …" | |
+| J34 | Audit → **Check log integrity** | "Intact: N entries checked." | |
+| J35 | Open `data\org\departments.json` and the D72 entry in `docs\explainer\08_updates_3.md` | Department names and the Field titles marked as placeholders to **confirm with the corporation**; D72 lists the strings changed (item 7) and the role × page table (item 3) | |
 
 ---
 
@@ -204,10 +260,11 @@ Ward 29 has 9 demo work orders (WO-N-0001 … WO-N-0009), all assigned to North 
 
 | # | Do | Expected | Result |
 |---|---|---|---|
-| H1 | Open `docs\explainer\08_updates_3.md` (branch workorders) | Entries D68, D69, D70, D71 (D67 is mentioned as being on branch sign-link-v2); `07_updates_2.md` unchanged | |
+| H1 | Open `docs\explainer\08_updates_3.md` (branch polish1) | Entries D68, D69, D70, D71, **D72** (D67 is mentioned as being on branch sign-link-v2); `07_updates_2.md` unchanged | |
 | H2 | Run `git show sign-link-v2:docs/explainer/08_updates_3.md` and read the D67 entry | "S1 not applied; S0 kept"; S0 accuracy **23 of 31 (74%, Ward 29 test), 14 of 19 (74%, Trichy)**; savitha link correct, the Best-photo box choice is the separate issue | |
 | H3 | `docs\DECISIONS.md`, last entries | D70: audit log (append-only, hash chain), what is logged, the Audit page, test activity hidden by default, + the "log records its own change" line; **D71**: work orders, departments, statuses, notice list, removed-feature words | |
 | H4 | `docs\explainer\08_updates_3.md`, D70 entry end and D71 entry | "The log records its own change" (row #797, 88 rows, 08:08:00–08:09:17, trigger paused for one statement); D71 with the demo table, the notice-list example and the limits | |
+| H5 | `docs\DECISIONS.md` last entry and `docs\explainer\08_updates_3.md` D72 | D72: own city / zone, Head office → zone → Field, departments, the 4-step Field visit, account menu, readability, the rename; the earlier entries say `coimbatore.commissioner` (with "then `commissioner`" where they describe old rows) | |
 
 ---
 

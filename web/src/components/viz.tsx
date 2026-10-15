@@ -1,6 +1,6 @@
 /** Chart primitives for the verifier pages (P5): pure SVG/CSS in the design tokens, no chart library. Every mark that
  *  has real examples behind it is a button (click or Enter) that opens them. Loaded only with Hood / Trust. */
-import { useState } from 'react'
+import { useLayoutEffect, useRef, useState } from 'react'
 import { STAGE_PLAIN } from '@/lib/labels'
 import { cn, fmt, plural } from '@/lib/utils'
 import { Badge } from './Detail'
@@ -101,27 +101,49 @@ export function Funnel({ rows, onPick, run = true }: { rows: { key: string; labe
   const maxBy: Record<string, number> = {}
   for (const r of rows) maxBy[r.unit] = Math.max(maxBy[r.unit] ?? 0, r.value)
   return (
-    <ol className="max-w-[720px] space-y-1.5">
+    <ol className="max-w-[760px] space-y-1.5">
       {rows.map((r, i) => {
         const newUnit = i > 0 && rows[i - 1].unit !== r.unit
         const w = maxBy[r.unit] ? (r.value / maxBy[r.unit]) * 100 : 0
         return (
           <li key={r.key}>
             {newUnit && <div className="t-micro ink3 my-2 flex items-center gap-2"><span className="h-px flex-1" style={{ background: 'var(--ns-line-strong)' }} />now counting {r.unit}<span className="h-px flex-1" style={{ background: 'var(--ns-line-strong)' }} /></div>}
-            <button className="grid w-full cursor-pointer grid-cols-[minmax(0,1fr)_92px] items-center gap-3 rounded-[4px] text-left hover:bg-line disabled:cursor-default disabled:hover:bg-transparent"
+            <button className="grid w-full cursor-pointer grid-cols-[minmax(0,1fr)_132px] items-center gap-3 rounded-[4px] text-left hover:bg-line disabled:cursor-default disabled:hover:bg-transparent"
               disabled={!r.examples || !onPick} onClick={() => r.examples && onPick?.(r.examples, r.label)}
               aria-label={`${r.label}: ${plural(r.value, r.unit.replace(/s$/, ''), r.unit)}${r.examples ? '. Show real examples' : ''}`}>
-              <span className="relative block h-7">
-                <span className="absolute inset-y-0 left-0" style={{ width: run ? `${Math.max(1, w)}%` : 0, background: i === rows.length - 1 ? 'var(--ns-sodium)' : 'var(--ns-sodium-soft)',
-                  boxShadow: 'inset 0 0 0 1px var(--ns-sodium)', borderRadius: 3, transition: `width 800ms var(--ns-ease) ${i * 90}ms` }} />
-                <span className="t-small absolute inset-y-0 left-2 flex items-center" style={{ color: i === rows.length - 1 && w > 40 ? 'var(--ns-bg0)' : 'var(--ns-ink)' }}>{r.label}</span>
-              </span>
-              <span className="t-data text-right">{fmt.format(r.value)} <span className="ink3 text-[12.5px]">{r.unit}</span></span>
+              <FunnelBar label={r.label} w={w} last={i === rows.length - 1} run={run} i={i} />
+              <span className="t-data whitespace-nowrap text-right">{fmt.format(r.value)} <span className="ink3 text-[12.5px]">{r.unit}</span></span>
             </button>
           </li>
         )
       })}
     </ol>
+  )
+}
+
+/** D72: one funnel bar. Its label sits inside the bar when it fits, else right after the bar's end (it used to run off a
+ *  short bar, half on the orange: "also found o|n Google Maps") */
+function FunnelBar({ label, w, last, run, i }: { label: string; w: number; last: boolean; run: boolean; i: number }) {
+  const box = useRef<HTMLSpanElement>(null)
+  const lab = useRef<HTMLSpanElement>(null)
+  const [outside, setOutside] = useState(false)
+  useLayoutEffect(() => {
+    const b = box.current, l = lab.current
+    if (!b || !l) return
+    const check = () => setOutside(l.offsetWidth + 16 > (b.clientWidth * Math.max(1, w)) / 100)
+    check()
+    if (typeof ResizeObserver === 'undefined') return
+    const ro = new ResizeObserver(check)
+    ro.observe(b)
+    return () => ro.disconnect()
+  }, [w, label])
+  return (
+    <span ref={box} className="relative block h-7">
+      <span className="absolute inset-y-0 left-0" style={{ width: run ? `${Math.max(1, w)}%` : 0, background: last ? 'var(--ns-sodium)' : 'var(--ns-sodium-soft)',
+        boxShadow: 'inset 0 0 0 1px var(--ns-sodium)', borderRadius: 3, transition: `width 800ms var(--ns-ease) ${i * 90}ms` }} />
+      <span ref={lab} className="t-small absolute inset-y-0 flex items-center whitespace-nowrap"
+        style={outside ? { left: `calc(${Math.max(1, w)}% + 8px)`, color: 'var(--ns-ink)' } : { left: 8, color: last ? 'var(--ns-bg0)' : 'var(--ns-ink)' }}>{label}</span>
+    </span>
   )
 }
 

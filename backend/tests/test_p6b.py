@@ -174,7 +174,7 @@ def test_drive_is_left_alone_when_the_backend_cannot_answer(W):
 
 
 # ------------------------------------------------------------------------------------------ 3. Retry (backend)
-POLY = {"type": "Polygon", "coordinates": [[[77.3425, 11.1080], [77.3440, 11.1080], [77.3440, 11.1092], [77.3425, 11.1080]]]}
+POLY = {"type": "Polygon", "coordinates": [[[76.9600, 11.0300], [76.9615, 11.0300], [76.9615, 11.0312], [76.9600, 11.0300]]]}
 
 
 @pytest.fixture(scope="module")

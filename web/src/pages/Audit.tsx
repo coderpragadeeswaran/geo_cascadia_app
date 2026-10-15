@@ -6,7 +6,7 @@ import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { CheckCircle2, ChevronLeft, ChevronRight, Download, ExternalLink, Loader2, ShieldAlert, ShieldCheck, X } from 'lucide-react'
 import { useState } from 'react'
 import { useMe } from '@/api/auth'
-import { api, API_URL, ApiError } from '@/api/client'
+import { api, API_URL, ApiError, plainError } from '@/api/client'
 import { Card } from '@/components/Detail'
 import { cn } from '@/lib/utils'
 import { useUi } from '@/store/ui'
@@ -61,7 +61,7 @@ export default function Audit() {
     setExporting('busy')
     try {
       const r = await fetch(`${API_URL}/audit/export.csv?${qs(f, test)}`, { credentials: 'include' })
-      if (!r.ok) throw new Error(`the API answered ${r.status}`)
+      if (!r.ok) throw new Error(plainError((await r.json().catch(() => ({})))?.detail, r.status))
       const name = /filename="([^"]+)"/.exec(r.headers.get('content-disposition') ?? '')?.[1] ?? 'audit.csv'
       const url = URL.createObjectURL(await r.blob())
       const a = document.createElement('a')
@@ -70,7 +70,7 @@ export default function Audit() {
       setTimeout(() => URL.revokeObjectURL(url), 10_000)
       setExporting(null)
       list.refetch()
-    } catch (e) { setExporting(`Couldn’t export (${(e as Error).message}).`) }
+    } catch (e) { setExporting(e instanceof TypeError ? 'Couldn’t export: the server isn’t answering.' : `Couldn’t export. ${(e as Error).message}`) }
   }
 
   const total = list.data?.total ?? 0

@@ -2727,3 +2727,35 @@ Details, numbers, limits and files: explainer 08, D70 entry.
   moved 10 days back to show Overdue).
 
 Details, numbers, limits and files: explainer 08, D71 entry.
+
+## 2026-10-15 — corporation isolation, the work-order chain, departments, the Field visit (branch polish1, test copy)
+
+### D72. Each office sees only its own city / zone; Head office → zone → Field; departments; a 4-step Field visit; polish
+**Owner decisions (15 Oct):** each city has its own Corporation Commissioner (Head office), no common commissioner;
+Head office does everything for its city only; a Zonal office sees only its zone and assigns its Field staff; Field does
+only what is assigned, on the phone.
+- **Isolation:** the map opens on the user's corporation (the D53 city box) or zone (extent of its areas; empty state
+  when none), outside dimmed with "Outside <City> Corporation"; nothing of another corporation is sent (areas, covered city,
+  jobs and job actions, the worker's street, test-job clean-up); Analyse refused on the server outside the corporation
+  ("This street is outside <City> Corporation."); a new area is tagged to the starter's corporation, zone "Unassigned"
+  (`GET /org/frame`; jobs record `corporation_id`, `started_by`). The area kept in the browser is replaced by one of the
+  user's own before anything loads (the empty-map bug).
+- **Chain:** Head office sends a work order to a zone (status `zone`, "With zone office"; `open` = waiting for a zone),
+  may re-route it (`POST /workorders/{id}/zone`); only that zone's office assigns a Field user, only of the order's
+  department (422 otherwise); re-assignments are logged. The 9 demo orders: sent to North, assigned by North Zone AC; the
+  Electrical ones moved to the new north.electrical1 (`tools/polish1_data.py`, one system note row each change).
+- **Pages:** Head office: Explore, Review, Orders, Under the Hood, Trust, Jobs, Settings, Audit. Zonal office: Explore,
+  Review, Orders, Audit (Hood and Trust now Head office only, also on the API). Field: only "My work" at `#/field`. A
+  refused page says one plain sentence ("This page is for Head office."), never a status code. Tour per role.
+- **Departments** (migration 017 `users.department`, required for Field): Revenue, Engineering – Electrical, Town Planning;
+  titles per department are placeholders to confirm with the corporation; Settings shows and edits them.
+- **Field visit:** Find it → Answer (Yes, it's here / Not there / Different + quick choices) → Photo → Check and submit;
+  ≥ 48 px targets, no technical text; `details` validated and stored (`field_details`).
+- **Polish:** account menu top right (rail sign-out item removed); drop-down colours per mode; developer strings removed
+  (list in explainer 08, D72); Under the Hood overflows at 1366 fixed (sign funnel, Compare, OSM panel); design pass on
+  Settings, Orders, notice list.
+- **Rename:** `commissioner` → `coimbatore.commissioner` ("Coimbatore Commissioner (demo)"); old audit rows keep the old
+  name; a note row records it.
+- No finding number changed (Ward 29 373 · 22 · 54 · 11 · 168 · 221); regression A B D ALL PASSED (67).
+
+Details, the string list, the role × page table, numbers, limits and files: explainer 08, D72 entry.

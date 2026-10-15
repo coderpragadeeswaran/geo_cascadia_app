@@ -138,7 +138,7 @@ export default function Trust() {
   }, [m, trust.data, section])
   const active = useScrollSpy(NAV.map(([id]) => id), scroller, [!!m, !!trust.data])
   const gapRows = useMemo(() => gaps.map((g) => g.props as GapProps).filter((g) => g.length_differs || g.display_mode === 'check').sort((a, b) => b.length_m - a.length_m), [gaps])
-  if (mcError || trust.isError) return <p className="t-small ink2 p-10">Couldn’t load the model card from the API. <button className="link" onClick={() => trust.refetch()}>Try again</button></p>
+  if (mcError || trust.isError) return <p className="t-small ink2 p-10">Couldn’t load the accuracy figures. <button className="link" onClick={() => trust.refetch()}>Try again</button></p>
   if (!m || !trust.data) return <div className="space-y-4 p-10" aria-busy="true">{[0, 1].map((i) => <div key={i} className="h-40 animate-pulse rounded-[var(--ns-r-sheet)] bg-line" />)}<p className="t-small ink3">Loading the model card…</p></div>
   const k = records ? kpis(records, null) : null
   const cls = m.detector.per_class as Record<string, { P: number; R: number; n: number }>

@@ -1,11 +1,11 @@
-import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { useQueryClient } from '@tanstack/react-query'
 import { APIProvider } from '@vis.gl/react-google-maps'
 import { motion } from 'framer-motion'
-import { ShieldAlert } from 'lucide-react'
-import { lazy, Suspense, useEffect, useState } from 'react'
-import { useCan, useMe } from '@/api/auth'
-import { api, ApiError } from '@/api/client'
+import { MapPinned, ShieldAlert } from 'lucide-react'
+import { lazy, Suspense, useEffect, useLayoutEffect, useState } from 'react'
+import { useCan, useFrame, useMe } from '@/api/auth'
 import { useAreas, useConfig, useFollowJobs } from '@/api/queries'
+import { AccountMenu } from '@/components/AccountMenu'
 import { Login } from '@/components/Login'
 import { CommandPalette } from '@/components/CommandPalette'
 import { Explore } from '@/components/Explore'
@@ -52,11 +52,46 @@ export default function App() {
   }
   // D69: signed out -> the sign-in page; offline (database down) -> nobody can sign in: the read-only areas, as before
   if (!me.data.signed_in && !me.data.offline) return <Login />
-  // Field staff: only their assigned items, a phone-friendly list (no map, no other page)
-  if (me.data.user?.role === 'field') return <Suspense fallback={<Splash />}><FieldApp /></Suspense>
+  // Field staff: only their assigned work, a phone-first app at its own address #/field (no map page, no other page)
+  if (me.data.user?.role === 'field') return <Suspense fallback={<Splash />}><FieldRoute /></Suspense>
+  return <AreaGate><Shell mapsKey={cfg.data.maps_js_key} mapIdCfg={cfg.data.map_id} /></AreaGate>
+}
+
+/** D72: Field's own address. Whatever address it is opened with or sent to (e.g. #/hood, typed or from an earlier
+ *  user), it is #/field. */
+function FieldRoute() {
+  useLayoutEffect(() => {
+    const fix = () => {
+      if (location.hash !== '#/field') history.replaceState(null, '', '#/field')
+      if (useUi.getState().page !== 'field') useUi.setState({ page: 'field', section: null })
+    }
+    fix()
+    window.addEventListener('hashchange', fix)
+    window.addEventListener('popstate', fix)
+    return () => { window.removeEventListener('hashchange', fix); window.removeEventListener('popstate', fix) }
+  }, [])
+  return <FieldApp />
+}
+
+/** D72: nothing loads for an area this user may not see. The area remembered in this browser (perhaps from another
+ *  user) is replaced by one of the user's own before the map, the key numbers or any list asks for it; with no area
+ *  at all (a zone with nothing analysed yet) the area is empty and the map shows its empty state. */
+function AreaGate({ children }: { children: React.ReactNode }) {
+  const { data: areas, isError } = useAreas()
+  const area = useUi((s) => s.area)
+  const ok = isError || (!!areas && (areas.length ? areas.some((a) => a.slug === area) : area === null))
+  useLayoutEffect(() => {
+    if (!areas || ok) return
+    if (!areas.length) useUi.setState({ area: null })
+    else useUi.getState().setArea((areas.find((a) => a.slug === 'ward29') ?? areas[0]).slug)
+  }, [areas, ok])
+  return ok ? <>{children}</> : <Splash />
+}
+
+function Shell({ mapsKey, mapIdCfg }: { mapsKey: string; mapIdCfg: string }) {
   // P7 R3 (C5): with no Maps browser key or Map ID the app still opens without the map and the Street View photos;
   // Review, Under the Hood, Trust and Jobs work from the API, and Explore says what is missing
-  const mapId = cfg.data.maps_js_key ? cfg.data.map_id : ''
+  const mapId = mapsKey ? mapIdCfg : ''
 
   const shell = (
     <TooltipProvider>
@@ -66,6 +101,7 @@ export default function App() {
         {/* the map is home: one map instance stays mounted under every page (D3) */}
         <div className="relative min-w-0 overflow-hidden" data-map-stage>
           {mapId ? <><MapView mapId={mapId} /><Explore /></> : <NoMap />}
+          <EmptyZone />
           <Pages />
         </div>
         <CommandPalette />
@@ -75,7 +111,27 @@ export default function App() {
       </main>
     </TooltipProvider>
   )
-  return mapId ? <APIProvider apiKey={cfg.data.maps_js_key} version={MAPS_VERSION}>{shell}</APIProvider> : shell
+  return mapId ? <APIProvider apiKey={mapsKey} version={MAPS_VERSION}>{shell}</APIProvider> : shell
+}
+
+/** D72: a zonal office with no analysed area yet sees its zone's empty state on the map, not a blank map */
+function EmptyZone() {
+  const page = useUi((s) => s.page)
+  const fr = useFrame().data
+  if (page !== 'explore' || !fr?.empty) return null
+  const where = fr.kind === 'zone' ? `${fr.zone_name} zone` : fr.corporation_name ?? 'your corporation'
+  return (
+    <div className="pointer-events-none absolute inset-0 z-30 flex items-center justify-center p-6">
+      <div className="sheet pointer-events-auto max-w-[460px] px-6 py-5" role="status">
+        <MapPinned className="size-6" style={{ color: 'var(--ns-sodium)' }} aria-hidden />
+        <h1 className="t-title mt-3" style={{ fontSize: 21 }}>No analysed areas in {where} yet</h1>
+        <p className="t-small ink2 mt-2">{fr.kind === 'zone'
+          ? `When Head office analyses a street in ${where}, or places an analysed area in it, it appears here with its findings.`
+          : 'Analyse a street inside the corporation to see its findings here.'}</p>
+        <p className="t-small ink3 mt-3">The map shows {fr.city_name ? `${fr.city_name} Corporation` : 'your corporation'}; everything outside it is dimmed.</p>
+      </div>
+    </div>
+  )
 }
 
 /** Explore without a map (no browser key / Map ID): say so plainly and point to what still works. */
@@ -106,53 +162,59 @@ function Pages() {
   const see = useUi((s) => s.page === 'review' && !!s.dive)
   const can = useCan()
   if (page === 'explore') return null
-  // D69: a page the role may not open says so (with the API's own answer); the API refuses it either way
-  const allowed = { review: can.review, hood: can.hood, trust: can.trust, jobs: can.jobs, settings: can.settings, audit: can.audit, workorders: can.workorders }[page]
-  if (!allowed) return <div className="surface absolute inset-0 z-40"><NotAllowed page={page} /></div>
+  // D69: a page the role may not open says so; D72: in one plain sentence (the API refuses it either way)
+  const allowed = { review: can.review, hood: can.hood, trust: can.trust, jobs: can.jobs, settings: can.settings, audit: can.audit, workorders: can.workorders, field: false }[page]
+  if (!allowed) return <div className="surface absolute inset-0 z-40"><NotAllowed page={page} /><PageAccount /></div>
   const P = page === 'review' ? ReviewPage : page === 'hood' ? HoodPage : page === 'trust' ? TrustPage : page === 'settings' ? SettingsPage
     : page === 'audit' ? AuditPage : page === 'workorders' ? WorkOrdersPage : JobsPage
   return (
     <div className={see ? 'pointer-events-none absolute inset-0 z-40' : 'surface absolute inset-0 z-40'}>
       <Suspense fallback={<p className="t-small ink3 p-10">Loading…</p>}><P /></Suspense>
+      {!see && <PageAccount />}
     </div>
   )
 }
 
-/** D69: the jobs follower (Head office only), the area kept inside what this user may see, the reviewer = the user */
+/** D72: the account menu, top right on every page (Explore has it in its top bar) */
+function PageAccount() {
+  return (
+    <div className="pointer-events-auto absolute right-4 top-2.5 z-50 rounded-full"
+      style={{ background: 'var(--ns-bg0)', boxShadow: '0 0 0 1px var(--ns-line), 0 8px 24px -12px rgb(0 0 0 / 0.5)' }}>
+      <AccountMenu className="pr-2.5" />
+    </div>
+  )
+}
+
+/** D69: the jobs follower (Head office only), the reviewer = the user (D72: the area is kept inside what this user may
+ *  see by AreaGate, before anything loads) */
 function SessionEffects() {
   useFollowJobs()
   const user = useMe().data?.user
-  const { data: areas } = useAreas()
-  const area = useUi((s) => s.area)
   useEffect(() => { if (user) useUi.getState().setReviewer(user.name) }, [user])
   useEffect(() => { watchDrawerOpens() }, [])                       // D70: every drawer that opens is logged (once)
-  useEffect(() => {
-    if (!areas?.length || areas.some((a) => a.slug === area)) return
-    useUi.getState().setArea((areas.find((a) => a.slug === 'ward29') ?? areas[0]).slug)
-  }, [areas, area])
   return null
 }
 
-const PROBE: Record<string, (area: string | null) => string> = {
-  jobs: () => '/jobs', settings: () => '/org', review: () => '/review?page_size=1',
-  hood: (a) => `/areas/${a ?? 'ward29'}/hood`, trust: () => '/trust', audit: () => '/audit?page_size=1', workorders: () => '/workorders?page_size=1',
+const PAGE_NAME: Record<string, string> = { jobs: 'Jobs', settings: 'Settings', review: 'Review', hood: 'Under the Hood', trust: 'Trust',
+  audit: 'Audit', workorders: 'Work orders', field: 'My work' }
+/** who each page is for, in one plain sentence (the same rules as the API's, D72) */
+const PAGE_FOR: Record<string, string> = {
+  jobs: 'This page is for Head office.', settings: 'This page is for Head office.', hood: 'This page is for Head office.',
+  trust: 'This page is for Head office.', audit: 'This page is for Head office and zonal offices.',
+  review: 'This page is for Head office and zonal offices.', workorders: 'This page is for Head office and zonal offices.',
+  field: 'This page is for field staff, on their phones.',
 }
-const PAGE_NAME: Record<string, string> = { jobs: 'Jobs', settings: 'Settings', review: 'Review', hood: 'Under the hood', trust: 'Trust', audit: 'Audit', workorders: 'Work orders' }
 
-/** D69: "not allowed" — shows the API's own refusal for this page, so the message is the rule that is enforced */
+/** D69 / D72: a page this role may not open: one plain sentence, never a status code */
 function NotAllowed({ page }: { page: string }) {
-  const area = useUi((s) => s.area)
   const go = useUi((s) => s.go)
   const offline = useMe().data?.offline
-  const probe = useQuery({ queryKey: ['not-allowed', page, area], queryFn: () => api(PROBE[page]?.(area) ?? '/org'), retry: false })
-  const msg = probe.error instanceof ApiError ? probe.error.message : probe.isPending ? 'Checking…' : 'Your role can’t open this page.'
   return (
     <div className="flex h-full items-center justify-center p-10">
       <div className="sheet max-w-lg p-6" role="alert">
         <div className="flex items-center gap-2.5"><ShieldAlert className="size-5" style={{ color: 'var(--ns-sodium)' }} />
-          <h1 className="t-title" style={{ fontSize: 20 }}>{PAGE_NAME[page] ?? 'This page'} isn’t open to you</h1></div>
-        <p className="t-body mt-3">{msg}</p>
-        {probe.error instanceof ApiError && <p className="t-small ink3 mt-1">The server answered {probe.error.status}{offline ? ' (offline, read only)' : ''}.</p>}
+          <h1 className="t-title" style={{ fontSize: 20 }}>{PAGE_NAME[page] ?? 'This page'}</h1></div>
+        <p className="t-body mt-3">{offline ? 'The database isn’t reachable, so nobody is signed in: only the map, Under the Hood and Trust can be opened, read only.' : PAGE_FOR[page] ?? 'This page is for another role.'}</p>
         <button className="btn btn-line mt-4" onClick={() => go('explore')}>Back to the map</button>
       </div>
     </div>
