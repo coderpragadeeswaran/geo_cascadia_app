@@ -149,7 +149,7 @@ def test_jobs_and_new_areas_belong_to_the_corporation(online):
         assert r.status_code == 200, r.text
         with online.app.state.data.pool.connection() as c:
             assert c.execute("select zone_id from area_zones where area_slug = %s", (slug,)).fetchone()[0] == "tpcmc_unassigned"
-        assert json.load(open(ZONES_FILE, encoding="utf-8"))["areas"][slug] == "tpcmc_unassigned"
+        assert slug not in json.load(open(ZONES_FILE, encoding="utf-8"))["areas"]      # a test area: database only, never the file
         assert slug in [a["slug"] for a in as_(online, HEAD_P).get("/areas").json()["areas"]]
         assert slug not in [a["slug"] for a in as_(online, HEAD).get("/areas").json()["areas"]]
     finally:

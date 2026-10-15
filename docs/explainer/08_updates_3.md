@@ -803,7 +803,8 @@ assigned to it, on the phone.
   same click itself without asking the server: **"This street is outside Coimbatore Corporation."**
 - **New areas are tagged** to the corporation of the person who started the analysis (the job records `corporation_id` and
   `started_by`); the delivered area goes to that corporation's "Unassigned" zone (database + `data/org/zones.json`) until
-  Head office sets its zone in Settings.
+  Head office sets its zone in Settings. An area made by a test job is tagged in the database only (never the file), and
+  deleting an area removes its tag (the first full test run had left 17 test tags in the file and the table; removed).
 - **The empty-map bug.** The browser kept the previous user's area (e.g. Ward 29 after a Coimbatore sign-in), so a Zonal
   office or another Head office (Tiruppur) first asked for an area it may not open (the probe showed a run of refused requests for Ward 29 on every first screen) and a
   zone with no areas sat on a bare map. Now the area is replaced by one of the user's own **before** the map, key numbers

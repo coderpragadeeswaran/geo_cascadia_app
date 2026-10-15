@@ -530,6 +530,7 @@ def delete_area(s, settings, slug, require_test=False):
         if require_test and not row[2]:
             raise HTTPException(403, "not a test area")
         c.execute("delete from areas where id = %s", (row[0],))
+        c.execute("delete from area_zones where area_slug = %s", (slug,))          # D72: its zone tag goes with it
         c.execute("delete from jobs where id = %s", (row[1],))                # F8: its job leaves the list with it
     s.invalidate(slug)
     folder = os.path.join(settings.areas_dir, slug)
@@ -915,7 +916,8 @@ def worker_result(request: Request, job: str = Form(...), files: List[UploadFile
             org = request.app.state.org
             org.load(s.pool)
             org.fallback.pop(slug, None)
-            org.write_file()
+            if not (j["is_test"] or wr.get("replay_of")):           # test areas: database only, never the file
+                org.write_file()
         _osm_tags_later(s, request.app.state.settings, slug)
         from . import boxchoice                                  # D62: which box is "this building" (display only)
         boxchoice.write_later(folder, os.path.join(request.app.state.settings.data_dir, "cache", "p45_overpass"), log)
