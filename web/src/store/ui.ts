@@ -8,13 +8,13 @@ import type { Mode } from '@/design/tokens'
 
 export type LayerKey =
   | 'buildings' | 'assets' | 'uncertainty' | 'gaps' | 'unmapped' | 'missing' | 'cameraBuildings'
-  | 'streetHealth' | 'density' | 'review' | 'coverage' | 'overtureMissed' | 'overtureBehind'
+  | 'streetHealth' | 'density' | 'review' | 'coverage' | 'overtureMissed' | 'overtureBehind' | 'workOrders'
 /** base map in Daylight (Night is always the dark roadmap: Cloud dark-mode styles do not apply to satellite) */
 export type MapTypeMode = 'map' | 'satellite'
 export type { Mode }
 export type Subject = 'buildings' | 'assets' | 'unmapped'
-export type Page = 'explore' | 'review' | 'hood' | 'trust' | 'jobs' | 'settings' | 'audit'   // D69: settings = Head office only; D70: audit
-export const PAGES: Page[] = ['explore', 'review', 'hood', 'trust', 'jobs', 'settings', 'audit']
+export type Page = 'explore' | 'review' | 'hood' | 'trust' | 'jobs' | 'settings' | 'audit' | 'workorders'   // D69: settings = Head office only; D70: audit; D71: work orders
+export const PAGES: Page[] = ['explore', 'review', 'hood', 'trust', 'jobs', 'settings', 'audit', 'workorders']
 /** D70: an object to open on the map once its area has loaded (a link on the Audit page) */
 export interface OpenRequest { area: string; kind: 'building' | 'asset' | 'unmapped'; id: string }
 
@@ -145,6 +145,7 @@ const DEFAULT_LAYERS: Record<LayerKey, boolean> = {
   streetHealth: false, density: false, review: false, coverage: false,
   overtureMissed: false,          // D68: Overture buildings visible from the streets that we did not check
   overtureBehind: false,          // D68 fix: the ones behind the front row (within 40 m, no street camera can see them)
+  workOrders: false,              // D71: open work orders, coloured by department, a ring when overdue
 }
 
 export const useUi = create<UiState>((set, get) => ({

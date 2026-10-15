@@ -589,6 +589,196 @@ afterwards.
   `backend/app/audit.py`, `auditapi.py`, `main.py`, `tests/test_d70_audit.py`, `tools/regression.py`,
   `web/src/pages/Audit.tsx`, `web/scripts/audit-shots.ts`, `CLAUDE.md` (the manual-check rule).
 
+### The log records its own change (added 15 Oct with D71)
+- The marking above paused the append-only trigger, and the log itself did not say so. **One audit row now records it**
+  (row #797, written by `tools/audit_record_marking.py`, which runs once and refuses the live project): actor
+  **"system"** (role system), action `audit.mark_test` = **"audit rows marked as test"**, result OK, details: **88 rows
+  marked** (36 rows from the API test client + 52 rows of the regression run), the **time window 15 Oct 2026
+  08:08:00–08:09:17 India time** (the four Head office users), **"trigger paused for one statement"**, only `is_test`
+  changed (outside the chain); and, for completeness, migration 015's own statement (486 rows by `pytest.*` user
+  names, trigger paused for that statement only). The tool first re-counted 36 and 52 from the log itself and would
+  have written nothing if they differed.
+- The row joins the hash chain like any other (`audit.append`, now shared by the writer thread and the tool). **Integrity:
+  intact before (796 checked) and after (797 checked)**; at the end of D71's checks: intact, 1,753 checked.
+- Who sees it: every Head office (the row belongs to no corporation), not Zonal office. It reads "system marked 88
+  audit rows as test (trigger paused for one statement)".
+
+---
+
+## 15 Oct 2026 · D71 — Work orders and the Revenue notice list; a removed feature's word applies nothing
+
+Done in the test copy (project ref `vasrdiqjlhksciwavbjw`; the live-project guard checked before every database write),
+branch `workorders` (from `audit`).
+
+### What
+1. **Part 1 fix 1 — "Businesses not in Overture".** The parser already listed "overture" as ignored, but dropped the
+   "not in" that tied it to the question as filler and offered "Show the 83 shops & businesses for what I understood" —
+   the opposite of what was asked. Now every word of a feature taken out of the app (`overture`, `foursquare`: D69;
+   `projection`, `projected`: D59) is unknown: the answer is **"partly understood"**, the ignored phrase keeps its
+   glue (**"not in overture"**, "also in overture", "in overture places"), the reason is shown ("Comparing businesses
+   with Overture Places was taken out of the app (15 Oct): too few real matches."), and **nothing is applied**: the API
+   sends no rows, no count and no funnel, and the panel has no "Show … for what I understood" button.
+2. **Part 1 fix 2 — the log records its own change:** see "The log records its own change" at the end of the D70 entry.
+3. **Departments** (`data/org/departments.json`, editable; **names to confirm with the corporation**): **Revenue**
+   (not in the register; differs: bigger area / extra floor / use change / wrong pin; due 7 days; outcome: a notice with
+   a 15-day objection window), **Engineering – Electrical** (possible dark stretches; poles / streetlights not in the
+   register; due 14 days; outcome: fixed), **Town Planning** (optional, chosen by hand, extra floor / use change that may
+   need a building-plan check; due 14 days; closed after the visit).
+4. **Work orders** (migration 016: `work_orders`, `work_order_events`): number **WO-<zone letter>-NNNN** per
+   corporation (WO-N-0001 = North), corporation, zone, department, kind (+ every finding of the object), the object
+   (building / pole or streetlight / dark stretch + id), area, street, a plain title, priority, created by, assigned to
+   (an active Field user of the order's zone), due date, status, history. **One open order per object** (a partial
+   unique index; 409 names the open one).
+5. **Statuses:** Open → Assigned → Visited (field result) → Notice drafted (Revenue) / Fixed (Electrical) → Closed;
+   **No issue found** = closed without action (from Open, Assigned or Visited); Town Planning goes Visited → Closed.
+   **Overdue** is computed (past the due date in India time, not Closed / No issue found), never stored.
+6. **Creating:** from a building / pole / streetlight drawer and a dark stretch's drawer ("Work order" section: "Create
+   work order" with department, assignee, due date — or the open order as a link); on each stretch of the dark-stretch
+   list; **in bulk** from a key number's list or a question's answer: "Create work orders for these N" opens a
+   **preview** (count by department with due dates, skipped duplicates, skipped "nothing to act on", optional "assign
+   all to"), then creates them in one transaction. Head office: any zone of its corporation; Zonal office: its zone.
+7. **Field:** "My work" lists the assigned work orders above the review items; an order shows what to check, the
+   evidence photo (building / pole / streetlight; a stretch has none), the place on a small plan (the object, the
+   buildings around it, the roads), and the **visit form**: result (Confirmed / Not found / Different), note, **photo
+   (required to mark it Visited**, private bucket, path `<area>/workorder-<number>-….jpg`), "Add my location"
+   (optional; the browser gives it only over HTTPS or on localhost).
+8. **Work orders page** (rail "Orders"): counts by status (+ Overdue), department and zone (Head office), filters
+   (status, department, zone, assignee, overdue), the list, and one order's detail: facts, what to check, the plan, the
+   field visit (photo by a 10-minute signed link), the notice, the **next steps this user may take** (assign, due date,
+   Draft notice / Mark fixed / Close / No issue found) and the **timeline**.
+9. **Notice list** (Revenue; tab on the same page): per zone, the orders with field result **confirmed** and status
+   **Visited**: notice no. (proposed until drafted: RN-N-2026-NNNN), assessment no. (from the **synthetic** register,
+   "new (not in the register)" when there is none), street, the finding in plain words, field-verified by + date,
+   evidence link, **objection due = notice date + 15 days**. "Draft notices" sets them to Notice drafted with their
+   numbers and today's date; the "Drafted" view lists those. **PDF and Excel** with the header **"Draft — for officer
+   review. Register data is synthetic (demo)."** No owner names anywhere (the notice list has no owner column; Field
+   can't open it).
+10. **Map:** layer **"Open work orders"** (off by default): a dot per open order coloured by department (Revenue pink,
+    Electrical orange, Town Planning blue), a **red ring when overdue**; a click opens the order.
+11. **Demo data:** 9 Ward 29 orders (below), assigned to north.field1, flagged `demo` (not test).
+
+### Why
+The app found likely issues but stopped there. A city corporation acts on them through a department and a field visit,
+and Revenue needs a list it can turn into notices with the objection window. Every step had to be traceable (audit
+log) and limited by zone, as for review.
+
+### How it works
+- **Backend** `app/workorders.py` (router; rules in `auth.POLICY`: lists / one order every role, Field only its own —
+  checked in the handler; create / bulk / assign / status / due date / notice list Head office + Zonal office; the
+  visit Field only, and only the assignee). What an order says comes from the object's own record (`resolve`): kind,
+  every finding, title, place, priority = the review queue's priority (1–2 High, 3–4 Medium, 5–6 Low; no review item:
+  severity) or, for a dark stretch, its lighting priority (D54). A matched building or a pole that is in the register
+  answers 422 "nothing to act on". The next number and notice numbers are taken under a `pg_advisory_xact_lock`.
+- Steps are checked against `next_actions` (the same list the app shows as buttons); anything else is **409** "Not a
+  valid step: Assigned → Notice drafted (Revenue)". The visit needs status Assigned and a photo (422 without, 415 for a
+  non-image) and is recorded only by the assignee.
+- **Field access:** `auth.field_objects` = the objects of the Field user's review items + the buildings / poles /
+  streetlights of its work orders, so the evidence photo and the drawer data open for them; the Review list still uses
+  review items only.
+- **Audit (D70):** every action is one row: `workorder.create`, `.bulk_create`, `.assign`, `.visit` (result, has note /
+  photo / GPS — never the note text), `.status`, `.due`, `.photo` (opening the field photo), `.notices_draft`,
+  `.notices_export`; opening an order is reported by the app (`POST /audit/open` kind `work_order`, checked like reading
+  it); a bulk **preview** and plain reads write nothing; every refusal is a "denied" row ("north.zonal… — refused").
+- **Test orders** (made by the test client or `pytest.*` users) are `is_test`, hidden from real users, and deleted by
+  the tests with their photos.
+- **Web:** `api/workorders.ts`, `components/WorkOrder.tsx` (badge, drawer section, per-stretch control, bulk dialog,
+  plan, timeline), `pages/WorkOrders.tsx`, the Field page, the map layer (`map/layers.ts`).
+
+### Key numbers
+- Part 1: "Businesses not in Overture" → partly understood, ignored "not in overture", rows none, total none (was 83 rows
+  offered behind "Show what I understood").
+- **Demo work orders (Ward 29, North; all assigned to North Bill Collector 1 (demo)):**
+
+| Number | Department | Finding | Where | Priority | Status |
+|---|---|---|---|---|---|
+| WO-N-0001 | Revenue | Not in the register (w1252504670, review item 188) | 8th Street, Ganapathy | High (review 1) | Assigned |
+| WO-N-0002 | Revenue | Not in the register (w1236977886) | 2nd Street, Gandhi Nagar | High (review 1) | Visited, confirmed |
+| WO-N-0003 | Revenue | Extra floor: 2 seen, 1 in the register (w1252505460) | 4th Street, Tatabad / Vinobaji Street | High (review 2) | Visited, confirmed |
+| WO-N-0004 | Revenue | Use change: shop, register says house (w1252504945) | 8th Street, Ganapathy | High (review 2) | Notice drafted RN-N-2026-0001, objection by 30 Oct 2026 |
+| WO-N-0005 | Revenue | Bigger area (w1252504840) | 8th Street, Ganapathy | Medium (severity) | No issue found (visit: not found) |
+| WO-N-0006 | Revenue | Wrong pin: register pin about 19 m from the building (w1252504311) | 8th Street, Ganapathy | Low (review 5) | Assigned, **overdue** (due 12 Oct) |
+| WO-N-0007 | Electrical | Dark stretch gap60-001, 660 m | Sathy Main Road | High (lighting) | Assigned |
+| WO-N-0008 | Electrical | Dark stretch gap60-005 | Ganapathy - Avarampalayam Road | High (lighting) | Fixed |
+| WO-N-0009 | Electrical | Streetlight not in the register (asset-0052) | 2nd Street, Gandhi Nagar | Low (no review item) | Closed |
+
+  Made by `tools/seed_workorders_demo.py` through the running API as north.zonal (Revenue), commissioner (Electrical)
+  and north.field1 (visits, with a generated photo that says "DEMO … generated, not taken on site"), so each step has
+  its ordinary audit row. **WO-N-0006's created / assigned dates and its timeline were moved 10 days back** (due 12 Oct)
+  so Overdue can be seen; the audit log keeps the real time.
+- Counts (Head office and North): 9 all · 0 Open · 3 Assigned · 2 Visited · 1 Notice drafted · 1 Fixed · 1 Closed ·
+  1 No issue found · **1 overdue**; Revenue 6, Electrical 3, Town Planning 0.
+- **Notice list, North zone, ready to draft (2 rows):**
+
+| Notice no. | Assessment no. (synthetic) | Street | Finding | Field-verified | Objection due |
+|---|---|---|---|---|---|
+| RN-N-2026-0002 (proposed) · WO-N-0002 | new (not in the register) | 2nd Street, Gandhi Nagar | Building not in the property register | North Bill Collector 1 (demo), 15 Oct 2026 | 30 Oct 2026 |
+| RN-N-2026-0003 (proposed) · WO-N-0003 | 7/213 | 4th Street, Tatabad / Vinobaji Street | 2 floors seen, 1 in the register | North Bill Collector 1 (demo), 15 Oct 2026 | 30 Oct 2026 |
+
+  Drafted: RN-N-2026-0001 (WO-N-0004, assessment 3/323, 8th Street, Ganapathy). The bulk preview on "22 not in
+  register" (North zone AC): 20 new Revenue orders due 22 Oct, 2 skipped (WO-N-0001, WO-N-0002 already open).
+
+### Limits
+- Department names, due days, the notice number format (RN-<zone>-<year>-NNNN) and the 15 days are placeholders to
+  confirm with the corporation; no real notice is produced (the export is a draft list, no owner, no address).
+- Assessment numbers are from the synthetic register; a building not in the register shows "new".
+- GPS needs HTTPS (or localhost); on the laptop's plain-HTTP address the button says so. The photo is not checked for
+  being taken on site (no EXIF / location check).
+- Field users can't record a visit offline; there is no sync queue for poor network.
+- The numbering takes max + 1: numbers of deleted (test) orders are reused; real orders are never deleted.
+- A dark stretch has no evidence photo in the order (the plan shows where it runs).
+- The demo visit photos are generated images, not photos of the places.
+- The bulk preview lists at most 30 skipped objects by id (all are counted).
+
+### Checks (15 Oct, test copy)
+- **API tests:** new `tests/test_d71_workorders.py`, **17 passed**: roles and zones for every action (create, read,
+  assign, visit, status, due date, notice list, exports, map layer; Head office CCMC / Tiruchirappalli, Zonal North /
+  South, Field assigned / not, signed out); nothing to act on → 422; one open order per object (409, the bulk preview
+  skips it, a new one after No issue found); every legal and illegal step (Revenue, Electrical, Town Planning; a result
+  other than confirmed never becomes a notice); photo required (422, 415, nothing recorded) and GPS stored; overdue
+  computed (yesterday yes, today no, closed never; no column); the notice list holds only Revenue + Visited + confirmed,
+  objection = notice date + 15, drafting moves them to "drafted"; PDF (`%PDF-`) and Excel (header line, columns, every
+  value and hyperlink equal to the list); one audit row per action, previews none, refusals denied, opens reported;
+  test orders marked; Part 1 (three Overture phrasings + "projected" apply nothing; supported questions unchanged; the
+  system row: 88, the window, the trigger text, visible to Head office only, chain intact).
+- **Whole backend suite:** 582 passed, 8 skipped, 41 failed on the first run — all "503 / offline": the Supabase pooler
+  cut an idle connection and the test app served read-only for 30 s (the same happened once to the API, see below). The
+  25 failed tests (43 cases) rerun: **43 passed**. D69 + D70 + query + spec questions + D71 together: 111 passed.
+- `npm run typecheck` and `npm run build`: pass.
+- `tools/regression.py --only ABD` (Head office of each corporation, against the new API): **ALL PASSED, 67 checks,
+  no expected answer changed**.
+- **Live API** (as the demo users): the Part 1 question; notice list PDF (2 pages) and Excel (the two rows above);
+  Field → notice list and its PDF 403; audit rows read back in plain words; chain intact (1,753 checked).
+- **Screenshots** (`web/scripts/workorders-shots.ts`, 1366 × 768, Night and Daylight) → `docs/screenshots/workorders/`:
+  Work orders as Head office and as Zonal office; the bulk-create preview; an order's detail and timeline (WO-N-0004);
+  Field's list (1366 × 768 and 390 × 844), one order on the phone and the visit form ("A photo is required to mark it
+  Visited." when sent without one; no owner name on the page); the notice list (ready, drafted); the map layer.
+  **Google map loads: 4** for the final bulk + map-layer shots (2 shots × 2 themes), plus about 22 while getting those
+  shots right (6 refused by the key's referrer rule on port 5174, the others with the map's vector tiles blocked, with
+  the GPU off so deck.gl drew nothing, in two runs that stopped half way, and two single-load probes): **about 26 Maps JS
+  loads in all** (counted from the runs' own totals; the two half-way runs printed none and are estimated at 1 each).
+  Street View, Places and Geocoding blocked throughout; every other shot with Google blocked (so their evidence photos
+  show "No Street View image").
+- **Setup note:** the API from an earlier session still held :8000 and the old dev server :5173 (not stopped). The new
+  API ran on :8001 and the dev server on :5174; for the map shots Playwright served the :5174 app under the :5173
+  address (the Maps key allows only that referrer). Restart the API before the manual check (section I, step 0).
+
+### Files changed
+- Backend: new `app/workorders.py`, `migrations/016_workorders.sql`, `tests/test_d71_workorders.py`; `app/auth.py`
+  (POLICY rows, `field_objects`), `app/audit.py` (actions, plain words, `append`, `audit.mark_test`), `app/auditapi.py`
+  (open kind `work_order`), `app/orgapi.py` (`can`), `app/main.py` (router), `app/storage.py` (photo kind),
+  `app/queryparse.py` (REMOVED words), `app/views.py` (no rows for them).
+- Tools: new `tools/audit_record_marking.py`, `tools/seed_workorders_demo.py`. Data: new `data/org/departments.json`.
+- Web: new `api/workorders.ts`, `components/WorkOrder.tsx`, `pages/WorkOrders.tsx`, `scripts/workorders-shots.ts`;
+  `App.tsx`, `api/auth.ts`, `api/types.ts`, `components/EvidenceDrawer.tsx`, `GapList.tsx`, `LayerPanel.tsx`,
+  `Panel.tsx`, `QueryPanel.tsx`, `Rail.tsx`, `lib/audit.ts`, `map/MapView.tsx`, `map/layers.ts`, `pages/Field.tsx`,
+  `store/ui.ts`.
+- Docs: this entry, the D70 addition, DECISIONS D71, `docs/MANUAL_CHECK_UPDATES_3.md` section I (and C10 corrected).
+
+### Lines that are now out of date in 00–07
+- 03_APP_AND_FLOWS.md: the rail has "Orders"; drawers have a "Work order" section; Field users see work orders.
+- 04_BACKEND_DB_WORKER.md: tables `work_orders`, `work_order_events` (migration 016); `/workorders/*` routes.
+- 08, D69 / D70 manual check C10: "Businesses not in Overture" is no longer answered as 83 commercial buildings.
+
 ---
 
 [← 07 Updates, part 2](07_updates_2.md) · [Start here](00_START_HERE.md) · (this is the last file) →

@@ -1,0 +1,36 @@
+{
+  "_about": "D71: the departments a work order can go to. Editable. The names are placeholders modelled on a Tamil Nadu city corporation: CONFIRM THEM WITH THE CORPORATION. kinds = the findings each department takes (the first department listing a kind is its default); due_days = the default due date after creation (editable on each order); outcome = what the department does after the field visit: notice (Revenue drafts a notice, objection window objection_days), fixed (the work is done), or none (closed after the visit).",
+  "confirm_with_corporation": true,
+  "departments": [
+    {
+      "id": "revenue",
+      "name": "Revenue",
+      "short": "Revenue",
+      "kinds": ["not_in_register", "extra_floor", "use_change", "bigger_area", "wrong_pin"],
+      "due_days": 7,
+      "outcome": "notice",
+      "objection_days": 15,
+      "colour": "no_record"
+    },
+    {
+      "id": "electrical",
+      "name": "Engineering – Electrical",
+      "short": "Electrical",
+      "kinds": ["dark_stretch", "asset_not_in_register"],
+      "due_days": 14,
+      "outcome": "fixed",
+      "colour": "sodium"
+    },
+    {
+      "id": "town_planning",
+      "name": "Town Planning",
+      "short": "Town Planning",
+      "optional": true,
+      "kinds": ["extra_floor", "use_change"],
+      "due_days": 14,
+      "outcome": "none",
+      "colour": "discrepancy",
+      "note": "Optional: an extra floor or a change of use that may need a building-plan check."
+    }
+  ]
+}

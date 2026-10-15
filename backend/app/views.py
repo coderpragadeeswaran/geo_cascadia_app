@@ -379,6 +379,12 @@ def run_query(bundle, text, explain=True, gaps_at=None, scope_street=None, near_
             out["gaps"] = {"interval_m": STORED_GAP_M, "computed": False, "available": True, "note": "stored by the pipeline"}
     if it == "streetlight_gaps" and out["rows"] is not None:
         _with_priority(out, parsed, all_gaps, gdisp, prio_at, priority)
+    if und is not None and und.get("removed"):
+        # D71: a question about a removed feature applies nothing: no rows, no count, no funnel (the chips stay, so the
+        # person can still build a supported question by clicking)
+        out.update(rows=None, groups=None, total=None, why_empty=[])
+        out.pop("priority_funnel", None)
+        return out
     if it == "buildings" and parsed.get("ref_flag") == GOOGLE_FLAG:
         out["note"] = _google_note(qe, parsed, out["total"])
     pf = out.pop("priority_funnel", None)

@@ -147,6 +147,9 @@ export interface Understanding {
   suggestions: string[]
   /** the text QueryEngine actually parsed (after synonyms) */
   read_as: string
+  /** D71: words that name a feature taken out of the app; nothing is offered to apply (accept = false) */
+  removed?: { word: string; note: string }[]
+  accept?: boolean
 }
 export interface QueryResponse {
   area: string; text: string; parsed_filters: QueryFilters; intent: QueryFilters['intent']

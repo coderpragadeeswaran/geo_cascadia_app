@@ -16,6 +16,7 @@ const GROUPS: { title: string; items: { key: LayerKey; label: string; hint: stri
     { key: 'missing', label: 'In the register, not seen', hint: 'Synthetic register record, nothing detected' },
     { key: 'cameraBuildings', label: 'Buildings seen by camera only', hint: 'Several cameras agree on a building where the map has no outline' },
     { key: 'review', label: 'Waiting for review', hint: 'Dashed outline on items a person should check' },
+    { key: 'workOrders', label: 'Open work orders', hint: 'Revenue pink · Electrical orange · Town Planning blue; red ring = overdue' },
   ] },
   { title: 'Extra context (off by default)', items: [
     { key: 'density', label: 'Where findings cluster', hint: 'Hexagons at area zoom' },

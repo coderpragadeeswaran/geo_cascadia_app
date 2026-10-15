@@ -27,6 +27,15 @@ import { LampRecall } from './LampRecall'
 import { Fact, HowWeKnow } from './HowWeKnow'
 import { PanelHead } from './Panel'
 import { ReviewerForm } from './ReviewerName'
+import { WorkOrderSection } from './WorkOrder'
+
+/** D71: the findings a work order can be made for (backend workorders.DISC_KIND); none = nothing to act on */
+const DISC_KIND: Record<string, string> = { extra_floor: 'extra_floor', use_change: 'use_change', area_understated: 'bigger_area', location_shift: 'wrong_pin' }
+export function woKinds(b: Building): string[] {
+  if (b.match_status === 'no_record') return ['not_in_register']
+  if (b.match_status === 'discrepancy') return ['extra_floor', 'use_change', 'area_understated', 'location_shift'].filter((d) => b.discrepancies?.includes(d as never)).map((d) => DISC_KIND[d])
+  return []
+}
 
 export function EvidenceDrawer({ sel }: { sel: AnyProps }) {
   const { records } = useAreaData()
@@ -209,6 +218,7 @@ function BuildingBody({ b }: { b: Building }) {
             <Fact k="Register" hint={reg?.source ?? 'SYNTHETIC'}>{reg?.source === 'IMPORTED' ? 'An imported property register' : 'Made-up demo data: it copies what the photos show, except a few planted mistakes (no open property records were available)'}</Fact>
           </HowWeKnow>
         </Section>
+        <WorkOrderSection area={area} type="building" id={b.id} kinds={woKinds(b)} />
         <ReviewActions item={detail.data?.review_item ?? null} loading={detail.isPending} b={b as QBuilding} />
       </Body>
     </>
@@ -255,6 +265,7 @@ function AssetBody({ a }: { a: Asset }) {
             <Fact k="Register entry">{reg?.asset_no ? <>{reg.asset_no}, listed as {reg.record_type ?? '—'}</> : 'No entry in the register'}</Fact>
           </HowWeKnow>
         </Section>
+        <WorkOrderSection area={area} type="asset" id={a.id} kinds={reg?.status === 'unrecorded_asset' ? ['asset_not_in_register'] : []} />
         <ReviewActions item={detail.data?.review_item ?? null} loading={detail.isPending} a={a as QAsset} />
       </Body>
     </>
@@ -306,6 +317,7 @@ function MissingBody({ p }: { p: MissingProps }) {
 }
 
 function GapBody({ p }: { p: GapProps }) {
+  const area = useUi((s) => s.area)
   return (
     <>
       <PanelHead eyebrow="Possible dark stretch" title={`${fmt.format(Math.round(p.length_m))} m of ${p.street} has no visible streetlight`} />
@@ -322,6 +334,7 @@ function GapBody({ p }: { p: GapProps }) {
         <p className="t-body mt-2">{gapPolesSentence(p.poles_inside)}</p>
         {p.display_mode === 'check' && <p className="t-small mt-2 border-l-2 pl-2 ink2" style={{ borderColor: 'var(--ns-sodium)' }}>Needs checking on the ground: the road bends here and some lights were seen part way along.</p>}
         <GapHow g={{ ...p }} />
+        <WorkOrderSection area={area} type="dark_stretch" id={p.id} kinds={['dark_stretch']} />
       </Body>
     </>
   )

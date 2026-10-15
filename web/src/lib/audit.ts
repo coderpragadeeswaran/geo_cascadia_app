@@ -3,7 +3,7 @@
 import { api } from '@/api/client'
 import { useUi } from '@/store/ui'
 
-export type OpenKind = 'building' | 'asset' | 'unmapped' | 'evidence_photo' | 'review_item'
+export type OpenKind = 'building' | 'asset' | 'unmapped' | 'evidence_photo' | 'review_item' | 'work_order'
 export interface OpenBody { kind: OpenKind; area?: string | null; id: string; of?: 'building' | 'asset' | 'unmapped'; photo?: string }
 
 let last = { key: '', t: 0 }

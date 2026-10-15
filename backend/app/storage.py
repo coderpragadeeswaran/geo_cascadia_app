@@ -16,7 +16,8 @@ def _headers(s, extra=None):
     return {"Authorization": f"Bearer {s.supabase_service_key}", "apikey": s.supabase_service_key, **(extra or {})}
 
 
-def upload_photo(s, area_slug, item_id, content, content_type):
+def upload_photo(s, area_slug, item_id, content, content_type, kind="review"):
+    """kind: 'review' (an appeal photo) or 'workorder' (D71: a field visit photo; item_id = the work order number)"""
     if not (s.supabase_url and s.supabase_service_key):
         raise StorageError("photo storage is not configured")
     ext = ALLOWED.get(content_type)
@@ -24,7 +25,7 @@ def upload_photo(s, area_slug, item_id, content, content_type):
         raise StorageError(f"unsupported image type {content_type!r} (jpeg, png or webp)")
     if len(content) > MAX_BYTES:
         raise StorageError(f"photo is larger than {MAX_BYTES // (1024 * 1024)} MB")
-    path = f"{area_slug}/review-{item_id}-{uuid.uuid4().hex[:10]}.{ext}"
+    path = f"{area_slug}/{kind}-{item_id}-{uuid.uuid4().hex[:10]}.{ext}"
     r = httpx.post(f"{s.supabase_url}/storage/v1/object/{s.supabase_bucket}/{path}", content=content, timeout=30,
                    headers=_headers(s, {"Content-Type": content_type, "x-upsert": "false"}))
     if r.status_code >= 300:

@@ -1,7 +1,7 @@
 /** The slim left rail (docs/DESIGN.md "App structure"): the map is home (Explore + Analyse are modes of the map); the rail
  *  reaches Review, Under the Hood, Trust and Jobs. Active item = sodium bar. Night / Daylight toggle at the bottom. */
 import { useQueryClient } from '@tanstack/react-query'
-import { Activity, CircleHelp, Inbox, ListChecks, LogOut, Map as MapIcon, Moon, ScrollText, Settings2, ShieldCheck, Sun } from 'lucide-react'
+import { Activity, CircleHelp, ClipboardList, Inbox, ListChecks, LogOut, Map as MapIcon, Moon, ScrollText, Settings2, ShieldCheck, Sun } from 'lucide-react'
 import { useMap } from '@vis.gl/react-google-maps'
 import { signOut, useCan, useMe, whoLine } from '@/api/auth'
 import { useActiveJobs, useReviewRows } from '@/api/queries'
@@ -13,6 +13,7 @@ import { useUi, type Page } from '@/store/ui'
 const ITEMS: { k: Page; label: string; short: string; Icon: typeof MapIcon; hint: string }[] = [
   { k: 'explore', label: 'Explore', short: 'Explore', Icon: MapIcon, hint: 'The map: findings, questions, analyse a street' },
   { k: 'review', label: 'Review', short: 'Review', Icon: Inbox, hint: 'Items waiting for a person to check (A / R / E)' },
+  { k: 'workorders', label: 'Work orders', short: 'Orders', Icon: ClipboardList, hint: 'Field checks by department, and the Revenue notice list' },
   { k: 'hood', label: 'Under the hood', short: 'Hood', Icon: Activity, hint: 'How the pipeline turned photos into findings' },
   { k: 'trust', label: 'Trust', short: 'Trust', Icon: ShieldCheck, hint: 'Measured accuracy, limits and what we dropped' },
   { k: 'jobs', label: 'Jobs', short: 'Jobs', Icon: ListChecks, hint: 'Analyses: pre-computed runs and new streets' },

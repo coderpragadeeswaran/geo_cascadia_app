@@ -14,6 +14,10 @@
    question "partial" (review fix 1). Words in any script are tokenised; an unknown word (e.g. Tamil) is reported as
    ignored, never dropped silently (fix 7). P8: Tamil words for the main concepts are rewritten to English first
    (TAMIL_PHRASES / TAMIL_WORDS, matched by stem because Tamil adds suffixes); other Tamil words stay "ignored".
+6. D71: words that name a feature taken out of the app (REMOVED: Overture Places matching, D69; the city-scale
+   projection, D59) are always unknown. The question is "partly understood" (or not understood), the word is listed as
+   ignored together with the words that tied it to the question ("not in overture"), and NOTHING is offered to apply:
+   "businesses not in Overture" answered as "all businesses" would be the opposite of what was asked.
 5. Street names are matched loosely (fix 8): case / spacing / punctuation, road ~ rd, street ~ st, the generic words
    (main, road, street, salai) optional, and a short or long form of a distinctive word (sathy ~ sathyamangalam). The
    matched span is rewritten to the full street name so QueryEngine reads it; the match is reported ("sathy road" →
@@ -107,6 +111,16 @@ CONCEPTS = [
     (re.compile(r"^(?:location|shift|understated|change|extra|use)$"), lambda f: bool(f.get("discrepancy")) or bool(f.get("use"))),
 ]
 NUMBER = re.compile(r"^(?:\d+|one|two|three|four|five|six)$")
+# D71: features taken out of the app; their words are never understood and nothing is applied for such a question
+REMOVED = {
+    "overture": "Comparing businesses with Overture Places was taken out of the app (15 Oct): too few real matches.",
+    "foursquare": "Comparing businesses with Overture Places was taken out of the app (15 Oct): too few real matches.",
+    "projection": "The city-scale projection was taken out of the app (7 Oct).",
+    "projected": "The city-scale projection was taken out of the app (7 Oct).",
+}
+# the words that tie a removed word to the question ("not in", "also listed in", "missing from")
+REMOVED_GLUE = re.compile(r"(?:\b(?:not|also|only|but|missing|absent|listed|found|seen|shown)\s+)*"
+                          r"\b(?:in|on|from|vs\.?|versus|against|by|with)\s+(?:the\s+)?$")
 # ASCII words as before, plus any run of non-ASCII letters (Tamil, …) so an unknown script is reported, not dropped
 WORD = re.compile(r"[a-z0-9][a-z0-9'+-]*|[^\x00-\x7f\s\u2000-\u206f\u3000-\u303f\uff01-\uff0f]+")
 
@@ -328,6 +342,9 @@ def understand(qe, text, compose=None):
     ignored = []
     for i, (w, a, b) in enumerate(words):
         wl = w.strip("'")
+        if wl in REMOVED:
+            ignored.append((w, a, b))
+            continue
         if (wl in START and i < 2) or wl in FILLER or wl in street_words:
             continue
         concept = next((ok for pat, ok in CONCEPTS if pat.match(wl)), None)
@@ -358,12 +375,27 @@ def understand(qe, text, compose=None):
         phrases.append("".join(cur).strip())
     # an unknown street name: keep its "Road" / "Street" with it ("mg road", not "mg")
     phrases = [p + m.group(0) if (m := PLACE.match(norm[norm.find(p) + len(p):])) else p for p in phrases]
+    # D71: a removed feature's word keeps the words that tied it to the question ("not in overture"), which were
+    # otherwise silently dropped as filler
+    removed = []
+    for k, p in enumerate(phrases):
+        hit = [x for x in WORD.findall(p) if x in REMOVED]
+        if not hit:
+            continue
+        removed += [{"word": x, "note": REMOVED[x]} for x in hit if x not in {r["word"] for r in removed}]
+        at = norm.find(p)
+        m = REMOVED_GLUE.search(norm[:at])
+        tail = re.match(r"\s+places?\b", norm[at + len(p):])          # "overture places"
+        phrases[k] = (norm[m.start():at] if m else "") + p + (tail.group(0) if tail else "")
     phrases = [re.sub(r"\s+", " ", p).strip() for p in phrases]
     means = meaning(parsed)
     specific = len(parsed) > 1 or parsed["intent"] != "buildings"
     status = "ok" if not phrases else ("partial" if specific else "not_understood")
     und = {"status": status, "understood": [{"phrase": "", "meaning": m} for m in means] if specific or not phrases else [],
            "ignored": phrases, "synonyms": synonyms, "suggestions": [], "read_as": norm}
+    if removed:                                     # D71: nothing is offered to apply ("Show what I understood" is hidden)
+        und["removed"] = removed
+        und["accept"] = False
     if status != "ok":
         und["suggestions"] = suggestions(parsed, norm, compose, specific)
     return norm, und

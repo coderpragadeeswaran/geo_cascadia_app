@@ -6,6 +6,7 @@ import type { PickingInfo } from '@deck.gl/core'
 import { Map, useMap, type MapCameraChangedEvent } from '@vis.gl/react-google-maps'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useActiveJobs, useAreaGeo, useAreas, useBuildings, useCameraBuildings, useOvertureMissed } from '@/api/queries'
+import { useWoMap } from '@/api/workorders'
 import type { AnyProps, GapProps, QueryResponse } from '@/api/types'
 import { colors, motion } from '@/design/tokens'
 import { queryApplies } from '@/lib/query'
@@ -139,6 +140,10 @@ function DeckLayers({ introDone }: { introDone: boolean }) {
   const q = useUi((s) => s.query)
   const osmPoints = useMemo(() => (q?.intent === 'osm_businesses' && queryApplies(q) ? q.osm?.points ?? null : null), [q])
   const { data: camB } = useCameraBuildings(area)
+  // D71: open work orders, fetched only when the layer is on (Head office / Zonal office)
+  const woOn = useUi((s) => s.layers.workOrders)
+  const { data: woData } = useWoMap(area, woOn)
+  const workOrders = useMemo(() => woData?.orders.map((o) => ({ lat: o.lat, lon: o.lon, wo: { id: o.id, number: o.number, department: o.department, overdue: o.overdue, title: o.title } })) ?? null, [woData])
   // D68: Overture outlines we did not check, fetched only when the layer is switched on
   const ovOn = useUi((s) => s.layers.overtureMissed)
   const ovBehind = useUi((s) => s.layers.overtureBehind)
@@ -221,8 +226,8 @@ function DeckLayers({ introDone }: { introDone: boolean }) {
   const layers = useMemo(
     () => buildLayers({ mode, band, flat, layers: layerToggles, areas: areas ?? [], activeArea: area, split, jobs, pulse: animate ? pulse : 0,
       jobShown: shown.current,
-      selectedId: selected && 'id' in selected ? selected.id : null, focus, lightsOn, analyseLines, analysePoly, analyseRest, analyseElsewhere, drive, predicted, cameraBuildings, osmPoints, overtureMissed }),
-    [mode, band, flat, layerToggles, areas, area, split, jobs, pulse, animate, selected, focus, lightsOn, analyseLines, analysePoly, analyseRest, analyseElsewhere, drive, predicted, cameraBuildings, osmPoints, overtureMissed],
+      selectedId: selected && 'id' in selected ? selected.id : null, focus, lightsOn, analyseLines, analysePoly, analyseRest, analyseElsewhere, drive, predicted, cameraBuildings, osmPoints, overtureMissed, workOrders }),
+    [mode, band, flat, layerToggles, areas, area, split, jobs, pulse, animate, selected, focus, lightsOn, analyseLines, analysePoly, analyseRest, analyseElsewhere, drive, predicted, cameraBuildings, osmPoints, overtureMissed, workOrders],
   )
 
   useEffect(() => {
@@ -240,6 +245,8 @@ function DeckLayers({ introDone }: { introDone: boolean }) {
         const p = (info.object as { p?: AnyProps } | null)?.p
         const ui = useUi.getState()
         if (ui.analyse || ui.drive) return                       // analyse: the map click picks a street; drive: the strip steers
+        const wo = (info.object as { wo?: { id: number } } | null)?.wo
+        if (wo) return ui.go('workorders', String(wo.id))       // D71: a work order marker opens the order
         if (!p) return ui.select(null)
         if (p.kind === 'street') return ui.selectStreet(ui.filter.street === p.name ? null : p.name)   // filters everything
         if (p.kind === 'area') {

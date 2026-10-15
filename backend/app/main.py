@@ -666,10 +666,12 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
     from .jobs import router as jobs_router
     from .orgapi import router as org_router
     from .review import router as review_router
+    from .workorders import router as workorders_router
     app.include_router(org_router)                                    # D69: /auth/*, /org/*
     app.include_router(audit_router)                                  # D70: /audit/*
     app.include_router(review_router)
     app.include_router(jobs_router)
+    app.include_router(workorders_router)                             # D71: work orders, the notice list
     return app
 
 

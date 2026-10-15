@@ -56,6 +56,17 @@ ACTIONS = {
     ("PATCH", "/org/users/{user_id}"): ("settings.user_change", "user", "user_id"),
     ("PUT", "/areas/{slug}/street-names"): ("settings.street_name", "area", "slug"),
     ("GET", "/audit/export.csv"): ("audit.export", None, None),
+    # D71: work orders and the notice list (previews and plain reads are not actions; opening one is reported by the app)
+    ("POST", "/workorders"): ("workorder.create", None, None),
+    ("POST", "/workorders/bulk"): ("workorder.bulk_create", None, None),
+    ("POST", "/workorders/{wid}/assign"): ("workorder.assign", "work_order", "wid"),
+    ("POST", "/workorders/{wid}/visit"): ("workorder.visit", "work_order", "wid"),
+    ("POST", "/workorders/{wid}/status"): ("workorder.status", "work_order", "wid"),
+    ("PATCH", "/workorders/{wid}"): ("workorder.due", "work_order", "wid"),
+    ("GET", "/workorders/{wid}/photo"): ("workorder.photo", "work_order", "wid"),
+    ("POST", "/workorders/notices/draft"): ("workorder.notices_draft", None, None),
+    ("GET", "/workorders/notices.pdf"): ("workorder.notices_export", None, None),
+    ("GET", "/workorders/notices.xlsx"): ("workorder.notices_export", None, None),
     ("POST", "/audit/verify"): ("audit.verify", None, None),
 }
 AREA_PARAMS = ("slug", "area")
@@ -71,6 +82,10 @@ VERB = {
     "settings.area_zone": "moved an area to another zone", "settings.user_create": "created the user",
     "settings.user_change": "changed the user", "settings.street_name": "changed a street's display name",
     "audit.export": "exported the audit log (CSV)", "audit.verify": "checked the audit log's integrity",
+    "audit.mark_test": "marked audit rows as test",
+    "workorder.create": "created work order", "workorder.bulk_create": "created work orders in bulk",
+    "workorder.visit": "recorded the field visit for", "workorder.due": "changed the due date of",
+    "workorder.photo": "opened the field photo of", "workorder.notices_draft": "drafted notices",
     "access": "tried to",
 }
 ACTION_LABEL = {
@@ -82,6 +97,12 @@ ACTION_LABEL = {
     "area.delete": "Delete an area", "settings.area_zone": "Settings: area → zone", "settings.user_create": "Settings: user created",
     "settings.user_change": "Settings: user changed", "settings.street_name": "Settings: street name",
     "audit.export": "Audit: CSV export", "audit.verify": "Audit: integrity check", "access": "Refused request",
+    "audit.mark_test": "audit rows marked as test",
+    "workorder.create": "Work order: create", "workorder.bulk_create": "Work orders: bulk create",
+    "workorder.assign": "Work order: assign", "workorder.visit": "Work order: field visit",
+    "workorder.status": "Work order: status", "workorder.due": "Work order: due date",
+    "workorder.photo": "Work order: field photo", "workorder.notices_draft": "Notices: drafted",
+    "workorder.notices_export": "Notices: download",
 }
 DECISION = {"approve": "approved", "reject": "rejected", "appeal": "sent back"}
 # what a refused request was trying to do (route -> plain words); anything else is named by its method + route
@@ -92,6 +113,8 @@ ATTEMPT = {
     "/review/{item_id}": "open a review item", "/jobs": "open Jobs", "/worker/status": "see the analysis worker",
     "/org": "open Settings", "/org/users": "manage users", "/org/assignees": "assign review items", "/trust": "open Trust",
     "/model-card": "open Trust", "/query": "ask a question", "/audit": "open the Audit log", "/areas": "list areas",
+    "/workorders/{wid}": "open a work order", "/workorders/map": "show work orders on the map",
+    "/workorders/notices": "open the notice list", "/workorders/{wid}/plan": "open a work order",
 }
 
 
@@ -236,17 +259,7 @@ class AuditLog:
             raise RuntimeError("database offline")
         row = self.enrich(ev)
         with D.pool.connection() as c:
-            c.execute("select pg_advisory_xact_lock(%s)", (LOCK_KEY,))
-            last = c.execute("select row_hash from audit_events order by id desc limit 1").fetchone()
-            row["id"] = c.execute("select nextval('audit_events_id_seq')").fetchone()[0]
-            prev = last[0] if last else GENESIS
-            h = row_hash(prev, row)
-            from psycopg.types.json import Jsonb
-            # is_test: a label outside the chain (migration 015), set when the row is written
-            c.execute(f"insert into audit_events ({', '.join(COLS)}, prev_hash, row_hash, is_test) values "
-                      f"({', '.join(['%s'] * len(COLS))}, %s, %s, %s)",
-                      [Jsonb(row[k]) if k == "details" else row[k] for k in COLS] + [prev, h, bool(ev.get("is_test"))])
-        return row["id"]
+            return append(c, row, bool(ev.get("is_test")))
 
     # -------------------------------------------------------------------------------------------- labels, zones
     def enrich(self, ev):
@@ -351,6 +364,22 @@ class AuditMiddleware:
                     scope["app"].state.audit.record(ev)
             except Exception as e:                               # noqa: BLE001
                 log.error("audit: could not build a row (%s)", type(e).__name__)
+
+
+def append(c, row, is_test=False):
+    """extend the chain by one row (inside the caller's transaction): the lock, the last hash, the next id, the insert.
+    `row` holds every COLS field except id. Used by the writer thread and by tools that record a system action (D71)."""
+    c.execute("select pg_advisory_xact_lock(%s)", (LOCK_KEY,))
+    last = c.execute("select row_hash from audit_events order by id desc limit 1").fetchone()
+    row["id"] = c.execute("select nextval('audit_events_id_seq')").fetchone()[0]
+    prev = last[0] if last else GENESIS
+    h = row_hash(prev, row)
+    from psycopg.types.json import Jsonb
+    # is_test: a label outside the chain (migration 015), set when the row is written
+    c.execute(f"insert into audit_events ({', '.join(COLS)}, prev_hash, row_hash, is_test) values "
+              f"({', '.join(['%s'] * len(COLS))}, %s, %s, %s)",
+              [Jsonb(row[k]) if k == "details" else row[k] for k in COLS] + [prev, h, bool(is_test)])
+    return row["id"]
 
 
 def result_of(code):
@@ -460,7 +489,14 @@ TRY = {"object.open": "tried to open", "review.decide": "tried to decide on", "r
        "analyse.clear_test": "tried to clear test analyses", "area.delete": "tried to delete the area",
        "settings.area_zone": "tried to move an area to another zone", "settings.user_create": "tried to create a user",
        "settings.user_change": "tried to change a user", "settings.street_name": "tried to change a street's display name",
-       "audit.export": "tried to export the audit log", "audit.verify": "tried to check the audit log's integrity"}
+       "audit.export": "tried to export the audit log", "audit.verify": "tried to check the audit log's integrity",
+       "workorder.create": "tried to create a work order for", "workorder.bulk_create": "tried to create work orders in",
+       "workorder.assign": "tried to assign", "workorder.visit": "tried to record the field visit for",
+       "workorder.status": "tried to change the status of", "workorder.due": "tried to change the due date of",
+       "workorder.photo": "tried to open the field photo of", "workorder.notices_draft": "tried to draft notices",
+       "workorder.notices_export": "tried to download the notice list"}
+WO_STATUS = {"notice_drafted": "drafted the notice for", "fixed": "marked fixed", "closed": "closed",
+             "no_issue": "closed (no issue found)"}
 REPORT_FORMAT = {"report.pdf": "PDF", "report.xlsx": "Excel", "report.geojson": "GeoJSON", "report.shp.zip": "Shapefile"}
 
 
@@ -492,6 +528,26 @@ def sentence(r):
         verb = f"assigned to {d['assigned_to']}" if d.get("assigned_to") else "cleared the assignment of"
     elif a == "report.download":
         verb = f"downloaded the {fmt} report of".replace("  ", " ")
+    elif a == "workorder.assign":
+        verb = f"assigned to {d['assigned_to']}" if d.get("assigned_to") else "cleared the assignment of"
+    elif a == "workorder.status":
+        verb = WO_STATUS.get(d.get("to"), "changed the status of")
+    elif a == "workorder.visit":
+        res_word = f" ({d['field_result'].replace('_', ' ')})" if d.get("field_result") else ""
+        verb = f"recorded the field visit{res_word} for"
+    elif a == "workorder.bulk_create":
+        n = d.get("count", 0)
+        verb = f"created {n} work order{'' if n == 1 else 's'} in"
+    elif a == "workorder.notices_draft":
+        n = d.get("count", 0)
+        verb = f"drafted {n} notice{'' if n == 1 else 's'}"
+        target = f"{d['zone_name']} zone" if d.get("zone_name") else target
+    elif a == "workorder.notices_export":
+        verb = f"downloaded the notice list ({d.get('format', '')})"
+        target = f"{d['zone_name']} zone" if d.get("zone_name") else target
+    elif a == "audit.mark_test":
+        verb = f"marked {d.get('rows_marked', '?')} audit rows as test (trigger paused for one statement)"
+        target = ""
     elif a == "settings.user_change":
         verb = f"changed the user ({', '.join(d.get('changed') or []) or 'no change'})"
     else:

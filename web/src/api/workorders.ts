@@ -1,0 +1,112 @@
+/** D71 work orders and the Revenue notice list (backend/app/workorders.py). The API enforces every rule (roles, zones,
+ *  one open order per object, the status steps, the photo for Visited); these hooks only fetch and send. */
+import { useQuery, type QueryClient } from '@tanstack/react-query'
+import { api, API_URL, ApiError } from './client'
+
+export type WoStatus = 'open' | 'assigned' | 'visited' | 'notice_drafted' | 'fixed' | 'closed' | 'no_issue'
+export type WoObject = 'building' | 'asset' | 'dark_stretch'
+export type WoResult = 'confirmed' | 'not_found' | 'different'
+export interface Department { id: string; name: string; short: string; kinds: string[]; due_days: number; outcome: 'notice' | 'fixed' | 'none'; optional?: boolean; colour: string; note?: string; objection_days?: number }
+export interface WoMeta {
+  departments: Department[]; confirm_with_corporation: boolean; today: string
+  statuses: { id: WoStatus; label: string }[]; kinds: { id: string; label: string }[]; results: { id: WoResult; label: string }[]
+}
+export interface WorkOrder {
+  id: number; number: string; corporation_id: string; corporation_name: string | null; zone_id: string; zone_name: string | null
+  area: string; department: string; department_name: string; kind: string; kind_label: string; findings: string[]
+  object_type: WoObject; object_id: string; street: string | null; lat: number; lon: number; title: string
+  priority: 'High' | 'Medium' | 'Low'; priority_source: string | null; status: WoStatus; status_label: string; overdue: boolean
+  created_by: string | null; created_at: string; assigned_to: { id: number; name: string; title: string | null } | null
+  assigned_at: string | null; due_date: string; field_result: WoResult | null; field_result_label: string | null
+  field_note: string | null; has_photo: boolean; visited_by: string | null; visited_at: string | null
+  gps: { lat: number; lon: number; accuracy_m: number | null } | null
+  notice_no: string | null; notice_date: string | null; objection_due: string | null; closed_at: string | null; demo: boolean
+  check: string
+}
+export interface TimelineEvent { id: number; at: string; who: string | null; action: string; label: string; from: WoStatus | null; to: WoStatus | null
+  from_label: string | null; to_label: string | null; details: Record<string, unknown> }
+export interface WoPlan {
+  object: { type: 'polygon'; ring: [number, number][] } | { type: 'point'; lat: number; lon: number; asset?: string; uncertainty_m?: number | null }
+    | { type: 'line'; coords: [number, number][] } | null
+  neighbours: [number, number][][]; streets: { name: string; geometry: GeoJSON.LineString | GeoJSON.MultiLineString | null; length_m?: number | null }[]
+}
+export type WoAction = 'assign' | 'due' | 'visit' | 'notice_drafted' | 'fixed' | 'closed' | 'no_issue'
+export interface WoDetail extends WorkOrder { timeline: TimelineEvent[]; plan: WoPlan | null; next: WoAction[] }
+export interface Count { id: string; label?: string; name?: string; n: number }
+export interface WoList { total: number; page: number; page_size: number; rows: WorkOrder[]; scope: string; scope_name: string | null
+  counts: { total: number; overdue: number; by_status: Count[]; by_department: Count[]; by_zone: Count[] } }
+export interface WoFilters { status?: string; department?: string; zone?: string; assignee?: string; overdue?: boolean; area?: string
+  object_type?: string; object_id?: string; page?: number; page_size?: number }
+export interface MapOrder { id: number; number: string; department: string; department_name: string; kind_label: string; object_type: WoObject
+  object_id: string; street: string | null; lat: number; lon: number; title: string; priority: string; status: WoStatus; status_label: string
+  overdue: boolean; due_date: string; assigned_to: WorkOrder['assigned_to'] }
+export interface NoticeRow { id: number; work_order: string; notice_no: string; proposed: boolean; notice_date: string; objection_due: string
+  assessment_no: string | null; assessment_note: string | null; assessment_source: string; street: string | null; area: string; finding: string
+  kind_label: string; verified_by: string | null; verified_on: string | null; evidence_link: string; has_photo: boolean }
+export interface NoticeDoc { zone_id: string; zone_name: string; corporation_name: string | null; stage: 'ready' | 'drafted'; header: string
+  objection_days: number; today: string; rows: NoticeRow[]; department: string }
+export interface BulkPreview { preview: boolean; area: string; zone_id: string; will_create: number
+  by_department: { id: string; name: string; n: number; due_date: string }[]
+  skipped: { object_type: WoObject; object_id: string; reason: string; why: 'duplicate' | 'nothing_to_act_on'; existing?: string }[]
+  skipped_duplicates: number; skipped_nothing: number
+  items: { object_type: WoObject; object_id: string; title: string; street: string | null; department: string; priority: string }[]
+  created?: { id: number; number: string }[] }
+
+const qs = (f: WoFilters) => new URLSearchParams(Object.entries(f).filter(([, v]) => v !== undefined && v !== '' && v !== false)
+  .map(([k, v]) => [k, String(v)])).toString()
+const json = (method: string, body: unknown): RequestInit => ({ method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
+
+export const useWoMeta = () => useQuery({ queryKey: ['wo-meta'], queryFn: () => api<WoMeta>('/workorders/meta'), staleTime: 5 * 60_000 })
+export const useWoList = (f: WoFilters, enabled = true) =>
+  useQuery({ queryKey: ['wo', 'list', f], queryFn: () => api<WoList>(`/workorders?${qs(f)}`), enabled, placeholderData: (p) => p })
+export const useWo = (id: number | null) =>
+  useQuery({ queryKey: ['wo', 'one', id], queryFn: () => api<WoDetail>(`/workorders/${id}`), enabled: id != null })
+/** the open (or latest) order of one object, for the drawer */
+export const useWoForObject = (area: string | null, type: WoObject, id: string | null, enabled = true) =>
+  useQuery({ queryKey: ['wo', 'object', area, type, id], enabled: enabled && !!area && !!id,
+    queryFn: () => api<WoList>(`/workorders?${qs({ area: area!, object_type: type, object_id: id!, page_size: 5 })}`) })
+export const useWoMap = (area: string | null, enabled: boolean) =>
+  useQuery({ queryKey: ['wo', 'map', area], enabled: enabled && !!area, queryFn: () => api<{ orders: MapOrder[] }>(`/workorders/map?area=${area}`), staleTime: 30_000 })
+export const useNotices = (zone: string | null, stage: 'ready' | 'drafted', enabled = true) =>
+  useQuery({ queryKey: ['wo', 'notices', zone, stage], enabled,
+    queryFn: () => api<NoticeDoc>(`/workorders/notices?${new URLSearchParams({ ...(zone ? { zone } : {}), stage })}`) })
+
+export const createWo = (b: { area: string; object_type: WoObject; object_id: string; department?: string; assigned_to?: number | null; due_date?: string }) =>
+  api<WorkOrder>('/workorders', json('POST', b))
+export const bulkWo = (b: { area: string; items: { object_type: WoObject; object_id: string }[]; department?: string; assigned_to?: number | null; due_date?: string; preview: boolean }) =>
+  api<BulkPreview>('/workorders/bulk', json('POST', b))
+export const assignWo = (id: number, user_id: number | null) => api<WorkOrder>(`/workorders/${id}/assign`, json('POST', { user_id }))
+export const statusWo = (id: number, to: WoAction, note?: string) => api<WorkOrder>(`/workorders/${id}/status`, json('POST', { to, note }))
+export const dueWo = (id: number, due_date: string) => api<WorkOrder>(`/workorders/${id}`, json('PATCH', { due_date }))
+export const draftNotices = (zone: string | null, ids?: number[]) =>
+  api<{ drafted: { id: number; work_order: string; notice_no: string }[]; notice_date: string; objection_due: string }>('/workorders/notices/draft', json('POST', { zone, ids }))
+export const woPhoto = (id: number) => api<{ url: string; expires_in: number }>(`/workorders/${id}/photo`)
+export function visitWo(id: number, v: { result: WoResult; note: string; photo: File; gps?: { lat: number; lon: number; accuracy: number | null } | null }) {
+  const fd = new FormData()
+  fd.set('result', v.result)
+  if (v.note.trim()) fd.set('note', v.note.trim())
+  fd.set('photo', v.photo)
+  if (v.gps) { fd.set('gps_lat', String(v.gps.lat)); fd.set('gps_lon', String(v.gps.lon)); if (v.gps.accuracy != null) fd.set('gps_accuracy_m', String(v.gps.accuracy)) }
+  return api<WorkOrder>(`/workorders/${id}/visit`, { method: 'POST', body: fd })
+}
+
+/** every cached work-order answer is stale after a change */
+export const refreshWo = (qc: QueryClient) => qc.invalidateQueries({ queryKey: ['wo'] })
+
+/** download a notice list (PDF / Excel) with the session cookie; the download itself is logged by the API */
+export async function downloadNotices(zone: string | null, stage: 'ready' | 'drafted', ext: 'pdf' | 'xlsx') {
+  const r = await fetch(`${API_URL}/workorders/notices.${ext}?${new URLSearchParams({ ...(zone ? { zone } : {}), stage })}`, { credentials: 'include' })
+  if (!r.ok) throw new ApiError((await r.json().catch(() => ({})))?.detail ?? `HTTP ${r.status}`, r.status)
+  const name = /filename="([^"]+)"/.exec(r.headers.get('content-disposition') ?? '')?.[1] ?? `notice_list.${ext}`
+  const url = URL.createObjectURL(await r.blob())
+  const a = document.createElement('a')
+  a.href = url; a.download = name
+  document.body.appendChild(a); a.click(); a.remove()
+  setTimeout(() => URL.revokeObjectURL(url), 10_000)
+}
+
+/** the department's colour token (map markers, chips): Revenue peony, Electrical sodium, Town Planning glacier */
+export const deptColor = (dept: string) => dept === 'revenue' ? 'var(--ns-no-record)' : dept === 'electrical' ? 'var(--ns-sodium)' : 'var(--ns-discrepancy)'
+export const STATUS_ORDER: WoStatus[] = ['open', 'assigned', 'visited', 'notice_drafted', 'fixed', 'closed', 'no_issue']
+export const dayText = (iso: string | null | undefined) => iso ? new Date(`${iso.slice(0, 10)}T00:00:00`).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }) : '—'
+export const whenText = (iso: string | null | undefined) => iso ? new Date(iso).toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', hour12: false }) : '—'

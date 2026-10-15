@@ -15,7 +15,8 @@ import { PANEL_W } from '@/map/MapView'
 import { usePanel, useUi } from '@/store/ui'
 import { ByStreet, DiffChart, FloorsChart, UseChart } from './Charts'
 import { DrivePanel, DriveButton } from './DrivePanel'
-import { EvidenceDrawer } from './EvidenceDrawer'
+import { EvidenceDrawer, woKinds } from './EvidenceDrawer'
+import { BulkButton } from './WorkOrder'
 import { FindingsTable } from './FindingsTable'
 import { GapList } from './GapList'
 import { QueryPanel } from './QueryPanel'
@@ -150,7 +151,9 @@ function KpiPanel() {
 
   if (filter.gaps) {
     const rows = gaps.map((g) => g.props as GapProps).filter((g) => !filter.street || g.street === filter.street)
-    return (<><PanelHead eyebrow="Possible dark stretches" title={title} sub={sub} /><div className="min-h-0 flex-1 overflow-y-auto pb-4"><GapList rows={rows} /></div></>)
+    return (<><PanelHead eyebrow="Possible dark stretches" title={title} sub={sub} />
+      <div className="px-5 pb-2"><BulkButton area={area} label={title} items={rows.map((g) => ({ object_type: 'dark_stretch' as const, object_id: g.id }))} /></div>
+      <div className="min-h-0 flex-1 overflow-y-auto pb-4"><GapList rows={rows} /></div></>)
   }
   const subject = filter.subject
   const B = subject === 'buildings' ? records.buildings.filter((b) => matchBuilding(b, filter)) : []
@@ -168,6 +171,10 @@ function KpiPanel() {
     return [...m.entries()].sort((a, b) => b[1] - a[1]).slice(0, 3)
   })()
   const reviewIds = filter.review ? records.review.filter((r) => r.status === 'pending' && (!filter.street || r.street === filter.street) && r.id != null).map((r) => r.id as number) : []
+  // D71: the listed findings a work order can be made for (buildings not in / different from the register, poles and
+  // streetlights not in the register); everything else is skipped in the preview
+  const woItems = filter.review ? [] : subject === 'buildings' ? B.filter((b) => woKinds(b).length).map((b) => ({ object_type: 'building' as const, object_id: b.id }))
+    : subject === 'assets' ? A.filter((a) => a.register?.status === 'unrecorded_asset').map((a) => ({ object_type: 'asset' as const, object_id: a.id })) : []
   return (
     <>
       <PanelHead eyebrow={filter.review ? 'Review queue' : 'Finding'} title={title} sub={sub} />
@@ -178,6 +185,7 @@ function KpiPanel() {
           </button>
         </div>
       )}
+      {woItems.length > 0 && <div className="px-5 pb-2"><BulkButton area={area} label={title} items={woItems} /></div>}
       {byStreet.length > 0 && kpi && NOUN[kpi] && (
         <ul className="pb-2">
           {byStreet.map(([s, n]) => (

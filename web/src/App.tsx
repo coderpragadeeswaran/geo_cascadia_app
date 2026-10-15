@@ -23,6 +23,7 @@ const TrustPage = lazy(() => import('@/pages/Trust'))
 const JobsPage = lazy(() => import('@/pages/Jobs'))
 const SettingsPage = lazy(() => import('@/pages/Settings'))
 const AuditPage = lazy(() => import('@/pages/Audit'))
+const WorkOrdersPage = lazy(() => import('@/pages/WorkOrders'))
 const FieldApp = lazy(() => import('@/pages/Field'))
 
 /** Maps JS channel. 'quarterly' (stable): deck.gl 9.4 interleaved rendering draws nothing on weekly 3.66 (checked 2026-09-25). */
@@ -106,10 +107,10 @@ function Pages() {
   const can = useCan()
   if (page === 'explore') return null
   // D69: a page the role may not open says so (with the API's own answer); the API refuses it either way
-  const allowed = { review: can.review, hood: can.hood, trust: can.trust, jobs: can.jobs, settings: can.settings, audit: can.audit }[page]
+  const allowed = { review: can.review, hood: can.hood, trust: can.trust, jobs: can.jobs, settings: can.settings, audit: can.audit, workorders: can.workorders }[page]
   if (!allowed) return <div className="surface absolute inset-0 z-40"><NotAllowed page={page} /></div>
   const P = page === 'review' ? ReviewPage : page === 'hood' ? HoodPage : page === 'trust' ? TrustPage : page === 'settings' ? SettingsPage
-    : page === 'audit' ? AuditPage : JobsPage
+    : page === 'audit' ? AuditPage : page === 'workorders' ? WorkOrdersPage : JobsPage
   return (
     <div className={see ? 'pointer-events-none absolute inset-0 z-40' : 'surface absolute inset-0 z-40'}>
       <Suspense fallback={<p className="t-small ink3 p-10">Loading…</p>}><P /></Suspense>
@@ -134,9 +135,9 @@ function SessionEffects() {
 
 const PROBE: Record<string, (area: string | null) => string> = {
   jobs: () => '/jobs', settings: () => '/org', review: () => '/review?page_size=1',
-  hood: (a) => `/areas/${a ?? 'ward29'}/hood`, trust: () => '/trust', audit: () => '/audit?page_size=1',
+  hood: (a) => `/areas/${a ?? 'ward29'}/hood`, trust: () => '/trust', audit: () => '/audit?page_size=1', workorders: () => '/workorders?page_size=1',
 }
-const PAGE_NAME: Record<string, string> = { jobs: 'Jobs', settings: 'Settings', review: 'Review', hood: 'Under the hood', trust: 'Trust', audit: 'Audit' }
+const PAGE_NAME: Record<string, string> = { jobs: 'Jobs', settings: 'Settings', review: 'Review', hood: 'Under the hood', trust: 'Trust', audit: 'Audit', workorders: 'Work orders' }
 
 /** D69: "not allowed" — shows the API's own refusal for this page, so the message is the rule that is enforced */
 function NotAllowed({ page }: { page: string }) {

@@ -127,7 +127,11 @@ export interface LayerCtx {
   overtureMissed?: { polygon: Position[]; reason: string; visible: boolean }[] | null
   /** D27: the selected building's predicted position (point + uncertainty radius in metres, null = not estimated) */
   predicted?: { position: Position; radius_m: number | null } | null
+  /** D71: open work orders of the area (layer "Open work orders", off by default) */
+  workOrders?: WoMark[] | null
 }
+/** D71: one open work order on the map: coloured by department, a ring when overdue; a click opens it */
+export interface WoMark { lat: number; lon: number; wo: { id: number; number: string; department: string; overdue: boolean; title: string } }
 
 const dash = new PathStyleExtension({ dash: true })
 const hatch = new FillStyleExtension({ pattern: true })
@@ -383,6 +387,19 @@ export function buildLayers(ctx: LayerCtx): Layer[] {
       getFillColor: (d) => rgba(d.reason === 'overture_only' ? c.noRecord : c.ink3, d.visible ? (night ? 40 : 30) : 12),
       getLineColor: (d) => rgba(d.reason === 'overture_only' ? c.noRecord : c.ink2, d.visible ? 220 : 110), extruded: false,
       extensions: [dash], ...({ getDashArray: [4, 3], dashJustified: true } as object), updateTriggers: { getFillColor: mode, getLineColor: mode } }))
+  }
+  // ---------------------------------------------------------------- D71: open work orders (department colour; ring = overdue)
+  if (ctx.workOrders?.length) {
+    const dept = (d: WoMark) => rgba(d.wo.department === 'revenue' ? c.noRecord : d.wo.department === 'electrical' ? (night ? c.sodiumGlow : c.sodium) : c.discrepancy, 245)
+    const vis = !!on.workOrders && band !== 'city'
+    L.push(
+      new ScatterplotLayer<WoMark>({ id: 'wo-overdue', visible: vis, data: ctx.workOrders.filter((d) => d.wo.overdue), getPosition: (d) => [d.lon, d.lat],
+        radiusUnits: 'pixels', getRadius: near ? 15 : 12, filled: false, stroked: true, lineWidthUnits: 'pixels', getLineWidth: 2.4,
+        getLineColor: rgba(c.noRecord, 255), updateTriggers: { getRadius: band, getLineColor: mode } }),
+      new ScatterplotLayer<WoMark>({ id: 'wo-dot', visible: vis, data: ctx.workOrders, getPosition: (d) => [d.lon, d.lat], radiusUnits: 'pixels',
+        getRadius: near ? 8 : 6, filled: true, getFillColor: dept, stroked: true, lineWidthUnits: 'pixels', getLineWidth: 2,
+        getLineColor: rgba(c.bg0, 255), pickable: true, updateTriggers: { getRadius: band, getFillColor: mode, getLineColor: mode } }),
+    )
   }
   // ---------------------------------------------------------------- extras 3: OpenStreetMap's shop points while its question is open (every zoom)
   if (ctx.osmPoints?.length) {

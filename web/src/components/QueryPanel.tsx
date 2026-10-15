@@ -17,6 +17,7 @@ import { FindingsTable } from './FindingsTable'
 import { GapList, type Gap } from './GapList'
 import { PanelHead } from './Panel'
 import { WhyEmpty } from './WhyEmpty'
+import { BulkButton } from './WorkOrder'
 
 type Key = 'show' | 'osm' | 'overture' | 'street' | 'use' | 'floors' | 'match_status' | 'discrepancy' | 'ref_flag' | 'group_by' | 'interval_m' | 'reason_has' | 'near_dark_m' | 'priority'
 const SHOW: { v: string; label: string; f: QueryFilters }[] = [
@@ -184,7 +185,9 @@ function NotUnderstood({ q }: { q: QueryResponse }) {
         <p className="t-small mt-1"><span className="ink3">Ignored: </span>{u.ignored.map((x, i) => <span key={i}>{i ? ', ' : ''}<span className="sodium">‘{x}’</span></span>)}</p>
       )}
       {u.synonyms.length > 0 && <p className="t-small ink3 mt-1">Read {u.synonyms.map((s) => `“${s.from}” as “${s.to}”`).join(', ')}.</p>}
-      {!nothing && (
+      {u.removed?.length ? (
+        <p className="t-small mt-2 border-l-2 pl-2 ink2" style={{ borderColor: 'var(--ns-sodium)' }}>{[...new Set(u.removed.map((r) => r.note))].join(' ')} Nothing is shown for this question.</p>
+      ) : !nothing && (
         <button className="btn btn-sodium mt-2" onClick={() => setQuery({ ...q, accepted: true })}>
           {q.total == null ? 'Show what I understood' : `Show the ${plural(q.total, nounOf(q, 1), nounOf(q, 2))} for what I understood`}
         </button>
@@ -245,6 +248,7 @@ export function QueryPanel() {
               <p className="text-[17px]">{q.total == null ? <>Not computed</> : q.total === 0 ? <>No {many} match — here is why</> : q.groups
                 ? <><span className="t-data text-[15.5px]">{fmt.format(q.total)}</span> {noun(q.total, 'building')} on {plural(q.groups.length, 'street')}</>
                 : <><span className="t-data text-[15.5px]">{fmt.format(q.total)}</span> {nounOf(q, q.total)}</>}</p>
+              {!!q.total && !q.groups && <QueryBulk q={q} />}
               {q.intent === 'review' && !!q.total && (
                 <button className="btn btn-sodium" disabled={offline || !reviewIds.length} title={offline ? 'The database can’t be reached: review is read-only for now' : undefined}
                   onClick={() => sendToReview({ area: q.area, ids: reviewIds, label: q.text })}><Inbox /> {offline ? 'Offline — read-only' : `Send ${fmt.format(reviewIds.length)} to Review`}</button>
@@ -271,6 +275,18 @@ export function QueryPanel() {
       </div>
     </>
   )
+}
+
+/** D71: "Create work orders for these N" for a question's answer (buildings, poles / streetlights, stored dark stretches,
+ *  review items' objects); the preview says what would be created and what is skipped */
+function QueryBulk({ q }: { q: QueryResponse }) {
+  const rows = (q.rows ?? []) as unknown as { id: string; item_type?: string; ref_id?: string; computed?: boolean }[]
+  const items = q.intent === 'buildings' ? rows.map((r) => ({ object_type: 'building' as const, object_id: r.id }))
+    : q.intent === 'assets' ? rows.map((r) => ({ object_type: 'asset' as const, object_id: r.id }))
+      : q.intent === 'streetlight_gaps' ? rows.filter((r) => !r.computed).map((r) => ({ object_type: 'dark_stretch' as const, object_id: r.id }))
+        : q.intent === 'review' ? rows.filter((r) => r.ref_id).map((r) => ({ object_type: (r.item_type === 'asset' ? 'asset' : 'building') as 'asset' | 'building', object_id: r.ref_id! }))
+          : []
+  return <BulkButton area={q.area} label={q.text} items={items} />
 }
 
 /** grouped answer ("… by street"): one chart; clicking a bar zooms the map to that street (§10 test 4) */

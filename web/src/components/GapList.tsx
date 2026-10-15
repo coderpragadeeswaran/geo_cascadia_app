@@ -14,6 +14,7 @@ import { useUi } from '@/store/ui'
 import { OldImagery } from './EvidenceDrawer'
 import { LampRecall } from './LampRecall'
 import { Fact, HowWeKnow } from './HowWeKnow'
+import { StretchOrder } from './WorkOrder'
 
 export type Gap = Pick<GapRow, 'id' | 'street' | 'length_m' | 'gap_type' | 'poles_inside' | 'display_mode' | 'along_road_m' | 'length_differs' | 'note' | 'priority' | 'priority_score' | 'priority_reason' | 'priority_points' | 'priority_road'> & Partial<Pick<GapProps, 'lit_cameras_inside' | 'longest_dark_along_road_m' | 'interval_m'>> & { computed?: boolean }
 
@@ -94,6 +95,7 @@ export function GapList({ rows }: { rows: Gap[] }) {
                 {on && <p className="t-small mt-1 ink3">Shown on the map · click again or press Esc to clear</p>}
               </button>
               {on && <div className="mt-2"><OldImagery k={`gap:${g.id}`} /></div>}
+              {!g.computed && <StretchOrder id={g.id} />}
               <GapHow g={g} />
             </li>
           )

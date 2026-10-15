@@ -16,7 +16,7 @@ router = APIRouter(tags=["audit"])
 IST = timezone(timedelta(hours=5, minutes=30))          # the corporation's day boundaries for the date filter
 LIST_COLS = audit.COLS + ("row_hash", "is_test")
 CSV_MAX = 50000
-OPEN_KINDS = ("building", "asset", "unmapped", "evidence_photo", "review_item")
+OPEN_KINDS = ("building", "asset", "unmapped", "evidence_photo", "review_item", "work_order")
 
 
 def _pool(request):
@@ -180,7 +180,7 @@ def audit_verify(request: Request):
 
 
 class OpenIn(BaseModel):
-    kind: str = Field(description="building | asset | unmapped | evidence_photo | review_item")
+    kind: str = Field(description="building | asset | unmapped | evidence_photo | review_item | work_order")
     area: Optional[str] = Field(None, max_length=80, description="area slug (not needed for a review item)")
     id: str = Field(max_length=80, description="the object's id (review item: its number)")
     of: Optional[str] = Field(None, description="evidence_photo: building | asset | unmapped")
@@ -200,6 +200,12 @@ def audit_open(body: OpenIn, request: Request):
         audit.note(request, object_type="review_item", object_id=body.id)
         auth.need_item(request, int(body.id))
         return {"offline": False, "logged": True}
+    if body.kind == "work_order":                             # D71: checked like reading the order
+        if not body.id.isdigit():
+            raise HTTPException(422, "a work order id is a number")
+        from .workorders import need_wo
+        need_wo(request, int(body.id))
+        return {"offline": False, "logged": True}
     if not body.area:
         raise HTTPException(422, "area is required")
     kind = body.of if body.kind == "evidence_photo" else body.kind
@@ -208,7 +214,7 @@ def audit_open(body: OpenIn, request: Request):
     audit.note(request, object_type=body.kind, object_id=body.id, area=body.area,
                **({"of": kind, "photo": body.photo} if body.kind == "evidence_photo" else {}))
     if p.role == "field":
-        if (kind, body.area, body.id) not in auth.assigned(request, p):
+        if (kind, body.area, body.id) not in auth.field_objects(request, p):
             raise auth.forbidden("Field users see only the review items assigned to them.")
     elif not auth.can_area(request, p, body.area):
         raise auth.forbidden(auth.outside(p))

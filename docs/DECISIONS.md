@@ -2696,3 +2696,34 @@ Details, numbers, limits and files: explainer 08, D69 entry.
   checklist `docs/MANUAL_CHECK_UPDATES_3.md` in the repo; CLAUDE.md: every change updates its own section.
 
 Details, numbers, limits and files: explainer 08, D70 entry.
+
+- **The log records its own change** (added with D71): one row (#797) by actor "system", action "audit rows marked as
+  test" (`audit.mark_test`): 88 rows marked (36 test client + 52 in the window 15 Oct 08:08:00–08:09:17 India time),
+  "trigger paused for one statement" (and migration 015's own 486-row statement). `tools/audit_record_marking.py`, runs
+  once; chain intact before (796) and after (797). Visible to every Head office.
+
+## 2026-10-15 — work orders and the notice list (branch workorders, test copy)
+
+### D71. Work orders (Revenue / Electrical / Town Planning), field visits with a photo, the Revenue notice list; removed-feature words apply nothing
+- **Part 1:** words of features taken out of the app (`overture`, `foursquare` — D69; `projection`, `projected` — D59)
+  are always unknown: "partly understood", the ignored phrase keeps its glue ("not in overture"), the reason is shown,
+  and nothing is applied (no rows / count / funnel; no "Show … for what I understood"). Per D17.
+- **Departments** in `data/org/departments.json` (editable; names to confirm with the corporation): Revenue (register
+  findings, 7 days, notice + 15-day objection), Engineering – Electrical (dark stretches, poles / streetlights not in the
+  register, 14 days, fixed), Town Planning (optional, extra floor / use change, 14 days, closed after the visit).
+- **Work orders** (migration 016): WO-<zone letter>-NNNN per corporation; one open order per object; statuses Open →
+  Assigned → Visited → Notice drafted (Revenue) / Fixed (Electrical) → Closed, + No issue found; **Overdue computed, never
+  stored**; any other step 409. Priority = review priority (1–2 High, 3–4 Medium, 5–6 Low; else severity) or the dark
+  stretch's lighting priority.
+- **Who:** Head office any zone of its corporation, Zonal office its zone: create (drawer, dark-stretch list, bulk with a
+  preview), assign to a Field user of the zone, due date, move on, notice list + PDF / Excel. Field: only its own orders;
+  the visit (result, note, **photo required**, GPS optional) only by the assignee; it opens the order's building / pole
+  photo (`auth.field_objects`), never the notice list or owner names. Every action is one audit row.
+- **Notice list** per zone: Revenue + Visited + confirmed; notice no. RN-<zone>-<year>-NNNN (proposed until drafted),
+  assessment no. from the synthetic register, objection due = notice date + 15; exports headed "Draft — for officer
+  review. Register data is synthetic (demo)."
+- **Map:** layer "Open work orders" (off by default), department colours, red ring = overdue.
+- **Demo:** 9 Ward 29 orders WO-N-0001…0009 (`tools/seed_workorders_demo.py`, flagged demo, not test; WO-N-0006's dates
+  moved 10 days back to show Overdue).
+
+Details, numbers, limits and files: explainer 08, D71 entry.

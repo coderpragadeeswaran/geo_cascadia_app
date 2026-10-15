@@ -319,7 +319,7 @@ def can_area(request: Request, p: Principal, slug) -> bool:
 
 def visible_slugs(request: Request, p: Principal, slugs):
     if p.role == "field":
-        return sorted({a for (_, a, _) in assigned(request, p)} & set(slugs))
+        return sorted({a for (_, a, _) in field_objects(request, p)} & set(slugs))
     return [s for s in slugs if can_area(request, p, s)]
 
 
@@ -333,6 +333,26 @@ def assigned(request: Request, p: Principal):
             rows = c.execute("""select r.item_type, a.slug, r.ref_id, r.id from review_items r join areas a on a.id = r.area_id
                                 where r.assigned_to = %s""", (p.id,)).fetchall()
         got = request.state.assigned = {(t, a, ref): i for t, a, ref, i in rows}
+    return got
+
+
+def field_objects(request: Request, p: Principal):
+    """field: the objects it may open (photo, drawer): those of its assigned review items, plus (D71) the buildings and
+    poles / streetlights of the work orders assigned to it. {(kind, area slug, object id): source}. Review lists still use
+    `assigned` (review items only)."""
+    got = getattr(request.state, "field_objects", None)
+    if got is None:
+        got = {k: ("review", v) for k, v in assigned(request, p).items()}
+        D = request.app.state.data
+        try:
+            with D.pool.connection() as c:
+                rows = c.execute("""select object_type, area_slug, object_id, id from work_orders where assigned_to = %s
+                                    and object_type in ('building', 'asset')""", (p.id,)).fetchall()
+        except Exception:                                   # noqa: BLE001 - before migration 016: review items only
+            rows = []
+        for t, a, ref, i in rows:
+            got.setdefault((t, a, ref), ("work_order", i))
+        request.state.field_objects = got
     return got
 
 
@@ -410,6 +430,11 @@ JOBS = Rule(HO, why="Only Head office can see and start analyses (Jobs).")
 REPORT = Rule(HZ, area="slug", offline=True, why="Field users can't download reports.")
 REVIEW_ITEM = Rule(HZF, why="")          # checked in the handler (need_item)
 AUDIT = Rule(HZ, why="Field users can't open the Audit log.")
+# D71: work orders. Lists and one order: every role (Field only its own, checked in the handlers); creating, assigning,
+# moving on and the notice list: Head office (its corporation) and Zonal office (its zone); the visit: Field only.
+WO_ANY = Rule(HZF)
+WO_EDIT = Rule(HZ, why="Only Head office and Zonal office create and manage work orders.")
+WO_NOTICES = Rule(HZ, why="Field users can't open the notice list.")
 
 
 def _view_obj(kind):
@@ -469,6 +494,15 @@ POLICY = {
     ("GET", "/audit"): AUDIT, ("GET", "/audit/options"): AUDIT, ("GET", "/audit/export.csv"): AUDIT,
     ("POST", "/audit/verify"): AUDIT,
     ("POST", "/audit/open"): Rule(HZF),                 # "opened an object": checked in the handler like reading it
+    # work orders and the notice list (D71)
+    ("GET", "/workorders/meta"): WO_ANY, ("GET", "/workorders"): WO_ANY, ("GET", "/workorders/{wid}"): WO_ANY,
+    ("GET", "/workorders/{wid}/plan"): WO_ANY, ("GET", "/workorders/{wid}/photo"): WO_ANY,
+    ("GET", "/workorders/map"): Rule(HZ, why="Field users see only the work orders assigned to them."),
+    ("POST", "/workorders"): WO_EDIT, ("POST", "/workorders/bulk"): WO_EDIT, ("POST", "/workorders/{wid}/assign"): WO_EDIT,
+    ("POST", "/workorders/{wid}/status"): WO_EDIT, ("PATCH", "/workorders/{wid}"): WO_EDIT,
+    ("POST", "/workorders/{wid}/visit"): Rule(frozenset({F}), why="Only the Field user the work order is assigned to records the visit."),
+    ("GET", "/workorders/notices"): WO_NOTICES, ("POST", "/workorders/notices/draft"): WO_NOTICES,
+    ("GET", "/workorders/notices.pdf"): WO_NOTICES, ("GET", "/workorders/notices.xlsx"): WO_NOTICES,
     # analyses (Analyse, the cost cap and its approval, the Jobs page)
     ("POST", "/jobs/preview"): JOBS, ("POST", "/jobs/plan-estimate"): JOBS, ("GET", "/jobs/plan-estimate/{key}"): JOBS,
     ("POST", "/jobs"): JOBS, ("GET", "/jobs"): JOBS, ("POST", "/jobs/clear-test"): JOBS, ("GET", "/jobs/{job_id}"): JOBS,
@@ -508,13 +542,13 @@ def guard(request: Request):
         if p.role == "field" and rule.field_obj:
             a_key, kind, id_key = rule.field_obj
             kind = pp.get(kind[1:-1]) if kind.startswith("{") else kind
-            if (kind, pp.get(a_key), pp.get(id_key)) in assigned(request, p):
+            if (kind, pp.get(a_key), pp.get(id_key)) in field_objects(request, p):
                 return
         raise forbidden(rule.why or "your role can't do this.")
     if p.role == "field" and rule.field_obj:            # Field in the role list via field_obj only
         a_key, kind, id_key = rule.field_obj
         kind = pp.get(kind[1:-1]) if kind.startswith("{") else kind
-        if (kind, pp.get(a_key), pp.get(id_key)) not in assigned(request, p):
+        if (kind, pp.get(a_key), pp.get(id_key)) not in field_objects(request, p):
             raise forbidden(rule.why)
         return
     if rule.area and not can_area(request, p, pp.get(rule.area)):

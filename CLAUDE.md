@@ -166,6 +166,9 @@ Map data (D53, migration 008): `map_cities(city, name, box, box_source, osm_snap
   `ST_DWithin`; `backend/app/spatial.py`), applied after QueryEngine
 - Worker: `POST /worker/mapdata {kind: overpass, query} | {kind: microsoft, bbox}` → local / overpass / cache / pending / none
 - `GET /config/public` → `{maps_js_key, map_id}` (browser key only)
+- D71: `/workorders` (list + counts), `/workorders/{id}` (+ `/plan`, `/photo`, `/assign`, `/visit`, `/status`, PATCH due
+  date), `/workorders/bulk` (preview first), `/workorders/map`, `/workorders/notices` (+ `/draft`, `.pdf`, `.xlsx`);
+  departments in `data/org/departments.json`; tables `work_orders`, `work_order_events` (migration 016)
 
 ## 8. Worker (`worker/colab_worker.py`)
 A single Colab cell to paste **after** the owner's existing setup cells (S0 install package, S1a deps, S1b keys → gives `cfg`, `run_area`, `D`).

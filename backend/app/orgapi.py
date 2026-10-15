@@ -115,7 +115,10 @@ def can(p):
             "jobs": r == "head", "review": r in ("head", "zonal", "field"), "assign": r in ("head", "zonal"),
             "hood": r in ("head", "zonal", "offline"), "trust": r in ("head", "zonal", "offline"),
             "reports": r in ("head", "zonal", "offline"), "settings": r == "head", "manage_users": r == "head",
-            "edit_street_names": r == "head", "field_list": r == "field", "audit": r in ("head", "zonal")}
+            "edit_street_names": r == "head", "field_list": r == "field", "audit": r in ("head", "zonal"),
+            # D71: work orders (Field: only its own, and it records visits); the Revenue notice list
+            "workorders": r in ("head", "zonal", "field"), "create_workorders": r in ("head", "zonal"),
+            "notices": r in ("head", "zonal")}
 
 
 # ------------------------------------------------------------------------------------------------ organisation

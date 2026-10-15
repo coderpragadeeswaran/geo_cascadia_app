@@ -1,11 +1,12 @@
 # Manual check — updates after the 11 Oct review (test copy)
 
-Covers everything logged in `docs/explainer/08_updates_3.md` on branch **audit**, plus D67 (docs only, branch
+Covers everything logged in `docs/explainer/08_updates_3.md` on branch **workorders**, plus D67 (docs only, branch
 `sign-link-v2`):
 - **D67** — sign-link study (no app change, docs only; its entry is on branch `sign-link-v2`)
 - **D68** — Overture coverage score + "fresh run" fix (Overture Places matching later removed)
 - **D69** — sign-in and roles: Head office / Zonal office / Field
-- **D70** — audit log, "Show test activity", top-bar fix
+- **D70** — audit log, "Show test activity", top-bar fix (+ the log's own "audit rows marked as test" row, added with D71)
+- **D71** — work orders, field visits, the Revenue notice list, the "Open work orders" map layer; removed-feature words
 
 Fill the **Result** column: `OK`, or `PROBLEM: <what you saw>`. Paste the filled file back.
 
@@ -14,7 +15,9 @@ Fill the **Result** column: `OK`, or `PROBLEM: <what you saw>`. Paste the filled
 ## 0. Before you start
 
 1. In `C:\projects - Copy\geo-cascadia-app`, check the branch:
-   `git branch --show-current` → must say **audit**. The audit branch contains D68 + D69 (roles) + D70 (audit).
+   `git branch --show-current` → must say **workorders**. It contains D68 + D69 (roles) + D70 (audit) + D71 (work orders).
+   If an API or `npm run dev` from an earlier session is still running, stop it first (Ctrl+C in its terminal), so the
+   app runs the new code: D71 needs the database migration 016 (already applied on the test project) and the new API.
 2. Start the app (two terminals):
    ```powershell
    cd "C:\projects - Copy\geo-cascadia-app"
@@ -36,6 +39,8 @@ Fill the **Result** column: `OK`, or `PROBLEM: <what you saw>`. Paste the filled
   **Live 360°** = 1 dynamic Street View panorama (≈ $0.014 list). Each page load with the map = 1 Maps JavaScript map
   load (≈ $0.007 list; Google bills it under Maps, not Street View). About 20 photos + 2 Live 360° + 10 map loads for this
   whole check ≈ $0.24 list; the D60 billing note shows ₹0 billed so far under the monthly free allowance.
+  Section I adds about 6 map loads, 2 evidence photos and 1 Live 360° (optional) ≈ $0.07 list. The D71 screenshots
+  used about 26 Maps JS map loads (≈ $0.18 list) and no Street View photo.
 - **Amazon Nova:** $0. Nothing in this check calls the cloud model (no new analysis is started).
 - **EC2:** $0. Everything runs on the laptop; the AWS server is not used.
 
@@ -95,7 +100,7 @@ Sign in as **commissioner**, area **Ward 29**.
 | C7 | Sign in as **tiruppur.commissioner** → Hood → Coverage | **1 of about 80**; all 79 missed are "Overture only" (OSM had no outlines) | |
 | C8 | Under the Hood → **Signs read** | One line only: "**26 businesses listed in Overture sit inside buildings we analysed, but we did not read their sign.**" | |
 | C9 | Overture Places is **gone**: open the building **OpticCity** (Sathy Main Road, w1252504711) | No "Also in Overture Places" line | |
-| C10 | Ask bar: type "Businesses not in Overture" | No Overture question any more: it is answered as an ordinary building question (chips: commercial buildings, **83** rows); nothing about Overture Places | |
+| C10 | Ask bar: type "Businesses not in Overture" | (changed by D71) "**I understood only part of this question.**" · Ignored: ‘**not in overture**’ · "Comparing businesses with Overture Places was taken out of the app (15 Oct): too few real matches. Nothing is shown for this question." **No** "Show the 83 …" button; nothing on the map or in a list | |
 | C11 | Trust page | **No** Overture Places panel | |
 | C12 | Map footer | Includes "**© Overture Maps Foundation**" | |
 
@@ -157,13 +162,52 @@ Sign in as **commissioner**, Ward 29.
 
 ---
 
+## I. Work orders and the notice list (D71)
+
+Ward 29 has 9 demo work orders (WO-N-0001 … WO-N-0009), all assigned to North Bill Collector 1 (demo). Steps marked
+(changes data) create or change orders: they are written to the audit log like any action.
+
+| # | Do | Expected | Result |
+|---|---|---|---|
+| I1 | Sign in as **commissioner**; look at the rail | A new item **Orders** (clipboard) between Review and Hood | |
+| I2 | Rail → **Orders** | "WORK ORDERS · HEAD OFFICE", title **Work orders**; tiles **9 All · 0 Open · 3 Assigned · 2 Visited · 1 Notice drafted · 1 Fixed · 1 Closed · 1 No issue found · 1 Overdue** (red edge); By department **Revenue · 6, Engineering – Electrical · 3, Town Planning · 0**; By zone **North 9** | |
+| I3 | Same page, first rows of the list | **WO-N-0006** "Register pin about 19 m from the building", 8th Street, Ganapathy, Revenue, Low, **ASSIGNED + OVERDUE**, due **12 Oct 2026** in red; then WO-N-0001 "Building not in the property register", High, Assigned, due 22 Oct 2026 | |
+| I4 | Click the **Overdue** tile; then **Department** = Engineering – Electrical; then **Clear** | Only WO-N-0006; then only WO-N-0007, 0008, 0009; Clear brings back all 9 | |
+| I5 | Click **WO-N-0004** | Detail on the right: "Used as shop / business, register says house", Revenue, Finding "Used differently than recorded", Priority **High** from review priority 2; What to check; a small plan with the pink building; Field visit: Confirmed, North Bill Collector 1 (demo), GPS "not recorded (optional)"; Notice **RN-N-2026-0001**, objection by **30 Oct 2026** (15 days); Next step **Close**; Timeline **Created → Assigned → Field visit recorded (result: confirmed) → Notice drafted** | |
+| I6 | In I5, **Show the field photo** | A generated photo that says "DEMO field photo · WO-N-0004 · generated, not taken on site" (a private, 10-minute link) | |
+| I7 | In I5, **Open on the map** | Explore opens with that building's drawer; its **Work order** section shows WO-N-0004 · NOTICE DRAFTED | |
+| I8 | Sign in as **north.zonal** → Orders | "WORK ORDERS · ZONAL OFFICE"; Zone shows **North** (no zone filter); the same 9 orders | |
+| I9 | As north.zonal, Explore → key number **22 Not in register** → **Create work orders for these 22** | Preview: "**20** new work orders of 22: Revenue 20 · due 22 Oct 2026"; "Skipped: **2** already have an open work order" (WO-N-0001, WO-N-0002); "Assign all to (optional)"; press **Cancel** — nothing is created | |
+| I10 | As north.zonal, Explore → key number **11 Possible dark stretches** | Each stretch card has **+ Work order**, except Sathy Main Road 660 m (shows **WO-N-0007 · ASSIGNED**) and the Ganapathy - Avarampalayam Road stretch (**WO-N-0008 · FIXED**) | |
+| I11 | (changes data) Pick any building marked "Not in the register" without an order (e.g. from I9's list) → drawer → **Work order** → **Create work order** → Department Revenue, Assign to North Bill Collector 1 (demo), due date as offered → **Create** | The Orders page opens on a new **WO-N-0010** (or the next number), Assigned; timeline Created + Assigned | |
+| I12 | Open the same building again → **Create work order** | Not offered: the section shows the open order (one open order per object) | |
+| I13 | Sign in as **north.field1** | "MY WORK"; "**3 site visits to do**" (WO-N-0006 TO VISIT + OVERDUE, WO-N-0001, WO-N-0007; + I11's order if made); the other orders listed with their status; review items below | |
+| I14 | As north.field1, open **WO-N-0006** | Number, OVERDUE, title, "What to check" ("Is the register's location for this property wrong?…"), the evidence photo (1 Street View image), a small plan, the form: Confirmed / Not found / Different, note, **Add photo (required)**, **Add my location** | |
+| I15 | Choose **Confirmed**, press **Mark visited** without a photo | "**A photo is required to mark it Visited.**" — nothing saved | |
+| I16 | (changes data) Add any photo (JPEG/PNG), note "checked", **Mark visited** | "You recorded: **Confirmed**"; back on the list it shows VISITED. "Add my location" on http://localhost says a location only where the browser allows it (optional) | |
+| I17 | As north.field1, look for any owner name, or open `http://localhost:8000/workorders/notices` | No "Owner …" anywhere; the address answers 403 "Not allowed: Field users can't open the notice list." | |
+| I18 | Phone size (DevTools 390×844) on the Field list and an order | Readable, buttons tappable, nothing cut off | |
+| I19 | Sign in as **north.zonal** → Orders → **Notice list** | Banner "**Draft — for officer review. Register data is synthetic (demo).**"; Ready to draft · **2** (3 if I16 was done): **RN-N-2026-0002 (proposed) · WO-N-0002**, new (not in the register), 2nd Street, Gandhi Nagar, "Building not in the property register", objection **30 Oct 2026**; **RN-N-2026-0003 · WO-N-0003**, assessment **7/213**, 4th Street, Tatabad / Vinobaji Street, "2 floors seen, 1 in the register" | |
+| I20 | **Drafted** | RN-N-2026-0001 · WO-N-0004, assessment 3/323, 8th Street, Ganapathy, objection 30 Oct 2026 | |
+| I21 | **PDF** and **Excel** | Files `notice_list_ccmc_north_ready_<date>.pdf / .xlsx`; first line "Draft — for officer review. Register data is synthetic (demo)."; the same rows; Evidence links open the order in the app; no owner column | |
+| I22 | (changes data) **Draft notices** → "Yes, draft" | "Drafted 2 notices dated <today>; objection by <today + 15 days>"; they move to Drafted with their numbers; WO-N-0002 / 0003 now "Notice drafted" | |
+| I23 | Orders → WO-N-0008 (Fixed) | Next step **Close**; there is no "Draft notice" for Electrical | |
+| I24 | Explore → Layers → **Open work orders** (off by default) → zoom to 8th Street, Ganapathy | Pink dots (Revenue) with a **red ring** on WO-N-0006 (overdue), orange (Electrical) on Sathy Main Road; a click on a dot opens the order | |
+| I25 | Rail → **Audit** (commissioner), Action = "Work order: create" / "Notices: download" / "Work order: field visit" | Plain rows, e.g. "north.zonal created work order: WO-N-0001 (Building on 8th Street, Ganapathy), Ward 29, Coimbatore", "north.field1 recorded the field visit (confirmed) for: …", "north.zonal downloaded the notice list (Excel): North zone"; your actions from I11–I22 appear | |
+| I26 | Audit → Action = "audit rows marked as test" (commissioner) | One row: "**system** marked 88 audit rows as test (trigger paused for one statement)"; as north.zonal it is not shown | |
+| I27 | Audit → **Check log integrity** | "Intact: N entries checked." | |
+| I28 | Open `data\org\departments.json` | Revenue (7 days), Engineering – Electrical (14 days), Town Planning (optional); "CONFIRM THEM WITH THE CORPORATION" in the note | |
+
+---
+
 ## H. Not visible in the app (check the docs only)
 
 | # | Do | Expected | Result |
 |---|---|---|---|
-| H1 | Open `docs\explainer\08_updates_3.md` (branch audit) | Entries D68, D69, D70 (D67 is mentioned as being on branch sign-link-v2); `07_updates_2.md` unchanged | |
+| H1 | Open `docs\explainer\08_updates_3.md` (branch workorders) | Entries D68, D69, D70, D71 (D67 is mentioned as being on branch sign-link-v2); `07_updates_2.md` unchanged | |
 | H2 | Run `git show sign-link-v2:docs/explainer/08_updates_3.md` and read the D67 entry | "S1 not applied; S0 kept"; S0 accuracy **23 of 31 (74%, Ward 29 test), 14 of 19 (74%, Trichy)**; savitha link correct, the Best-photo box choice is the separate issue | |
-| H3 | `docs\DECISIONS.md`, last entry | D70: audit log (append-only, hash chain), what is logged, the Audit page, test activity hidden by default | |
+| H3 | `docs\DECISIONS.md`, last entries | D70: audit log (append-only, hash chain), what is logged, the Audit page, test activity hidden by default, + the "log records its own change" line; **D71**: work orders, departments, statuses, notice list, removed-feature words | |
+| H4 | `docs\explainer\08_updates_3.md`, D70 entry end and D71 entry | "The log records its own change" (row #797, 88 rows, 08:08:00–08:09:17, trigger paused for one statement); D71 with the demo table, the notice-list example and the limits | |
 
 ---
 
