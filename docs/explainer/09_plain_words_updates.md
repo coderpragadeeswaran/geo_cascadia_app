@@ -1,7 +1,7 @@
 # GEO-CASCADIA explainer · 09 — What changed after the 11 Oct review, in plain words
 
 **What's in this file**
-- Everything added after the 11 Oct review (D67 to D74), explained without formulas: what each part does, one real
+- Everything added after the 11 Oct review (D67 to D75), explained without formulas: what each part does, one real
   example from Ward 29, where its data comes from, and **who owns an error** when something is wrong.
 - The detailed log, with every number, check and file, is [08 Updates, part 3](08_updates_3.md).
 
@@ -13,6 +13,7 @@
 - **OpenCity** — a ward boundary in the OpenCity ward map is wrong.
 - **Google** — Street View has no photo, an old photo, or one that no longer exists.
 - **The register** — the property / streetlight register is wrong (in this project it is **synthetic demo data**).
+- **The phone** — the field person's phone reports a wrong location or has a wrong clock (D75).
 
 ---
 
@@ -148,12 +149,52 @@ this stretch since the last survey"; Coimbatore Commissioner approved it.
 **Who owns an error.** A wrong street name: **OSM** (a lane with no name there shows as "Unnamed road"). A request refused
 although the street is in the zone: **OpenCity** (the zone outline) or **our rules**.
 
+## 10. The field app on the phone, HTTPS, the version stamp, demo photos (D75)
+
+**What it does.**
+- **The field app** is a short phone flow: a list of my jobs (nearest or oldest first), then for one job its photo and
+  one plain question, three big answers (**Yes / No / Not sure**), an optional note and photo from the phone's camera,
+  and a last check before **Send**. No work-order numbers, owner names or technical text.
+- **On site or off site.** When the person answers, the phone gives its location. If it is within **50 m** of the
+  building (or pole, or dark stretch), the answer is marked **"Answered on site ✓"**; farther, or with no location, it
+  is **"Answered off site"** and still saved. The zonal office and Head office see this on the work order and in the
+  audit log. It is a flag for the office, not a refusal.
+- **The person's own photo** is made small on the phone (at most 1280 pixels, 400 KB) and kept privately; only the
+  zone office, Head office and the person who took it can open it. Its hidden details (where the phone was, which
+  phone) are removed; only the time it was taken is kept. It is not a Google photo, so keeping it is allowed.
+- **No signal?** The answer waits on the phone ("Waiting to send (1)") and goes by itself when the network is back.
+- **The app can be added to the phone's home screen** ("My jobs").
+- **HTTPS.** The phone gives its location only to a secure (https) address. On the laptop, `npm run dev:https` serves
+  the app securely on the Wi-Fi so a phone can use it (docs/HTTPS_LOCAL.md). For the live server everything is
+  written down and ready, but not switched on (docs/HTTPS_LIVE_NOTES.md).
+- **Version stamp.** The account menu has "About this build" (version, code version, when it was built, the date of the
+  area's data); every PDF page and the Excel file carry the same line. If the code version can't be read, the app
+  refuses to build or start instead of saying "unknown".
+- **Demo photos.** The demo now shows Street View photos, counted by the server: at most 40 per demo visit and 300 a day
+  for all demo visits together (the day starts at midnight India time). After that the photo box says "Demo photo limit
+  reached — sign in for full access." The 360° view stays off in the demo. Head office sees today's demo count in Under
+  the Hood.
+- **Confirm ward** is now one list for the zonal office, "Confirm ward (N)", with a ward button on each row and "same
+  ward for the selected ones". Each choice is written in the audit log.
+
+**Ward 29 example.** WO-N-0012, "Building not in the property register" on 4th Street, Tatabad / Vinobaji Street: North
+Bill Collector 1 answered **Yes**, standing at the building — "Answered on site ✓ (0 m)". WO-N-0013 on 2nd Street, Gandhi
+Nagar was answered **No** from 281 m away — "Answered off site". On Sathy Main Road, WO-N-0030 and WO-N-0031 (on the
+Ward 29 / Ward 30 border) were given Ward 29 together in one click.
+
+**Data.** The phone's location and photo, the building outlines and dark-stretch lines (OpenStreetMap, the analysis),
+the ward boundaries (OpenCity), Google Street View (live, never stored).
+
+**Who owns an error.** "Off site" although the person stood there: **the phone** (a poor location fix, indoors or under
+trees) or **our rules** (the 50 m distance). A wrong photo time: **the phone's clock**. A demo photo missing: **our
+rules** (the caps) or **Google** (no photo there).
+
 ---
 
 ## Still to do
 
-- **A.** The field app as a proper phone app (works with poor network), the app served over **HTTPS** (needed for "Where
-  am I?" on the phone), and a **version stamp** on every page and report.
+- **A.** Done in D75 for the laptop (field app, HTTPS on the Wi-Fi, version stamp). Still to do: switch on HTTPS on the
+  live server (prepared) and try the field app on a real phone.
 - **B.** **Tamil / English** throughout (the switch is already on the front page), and a link to the corporation's
   **OGC GIS** service (map layers other GIS tools can read).
 - **C.** An **AI agent** that answers questions or prepares work, only if time allows.

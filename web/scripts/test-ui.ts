@@ -12,6 +12,11 @@ import { gapListOpen, panelOf } from '../src/store/ui'
 import { CLS_LETTER, isDrawnTarget, tagBoxes } from '../src/lib/photoTags'
 import { answerOf, correctable, outcomeLine, reviewerSays, reviewQuestions } from '../src/lib/reviewQuestions'
 import { swapNote, swapOf, swapWhen, showsBoxes, shownView, SAME_NOTE } from '../src/lib/photoSwap'
+import { ApiError } from '../src/api/client'
+import { commonWards } from '../src/api/workorders'
+import { flushQueue, memoryStore, retryable, sendOrQueue, type QueuedVisit } from '../src/lib/visitQueue'
+import { exifDateTime, fitSize, PHOTO_MAX_BYTES, PHOTO_MAX_PX } from '../src/lib/photoResize'
+import { chipOf, metres, sortJobs } from '../src/lib/fieldJobs'
 
 let n = 0
 const t = (name: string, fn: () => void) => { fn(); n++; console.log('ok', name) }
@@ -360,5 +365,92 @@ await (async () => {
   assert.equal((body! as FormData).get('note'), null); assert.equal((body! as FormData).get('corrected'), null)
 })()
 n++; console.log('ok ui-polish-2 (D59): a No sends its own note and the right value; the appeal box text still never goes with Yes / No')
+
+// ------------------------------------------------------------------------------------------------ D75: the field app
+t('D75: the photo is drawn at most 1280 px on its longer side, never enlarged', () => {
+  assert.equal(PHOTO_MAX_PX, 1280); assert.equal(PHOTO_MAX_BYTES, 400 * 1024)
+  assert.deepEqual(fitSize(4000, 3000), { w: 1280, h: 960 })
+  assert.deepEqual(fitSize(3000, 4000), { w: 960, h: 1280 })
+  assert.deepEqual(fitSize(800, 600), { w: 800, h: 600 })
+})
+
+/** a minimal JPEG head: SOI + APP1 Exif (TIFF in either byte order) with IFD0 -> Exif IFD -> DateTimeOriginal */
+function exifJpeg(time: string, le = true): ArrayBuffer {
+  const u16 = (v: number) => (le ? [v & 255, v >> 8] : [v >> 8, v & 255])
+  const u32 = (v: number) => (le ? [v & 255, (v >> 8) & 255, (v >> 16) & 255, v >>> 24] : [v >>> 24, (v >> 16) & 255, (v >> 8) & 255, v & 255])
+  const tiff: number[] = [...(le ? [0x49, 0x49] : [0x4d, 0x4d]), ...u16(42), ...u32(8)]
+  tiff.push(...u16(1), ...u16(0x8769), ...u16(4), ...u32(1), ...u32(26), ...u32(0))       // IFD0 at 8: one entry -> Exif IFD at 26
+  tiff.push(...u16(1), ...u16(0x9003), ...u16(2), ...u32(20), ...u32(44), ...u32(0))     // Exif IFD at 26: DateTimeOriginal at 44
+  tiff.push(...[...time].map((c) => c.charCodeAt(0)), 0)
+  const app1 = [0x45, 0x78, 0x69, 0x66, 0, 0, ...tiff]
+  const len = app1.length + 2
+  return new Uint8Array([0xff, 0xd8, 0xff, 0xe1, len >> 8, len & 255, ...app1, 0xff, 0xda, 0, 2]).buffer
+}
+
+t('D75: the time the photo was taken is read from its EXIF (both byte orders); none without EXIF', () => {
+  assert.equal(exifDateTime(exifJpeg('2026:10:16 09:41:05')), '2026-10-16T09:41:05')
+  assert.equal(exifDateTime(exifJpeg('2026:01:02 03:04:05', false)), '2026-01-02T03:04:05')
+  assert.equal(exifDateTime(new Uint8Array([0xff, 0xd8, 0xff, 0xda, 0, 2]).buffer), null)
+  assert.equal(exifDateTime(new Uint8Array([0x89, 0x50, 0x4e, 0x47]).buffer), null)            // a PNG
+})
+
+t('D75: my jobs: oldest first by assignment; nearest first by distance (without a location: oldest)', () => {
+  const w = (id: number, lat: number, at: string) => ({ id, lat, lon: 76.97, assigned_at: at, created_at: at })
+  const rows = [w(1, 11.0400, '2026-10-14T10:00:00Z'), w(2, 11.0310, '2026-10-15T10:00:00Z'), w(3, 11.0350, '2026-10-13T10:00:00Z')]
+  assert.deepEqual(sortJobs(rows, 'oldest', null).map((x) => x.id), [3, 1, 2])
+  assert.deepEqual(sortJobs(rows, 'nearest', { lat: 11.0300, lon: 76.97, accuracy: 5 }).map((x) => x.id), [2, 3, 1])
+  assert.deepEqual(sortJobs(rows, 'nearest', null).map((x) => x.id), [3, 1, 2])
+  assert.ok(Math.abs(metres({ lat: 11, lon: 77 }, { lat: 11.001, lon: 77 }) - 111.2) < 0.5)
+})
+
+t('D75: the status chip of a job', () => {
+  const a = { status: 'assigned' as const, overdue: false, field_result: null, status_label: 'Assigned' }
+  assert.equal(chipOf(a, undefined).text, 'To visit')
+  assert.equal(chipOf({ ...a, overdue: true }, undefined).text, 'Overdue')
+  assert.equal(chipOf(a, { state: 'waiting' }).text, 'Waiting to send')
+  assert.equal(chipOf(a, { state: 'failed' }).text, 'Not sent')
+  assert.equal(chipOf({ ...a, status: 'visited', field_result: 'confirmed', status_label: 'Visited' }, undefined).text, 'Sent')
+})
+
+t('D75: the same ward for the selected orders = the wards all of them offer', () => {
+  const o = (...ids: string[]) => ({ confirm_ward: { kind: 'border' as const, text: '', wards: ids.map((id) => ({ id, number: +id.slice(-2), name: `Ward ${+id.slice(-2)}` })) } })
+  assert.deepEqual(commonWards([o('w29', 'w30'), o('w30', 'w29')]).map((x) => x.id), ['w29', 'w30'])
+  assert.deepEqual(commonWards([o('w29', 'w30'), o('w30', 'w31')]).map((x) => x.id), ['w30'])
+  assert.deepEqual(commonWards([o('w29', 'w30'), o('w31', 'w32')]), [])
+  assert.deepEqual(commonWards([]), [])
+})
+
+await (async () => {
+  // the queue: a network drop keeps the answer on the phone; the next try sends it and empties the queue; a refusal no
+  // resend can fix stops the retries with the server's sentence; another user's answers wait for that user
+  const store = memoryStore()
+  const item = (key: string, woId: number, userId = 7) => ({ key, woId, userId, street: '8th Street', payload: { result: 'confirmed' as const, note: '', photo: null, clientId: key } })
+  let up = false
+  const sent: string[] = []
+  const send = async (v: QueuedVisit) => { if (!up) throw new ApiError('The server isn’t answering. Try again in a moment.', 0); sent.push(v.key) }
+  assert.equal(await sendOrQueue(store, item('a', 1), send), 'queued')
+  assert.equal(await sendOrQueue(store, item('b', 2), send), 'queued')
+  assert.equal(await sendOrQueue(store, item('z', 9, 8), send), 'queued')                 // another user's
+  let r = await flushQueue(store, 7, send)
+  assert.deepEqual(r, { sent: 0, waiting: 2, failed: 0 })                                 // still offline: kept
+  assert.equal((await store.all()).find((v) => v.key === 'a')!.tries, 2)
+  up = true
+  r = await flushQueue(store, 7, send)
+  assert.deepEqual(r, { sent: 2, waiting: 0, failed: 0 }); assert.deepEqual(sent, ['a', 'b'])      // oldest first
+  assert.deepEqual((await store.all()).map((v) => v.key), ['z'])                         // the other user's still waits
+  // a server hiccup (5xx) is retried; a refusal (409: already visited by someone else) is not
+  assert.ok(retryable(new ApiError('x', 503)) && retryable(new ApiError('x', 0)) && retryable(new TypeError('fetch failed')))
+  assert.ok(!retryable(new ApiError('x', 409)) && !retryable(new ApiError('x', 403)))
+  const refuse = async () => { throw new ApiError('This work order is Visited: a visit is recorded only when it is Assigned.', 409) }
+  await store.put({ ...item('c', 3), queuedAt: Date.now(), tries: 1, state: 'waiting' })
+  r = await flushQueue(store, 7, refuse)
+  assert.deepEqual(r, { sent: 0, waiting: 0, failed: 1 })
+  const c = (await store.all()).find((v) => v.key === 'c')!
+  assert.equal(c.state, 'failed'); assert.match(c.message!, /Visited/)
+  // sent at once when the network is up; a refusal is shown at once (not queued)
+  assert.equal(await sendOrQueue(memoryStore(), item('d', 4), async () => undefined), 'sent')
+  await assert.rejects(sendOrQueue(memoryStore(), item('e', 5), refuse), /Visited/)
+})()
+n++; console.log('ok D75: a dropped answer waits on the phone and is resent automatically; refusals stop; per user')
 
 console.log(`${n} UI tests passed`)

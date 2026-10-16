@@ -250,8 +250,7 @@ def test_field_submit_validation(online, free):
                         ({"result": "maybe"}, "Choose an answer")):
         r = post(data)
         assert r.status_code == 422 and words in r.json()["detail"], (data, r.text)
-    r = post({"result": "different", "details": '{"floors": 3}'}, files=False)
-    assert r.status_code == 422 and "photo is required" in r.json()["detail"]
+    # D75: the photo is optional now (test_d75_fieldapp checks a visit without one)
     assert as_(online, HEAD).get(f"/workorders/{w['id']}").json()["status"] == "assigned"      # nothing recorded
     m = mark(online)
     r = post({"result": "different", "note": "private words", "details": '{"floors": 3, "house_to_shop": true, "other": "new gate"}'})

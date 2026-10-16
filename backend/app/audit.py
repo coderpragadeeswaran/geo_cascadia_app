@@ -42,6 +42,8 @@ ACTIONS = {
     ("POST", "/org/zones"): ("settings.zone_add", "zone", None),
     ("PATCH", "/org/zones/{zone_id}"): ("settings.zone_rename", "zone", "zone_id"),
     ("POST", "/workorders/{wid}/ward"): ("workorder.ward", "work_order", "wid"),
+    ("POST", "/workorders/ward-bulk"): ("workorder.ward", "work_order", None),    # D75: one row per order (audit.also)
+    ("POST", "/demo/photo"): ("demo.photo", None, None),           # D75: logged only as "demo.photo_cap", once per session
     ("POST", "/audit/open"): ("object.open", None, None),            # object from the body (the handler notes it)
     ("PATCH", "/review/{item_id}"): ("review.decide", "review_item", "item_id"),
     ("POST", "/review/{item_id}/undo"): ("review.undo", "review_item", "item_id"),
@@ -106,6 +108,7 @@ VERB = {
     "auth.demo": "started a demo session (read only)", "request.create": "requested an analysis of",
     "request.done": "marked done the analysis request for", "settings.zone_add": "added a zone",
     "settings.zone_rename": "renamed a zone", "workorder.ward": "confirmed the ward of",
+    "demo.photo_cap": "reached the demo photo limit", "demo.photo": "asked for a demo photo",
 }
 ACTION_LABEL = {
     "auth.login": "Sign-in", "auth.logout": "Sign-out", "auth.session_expired": "Session expired",
@@ -129,6 +132,7 @@ ACTION_LABEL = {
     "auth.demo": "Demo session", "request.create": "Analysis request", "request.decide": "Analysis request: decision",
     "request.done": "Analysis request: done", "settings.zone_add": "Settings: zone added",
     "settings.zone_rename": "Settings: zone renamed", "workorder.ward": "Work order: ward confirmed",
+    "demo.photo_cap": "Demo: photo limit reached", "demo.photo": "Demo: photo",
 }
 DECISION = {"approve": "approved", "reject": "rejected", "appeal": "sent back"}
 # what a refused request was trying to do (route -> plain words); anything else is named by its method + route
@@ -228,8 +232,14 @@ def note(request, **kw):
 
 
 def skip(request):
-    """this request is not an action to log (e.g. a preview still loading, a dry run)"""
+    """this request is not an action to log (e.g. a preview still loading, a dry run). Rows added with `also` are kept."""
     _state(request)["audit_skip"] = True
+
+
+def also(request, **kw):
+    """D75: one MORE audit row for this request (e.g. one per order of a bulk action), with the same person, address and
+    test flag as the request's own row: action, object_type, object_id, area, result, and anything else as details"""
+    _state(request).setdefault("audit_more", []).append(kw)
 
 
 # ------------------------------------------------------------------------------------------------ the writer
@@ -387,8 +397,7 @@ class AuditMiddleware:
             await self.app(scope, receive, send_)
         finally:
             try:
-                ev = build_event(scope, status["code"])
-                if ev:
+                for ev in build_events(scope, status["code"]):
                     scope["app"].state.audit.record(ev)
             except Exception as e:                               # noqa: BLE001
                 log.error("audit: could not build a row (%s)", type(e).__name__)
@@ -435,6 +444,32 @@ def is_test_request(scope, p=None):
     return False
 
 
+# D74 / D75: the only rows a demo session writes: its start, and once (at most) the demo photo limit
+DEMO_LOGGED = ("auth.demo", "demo.photo_cap")
+
+
+def build_events(scope, code):
+    """the request's own row (unless skipped) and the rows added with `also`"""
+    out = []
+    ev = build_event(scope, code)
+    if ev:
+        out.append(ev)
+    st = scope.get("state") or {}
+    p = st.get("principal")
+    if p is None or getattr(p, "role", None) == "offline" or getattr(p, "demo", False):
+        return out
+    app = scope["app"]
+    client = scope.get("client")
+    for kw in st.get("audit_more") or []:
+        kw = dict(kw)
+        out.append({"action": kw.pop("action"), "who": p, "result": kw.pop("result", None) or result_of(code),
+                    "object_type": kw.pop("object_type", None), "object_id": kw.pop("object_id", None),
+                    "area": kw.pop("area", None), "review_event_id": None,
+                    "client_hash": app.state.audit.address.hash(client[0] if client else None),
+                    "object_corporation": None, "details": kw, "is_test": is_test_request(scope, p)})
+    return out
+
+
 def build_event(scope, code):
     st = scope.get("state") or {}
     if st.get("audit_skip") or scope.get("method") in ("HEAD", "OPTIONS"):
@@ -447,7 +482,7 @@ def build_event(scope, code):
     p = extra.pop("who", None) or st.get("principal")
     if p is not None and getattr(p, "role", None) == "offline":
         return None                                              # database down: nobody is signed in, nothing to write
-    if getattr(p, "demo", False) and (spec or (None,))[0] != "auth.demo":
+    if getattr(p, "demo", False) and extra.get("action", (spec or (None,))[0]) not in DEMO_LOGGED:
         return None                                              # D74: a demo session is logged once, when it starts
     if spec is None:
         if code != 403 or p is None:
@@ -526,9 +561,11 @@ TRY = {"object.open": "tried to open", "review.decide": "tried to decide on", "r
        "workorder.status": "tried to change the status of", "workorder.due": "tried to change the due date of",
        "workorder.route": "tried to send to a zone:",
        "workorder.photo": "tried to open the field photo of", "workorder.notices_draft": "tried to draft notices",
-       "workorder.notices_export": "tried to download the notice list"}
+       "workorder.notices_export": "tried to download the notice list",
+       "demo.photo": "tried to ask for a demo photo (only a demo session does)"}
 WO_STATUS = {"notice_drafted": "drafted the notice for", "fixed": "marked fixed", "closed": "closed",
              "no_issue": "closed (no issue found)"}
+FIELD_WORD = {"confirmed": "yes", "not_found": "no", "unsure": "not sure", "different": "different"}   # D75
 REPORT_FORMAT = {"report.pdf": "PDF", "report.xlsx": "Excel", "report.geojson": "GeoJSON", "report.shp.zip": "Shapefile"}
 
 
@@ -574,8 +611,13 @@ def sentence(r):
     elif a == "workorder.status":
         verb = WO_STATUS.get(d.get("to"), "changed the status of")
     elif a == "workorder.visit":
-        res_word = f" ({d['field_result'].replace('_', ' ')})" if d.get("field_result") else ""
+        res_word = f" ({FIELD_WORD.get(d['field_result'], d['field_result'].replace('_', ' '))})" if d.get("field_result") else ""
         verb = f"recorded the field visit{res_word} for"
+        if "onsite" in d:                                       # D75: the on-site rule's verdict
+            target_tail = (f" — answered on site ({d['onsite_m']} m)" if str(d["onsite"]) == "True"
+                           else f" — answered off site ({d['onsite_m']} m away)" if d.get("onsite_m") is not None
+                           else " — answered off site (no location)")
+            d = {**d, "_tail": target_tail}
     elif a == "workorder.bulk_create":
         n = d.get("count", 0)
         verb = f"created {n} work order{'' if n == 1 else 's'} in"
@@ -596,6 +638,13 @@ def sentence(r):
             d.get("decision"), "decided on the analysis request for")
     elif a == "workorder.ward":
         verb = f"confirmed {d['ward']} for" if d.get("ward") else VERB[a]
+        if d.get("bulk"):
+            d = {**d, "_tail": f" (one of {d['bulk']} confirmed together)"}
+    elif a == "demo.photo_cap":
+        verb = ("reached the demo photo limit for one session; further photos show “Demo photo limit reached”"
+                if d.get("cap") == "session" else
+                "reached the demo photo limit for the day (all demo sessions); further photos show “Demo photo limit reached”")
+        target = ""
     elif a in ("settings.zone_add", "settings.zone_rename") and d.get("zone_name"):
         verb = (f"renamed a zone to {d['zone_name']}" + (f" (was {d['from_name']})" if d.get("from_name") else "")
                 if a == "settings.zone_rename" else f"added the zone {d['zone_name']}")
@@ -608,7 +657,7 @@ def sentence(r):
         target = f"{target} → {d['zone_name']} zone" if target else f"→ {d['zone_name']} zone"
     if a in ("settings.user_create", "settings.user_change") and d.get("target_user"):
         target = d["target_user"]
-    s = f"{who} {verb}" + (f": {target}" if target else "")
+    s = f"{who} {verb}" + (f": {target}" if target else "") + d.get("_tail", "")
     if res == "denied":
         s += " — refused"
     elif res == "failed":

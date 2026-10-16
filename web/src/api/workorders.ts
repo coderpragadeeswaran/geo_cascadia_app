@@ -5,7 +5,8 @@ import { api, API_URL, ApiError, plainError } from './client'
 
 export type WoStatus = 'open' | 'zone' | 'assigned' | 'visited' | 'notice_drafted' | 'fixed' | 'closed' | 'no_issue'
 export type WoObject = 'building' | 'asset' | 'dark_stretch'
-export type WoResult = 'confirmed' | 'not_found' | 'different'
+/** D75: the Field app answers Yes (confirmed) / No (not_found) / Not sure (unsure); 'different' is D72's, on older visits */
+export type WoResult = 'confirmed' | 'not_found' | 'unsure' | 'different'
 export interface Department { id: string; name: string; short: string; kinds: string[]; due_days: number; outcome: 'notice' | 'fixed' | 'none'; optional?: boolean; colour: string; note?: string; objection_days?: number }
 export interface WoMeta {
   departments: Department[]; confirm_with_corporation: boolean; today: string
@@ -26,6 +27,10 @@ export interface WorkOrder {
   field_details: WoDetails | null; field_details_text: string | null; question: string
   field_note: string | null; has_photo: boolean; visited_by: string | null; visited_at: string | null
   gps: { lat: number; lon: number; accuracy_m: number | null } | null
+  /** D75: the on-site rule (the server's ONSITE_M): answered within it of the object, or off site / no location */
+  onsite?: boolean | null; onsite_m?: number | null; onsite_label?: string | null; photo_taken_at?: string | null
+  /** the rule's distance, as the server sets it (the one ONSITE_M) */
+  onsite_rule_m?: number
   notice_no: string | null; notice_date: string | null; objection_due: string | null; closed_at: string | null; demo: boolean
   check: string
   /** geo-admin: the finding's ward; how the order was routed ("auto: Ward 29 · Revenue" | "chosen by …"); why it needs a person */
@@ -50,9 +55,11 @@ export interface Count { id: string; label?: string; name?: string; n: number }
 export interface WoList { total: number; page: number; page_size: number; rows: WorkOrder[]; scope: string; scope_name: string | null
   counts: { total: number; overdue: number; by_status: Count[]; by_department: Count[]; by_zone: Count[]
     /** geo-admin: the zonal office's "Needs a person" list; orders by ward */
-    needs_person?: number; by_ward?: (Count & { number: number })[] } }
+    needs_person?: number; by_ward?: (Count & { number: number })[]
+    /** D75: orders waiting for a person to confirm their ward ("Confirm ward (N)") */
+    confirm_ward?: number } }
 export interface WoFilters { status?: string; department?: string; zone?: string; assignee?: string; overdue?: boolean; area?: string
-  ward?: string; needs_person?: boolean
+  ward?: string; needs_person?: boolean; confirm?: boolean
   object_type?: string; object_id?: string; page?: number; page_size?: number }
 export interface MapOrder { id: number; number: string; department: string; department_name: string; kind_label: string; object_type: WoObject
   object_id: string; street: string | null; lat: number; lon: number; title: string; priority: string; status: WoStatus; status_label: string
@@ -101,19 +108,38 @@ export const assignWo = (id: number, user_id: number | null) => api<WorkOrder>(`
 export const routeWo = (id: number, zone_id: string) => api<WorkOrder>(`/workorders/${id}/zone`, json('POST', { zone_id }))
 /** D74: the ward border rule: the officer picks the finding's ward (one click, logged); the routing rule then runs on it */
 export const confirmWardWo = (id: number, ward_id: string) => api<WorkOrder>(`/workorders/${id}/ward`, json('POST', { ward_id }))
+/** D75: "Confirm ward (N)": the same ward for several orders at once (all or nothing; one audit row per order) */
+export const confirmWardBulk = (ids: number[], ward_id: string) =>
+  api<{ count: number; rows: WorkOrder[] }>('/workorders/ward-bulk', json('POST', { ids, ward_id }))
+/** the wards every selected order offers (the bulk choice); none in common = choose row by row */
+export function commonWards(rows: Pick<WorkOrder, 'confirm_ward'>[]): { id: string; name: string }[] {
+  if (!rows.length) return []
+  const [first, ...rest] = rows.map((w) => w.confirm_ward?.wards ?? [])
+  return first.filter((x) => rest.every((ws) => ws.some((y) => y.id === x.id))).map((x) => ({ id: x.id, name: x.name }))
+}
+
 export const statusWo = (id: number, to: WoAction, note?: string) => api<WorkOrder>(`/workorders/${id}/status`, json('POST', { to, note }))
 export const dueWo = (id: number, due_date: string) => api<WorkOrder>(`/workorders/${id}`, json('PATCH', { due_date }))
 export const draftNotices = (zone: string | null, ids?: number[]) =>
   api<{ drafted: { id: number; work_order: string; notice_no: string }[]; notice_date: string; objection_due: string }>('/workorders/notices/draft', json('POST', { zone, ids }))
 export const woPhoto = (id: number) => api<{ url: string; expires_in: number }>(`/workorders/${id}/photo`)
-export function visitWo(id: number, v: { result: WoResult; note: string; photo: File; gps?: { lat: number; lon: number; accuracy: number | null } | null; details?: WoDetails | null }) {
+/** D75: one field answer as the phone keeps it until it is sent (web/src/lib/visitQueue.ts) */
+export interface VisitPayload {
+  result: WoResult; note: string; photo: Blob | null; photoTakenAt?: string | null
+  gps?: { lat: number; lon: number; accuracy: number | null } | null; details?: WoDetails | null
+  /** the phone's id for this answer: a resend of one that already arrived is answered, not refused */
+  clientId: string
+}
+export function visitWo(id: number, v: VisitPayload) {
   const fd = new FormData()
   fd.set('result', v.result)
+  fd.set('client_id', v.clientId)
   if (v.result === 'different' && v.details) fd.set('details', JSON.stringify(v.details))
   if (v.note.trim()) fd.set('note', v.note.trim())
-  fd.set('photo', v.photo)
+  if (v.photo) fd.set('photo', v.photo, 'visit.jpg')
+  if (v.photo && v.photoTakenAt) fd.set('photo_taken_at', v.photoTakenAt)
   if (v.gps) { fd.set('gps_lat', String(v.gps.lat)); fd.set('gps_lon', String(v.gps.lon)); if (v.gps.accuracy != null) fd.set('gps_accuracy_m', String(v.gps.accuracy)) }
-  return api<WorkOrder>(`/workorders/${id}/visit`, { method: 'POST', body: fd })
+  return api<WorkOrder & { already?: boolean }>(`/workorders/${id}/visit`, { method: 'POST', body: fd })
 }
 
 /** every cached work-order answer is stale after a change */

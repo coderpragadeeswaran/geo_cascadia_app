@@ -588,6 +588,10 @@ def _view_obj(kind):
 POLICY = {
     # meta / sign-in
     ("GET", "/health"): PUBLIC, ("GET", "/config/public"): PUBLIC,
+    ("GET", "/version"): PUBLIC,                        # D75: the version stamp (an area's data date only if visible)
+    # D75: a demo session asks for each Street View photo (counted, capped); Head office sees today's demo count
+    ("POST", "/demo/photo"): Rule(HZF, why="Only a demo session asks for photos here."),
+    ("GET", "/demo/photos/today"): Rule(HO, why="Only Head office sees the demo photo count."),
     ("POST", "/auth/login"): PUBLIC, ("POST", "/auth/logout"): PUBLIC, ("GET", "/auth/me"): PUBLIC,
     # D74: the landing page (signed out): Ward 29's key numbers and drawing; "Try the demo" (a read-only session)
     ("GET", "/public/showcase"): PUBLIC, ("POST", "/auth/demo"): PUBLIC,
@@ -653,6 +657,7 @@ POLICY = {
     ("PATCH", "/org/zones/{zone_id}"): Rule(HO, why="Only Head office adds or renames zones."),
     # D74: the border rule: a person confirms a work order's ward
     ("POST", "/workorders/{wid}/ward"): WO_EDIT,
+    ("POST", "/workorders/ward-bulk"): WO_EDIT,          # D75: "Confirm ward (N)": the same ward for several
     # the audit log (D70): Head office its corporation, Zonal office its zone (filtered in the handlers); Field never
     ("GET", "/audit"): AUDIT, ("GET", "/audit/options"): AUDIT, ("GET", "/audit/export.csv"): AUDIT,
     ("POST", "/audit/verify"): AUDIT,
@@ -684,7 +689,7 @@ POLICY = {
 # order request is refused in its handler unless it is only a preview); "opened an object" and the integrity check
 # write nothing for a demo session (audit.build_event skips it)
 DEMO_READS = {("POST", "/auth/logout"), ("POST", "/query"), ("POST", "/audit/open"), ("POST", "/audit/verify"),
-              ("POST", "/workorders/bulk")}
+              ("POST", "/workorders/bulk"), ("POST", "/demo/photo")}
 
 
 def demo_refuse(p):

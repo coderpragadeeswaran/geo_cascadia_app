@@ -1,0 +1,67 @@
+# GEO-CASCADIA on one server, over HTTPS (D75: PREPARED ONLY — not installed, not deployed).
+# Replaces nginx-geo-cascadia.conf: the same routes, plus automatic Let's Encrypt HTTPS for the Elastic IP's free
+# hostname, the http -> https redirect (Caddy does it for every site address) and HSTS.
+# Install and check: docs/HTTPS_LIVE_NOTES.md. Caddy and nginx can't both own port 80: nginx is stopped first.
+{
+	# the Let's Encrypt account e-mail (expiry warnings); set CADDY_ACME_EMAIL in /etc/default/caddy
+	email {$CADDY_ACME_EMAIL}
+}
+
+# 65.1.253.18 written the sslip.io way: the name resolves to that address (no domain to buy)
+65-1-253-18.sslip.io {
+	encode gzip
+
+	# review appeal photos are capped at 8 MB by the API (nginx had client_max_body_size 10m)
+	request_body {
+		max_size 10MB
+	}
+
+	header {
+		# browsers use https only for this name for a year (no includeSubDomains: sslip.io is not ours)
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options "nosniff"
+		Referrer-Policy "strict-origin-when-cross-origin"
+		-Server
+	}
+
+	# the worker talks to the API on 127.0.0.1 directly; only the read-only status is reachable from outside
+	handle /api/worker/status {
+		rewrite * /worker/status
+		reverse_proxy 127.0.0.1:8000
+	}
+	handle /api/worker/* {
+		respond 404
+	}
+
+	# the API under /api (the prefix is stripped, as nginx's proxy_pass did). Caddy sends X-Forwarded-Proto https and
+	# X-Forwarded-For; uvicorn runs with --proxy-headers --forwarded-allow-ips 127.0.0.1, so the API sees https and sets
+	# the session cookie with Secure (orgapi.py: secure = the request is https).
+	handle_path /api/* {
+		reverse_proxy 127.0.0.1:8000 {
+			transport http {
+				read_timeout 300s
+				write_timeout 300s
+			}
+		}
+	}
+
+	# hashed file names: cache for a long time
+	handle /assets/* {
+		root * /opt/geo-cascadia/current/web
+		header Cache-Control "public, max-age=2592000, immutable"
+		file_server
+	}
+
+	# the app: index.html always fresh after a deploy; every other address is the single-page app
+	handle {
+		root * /opt/geo-cascadia/current/web
+		header Cache-Control "no-cache"
+		try_files {path} /index.html
+		file_server
+	}
+
+	log {
+		output file /var/log/caddy/geo-cascadia.log
+		format console
+	}
+}

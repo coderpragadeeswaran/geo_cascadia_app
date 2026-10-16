@@ -14,6 +14,8 @@ import { flyTo, OBJECT_TILT } from '@/map/camera'
 import { useDriveData, useDriveStop, viewHeading, type DriveBranch } from '@/map/drive'
 import { useUi, type DriveView } from '@/store/ui'
 import { staticUrl } from './EvidencePhoto'
+import { useDemo } from '@/api/auth'
+import { DEMO_CAP_TEXT, demoPhotoUrl } from '@/api/demo'
 import { SAME_NOTE } from '@/lib/photoSwap'
 import { StatusDot } from './FindingsTable'
 
@@ -96,9 +98,13 @@ export function DrivePanel() {
 
 /** the Street View frame for the chosen view at this stop: debounced (one billed image per stop you settle on), next stop prefetched.
  *  D60: a stop whose panorama Google no longer serves shows Google's current panorama there (same heading), and nothing is
- *  requested for a stop with no photo at all. */
+ *  requested for a stop with no photo at all.
+ *  D75: in the demo each settled frame's URL comes from the server (counted against the demo caps), and the next stop is
+ *  not prefetched (only photos actually shown count). */
 function Frame({ branch, i, view }: { branch: DriveBranch; i: number; view: DriveView }) {
   const { data: cfg } = useConfig()
+  const demo = useDemo()
+  const [capped, setCapped] = useState(false)
   const stop = branch.stops[i]
   const next = branch.stops[i + 1]
   const key = !!cfg?.maps_js_key
@@ -114,11 +120,16 @@ function Frame({ branch, i, view }: { branch: DriveBranch; i: number; view: Driv
     setSrc(null)
     const u = url(pano)
     if (!u) return
-    const t = setTimeout(() => setSrc(u), SETTLE_MS)
-    return () => clearTimeout(t)
-  }, [stop, view, cfg, pano]) // eslint-disable-line react-hooks/exhaustive-deps
+    let gone = false
+    const t = setTimeout(() => {
+      if (!demo) { setSrc(u); return }
+      demoPhotoUrl({ pano_id: pano!, heading: viewHeading(stop.heading, view), pitch: 0, fov: 90 }, '640x400')
+        .then((r) => { if (gone) return; setCapped(!!r.capped); setSrc(r.url) }).catch(() => { if (!gone) setSrc(null) })
+    }, SETTLE_MS)
+    return () => { gone = true; clearTimeout(t) }
+  }, [stop, view, cfg, pano, demo]) // eslint-disable-line react-hooks/exhaustive-deps
   const onLoad = () => {
-    if (!next || !cfg) return
+    if (!next || !cfg || demo) return
     const np = panoOf(next, qn)
     if (!np) return
     const img = new Image(); img.referrerPolicy = 'strict-origin-when-cross-origin'
@@ -132,6 +143,7 @@ function Frame({ branch, i, view }: { branch: DriveBranch; i: number; view: Driv
           initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: REDUCED ? 0 : 0.3 }} />}
       </AnimatePresence>
       {pano === null && <div className="t-small absolute inset-0 flex items-center justify-center px-6 text-center text-white/75">No Street View photo available here any more</div>}
+      {demo && capped && <div className="t-small absolute inset-0 flex items-center justify-center px-6 text-center text-white/80" data-demo-cap>{DEMO_CAP_TEXT}</div>}
       {swapped && pano && (qs.data?.current?.same_image
         ? <span className="t-small absolute left-2 top-2 rounded-[var(--ns-r-control)] px-1.5 py-0.5 text-[12.5px] text-white" style={{ background: 'rgb(0 0 0 / 0.72)' }}
           title="Google re-issued the analysis photo under a new ID (checked: same capture month, same spot, the detector finds the same boxes)">{SAME_NOTE}</span>

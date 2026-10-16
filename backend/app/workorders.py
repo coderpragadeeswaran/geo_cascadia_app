@@ -35,7 +35,7 @@ from psycopg.rows import dict_row
 from psycopg.types.json import Jsonb
 from pydantic import BaseModel, Field
 
-from . import audit, auth, autoroute, lighting, minimap, storage
+from . import audit, auth, autoroute, fieldphoto, lighting, minimap, storage
 
 router = APIRouter(tags=["workorders"])
 IST = timezone(timedelta(hours=5, minutes=30))
@@ -44,7 +44,15 @@ STATUS_LABEL = {"open": "Waiting for a zone", "zone": "With zone office", "assig
                 "notice_drafted": "Notice drafted", "fixed": "Fixed", "closed": "Closed", "no_issue": "No issue found"}
 STATUSES = list(STATUS_LABEL)
 CLOSED = ("closed", "no_issue")
-RESULT_LABEL = {"confirmed": "Confirmed", "not_found": "Not found", "different": "Different from the finding"}
+RESULT_LABEL = {"confirmed": "Confirmed", "not_found": "Not found", "unsure": "Not sure",
+                "different": "Different from the finding"}
+# D75: the Field app answers Yes / No / Not sure; "different" (D72's third answer) stays readable on older visits
+FIELD_ANSWERS = ("confirmed", "not_found", "unsure")
+# D75: the on-site rule, the ONE place this distance is set: an answer given with the phone's location within ONSITE_M
+# metres of the object (a building's outline, a pole's point, any part of a dark stretch) is "Answered on site";
+# farther, or with no location (refused, switched off, plain http), it is "Answered off site" and still saved.
+ONSITE_M = 50.0
+ONSITE_LABEL = {True: "Answered on site", False: "Answered off site"}
 # D72: the quick choices behind "Different" (the Field app's step 2)
 DIFF_LABEL = {"more_floors": "more floors", "shop_to_house": "now a house (was a shop)",
               "house_to_shop": "now a shop (was a house)", "bigger": "bigger building", "other": "other"}
@@ -180,6 +188,11 @@ def public(request, r, on=None):
         "field_details": r.get("field_details"), "field_details_text": details_text(r.get("field_details")),
         "question": question(r),
         "field_note": r["field_note"], "has_photo": bool(r["field_photo"]), "visited_by": r["visited_name"],
+        # D75: the on-site rule (ONSITE_M), decided by the server when the answer arrived
+        "onsite": r.get("onsite"), "onsite_m": (round(r["onsite_m"]) if r.get("onsite_m") is not None else None),
+        "onsite_label": ONSITE_LABEL.get(r.get("onsite")) if r["field_result"] else None,
+        "onsite_rule_m": round(ONSITE_M),
+        "photo_taken_at": iso(r.get("photo_taken_at")),
         "visited_at": iso(r["visited_at"]),
         "gps": ({"lat": r["gps_lat"], "lon": r["gps_lon"], "accuracy_m": r["gps_accuracy_m"]} if r["gps_lat"] is not None else None),
         "notice_no": r["notice_no"], "notice_date": iso(r["notice_date"]), "objection_due": iso(r["objection_due"]),
@@ -551,7 +564,7 @@ def wo_meta(request: Request):
 def wo_list(request: Request, status: Optional[str] = None, department: Optional[str] = None, zone: Optional[str] = None,
             assignee: Optional[int] = None, overdue_only: bool = Query(False, alias="overdue"), area: Optional[str] = None,
             object_type: Optional[str] = None, object_id: Optional[str] = None, page: int = 1, page_size: int = 50,
-            ward: Optional[str] = None, needs_person: bool = False):
+            ward: Optional[str] = None, needs_person: bool = False, confirm: bool = False):
     """the user's work orders (Head office its corporation, Zonal office its zone, Field the ones assigned to it), filtered,
     with counts by status, department and zone plus overdue (over everything the user may see, not the filters)"""
     p = auth.need_principal(request)
@@ -582,6 +595,8 @@ def wo_list(request: Request, status: Optional[str] = None, department: Optional
         w.append("w.ward_id = %(ward)s"); args["ward"] = ward
     if needs_person:                                         # geo-admin: the zonal office's "Needs a person" list
         w.append("w.status = 'zone' and w.assigned_to is null")
+    if confirm:                                              # D75: the zonal office's one "Confirm ward (N)" list
+        w.append(CONFIRM_SQL)
     args["today"] = today()
     page, page_size = max(1, page), max(1, min(page_size, 200))
     with _pool(request).connection() as c:
@@ -592,21 +607,23 @@ def wo_list(request: Request, status: Optional[str] = None, department: Optional
                            limit %(lim)s offset %(off)s""", {**args, "lim": page_size, "off": (page - 1) * page_size}).fetchall()
         counts = cur.execute(f"""select w.status, w.department, w.zone_id, count(*) as n,
                                        count(*) filter (where w.status not in ('closed', 'no_issue') and w.due_date < %(today)s) as late,
-                                       count(*) filter (where w.status = 'zone' and w.assigned_to is null) as needs
+                                       count(*) filter (where w.status = 'zone' and w.assigned_to is null) as needs,
+                                       count(*) filter (where {CONFIRM_SQL}) as confirm
                                 from work_orders w where {base} group by 1, 2, 3""", args).fetchall()
         by_ward = cur.execute(f"""select wd.id, wd.number, count(*) as n from work_orders w join wards wd on wd.id = w.ward_id
                                  where {base} group by 1, 2 order by 2""", args).fetchall()
     org = request.app.state.org
-    by_status, by_dept, by_zone, late, needs = {}, {}, {}, 0, 0
+    by_status, by_dept, by_zone, late, needs, confirm_n = {}, {}, {}, 0, 0, 0
     for r in counts:
         needs += r["needs"]
+        confirm_n += r["confirm"]
         by_status[r["status"]] = by_status.get(r["status"], 0) + r["n"]
         by_dept[r["department"]] = by_dept.get(r["department"], 0) + r["n"]
         by_zone[r["zone_id"]] = by_zone.get(r["zone_id"], 0) + r["n"]
         late += r["late"]
     return {"offline": False, "total": total, "page": page, "page_size": page_size,
             "rows": [public(request, r) for r in rows],
-            "counts": {"total": sum(by_status.values()), "overdue": late, "needs_person": needs,
+            "counts": {"total": sum(by_status.values()), "overdue": late, "needs_person": needs, "confirm_ward": confirm_n,
                        "by_ward": [{"id": r["id"], "number": r["number"], "name": f"Ward {r['number']}", "n": r["n"]} for r in by_ward],
                        "by_status": [{"id": k, "label": v, "n": by_status.get(k, 0)} for k, v in STATUS_LABEL.items()],
                        "by_department": [{"id": d["id"], "name": d["name"], "n": by_dept.get(d["id"], 0)} for d in depts(request).all()],
@@ -1239,6 +1256,44 @@ class WardIn(BaseModel):
     ward_id: str = Field(max_length=40, description="one of the wards offered (confirm_ward.wards) or a ward of the order's zone")
 
 
+# D75: an order waiting for a person to confirm its ward (the same test as confirm_public, in SQL)
+CONFIRM_SQL = ("w.confirm_kind is not null and w.ward_confirmed_at is null and w.status in ('open', 'zone') "
+               "and w.assigned_to is null")
+
+
+def confirm_ward(c, request, p, r, ward_id):
+    """D74: set the confirmed ward of one order and run the ward + department rule on it. Returns (the order as stored,
+    the audit details). A ward not offered and not of the order's zone is refused (422)."""
+    conf = confirm_public(r)
+    if not conf:
+        raise HTTPException(409, f"{r['number']}: its ward doesn't need confirming.")
+    org = request.app.state.org
+    w = c.execute("select id, number, zone_id, corporation_id from wards where id = %s", (ward_id,)).fetchone()
+    offered = [x["id"] for x in conf["wards"]]
+    if not w or w[3] != r["corporation_id"] or (w[0] not in offered and w[2] != r["zone_id"]):
+        raise HTTPException(422, "Choose one of the wards offered, or a ward of this zone.")
+    zone = w[2]
+    rt = plan_route(c, request, p, zone, (w[0], zone, w[1], "confirmed", None), r["department"], None)
+    moved = zone != r["zone_id"]
+    c.execute("""update work_orders set ward_id = %s, ward_confirmed_by = %s, ward_confirmed_at = now(), zone_id = %s,
+                 status = %s, assigned_to = %s, assigned_by = null,
+                 assigned_at = case when %s::int is null then null else now() end, route_rule = %s, needs_person = %s,
+                 zone_assigned_by = case when %s then %s else zone_assigned_by end,
+                 zone_assigned_at = case when %s then now() else zone_assigned_at end, updated_at = now()
+                 where id = %s""",
+              (w[0], p.id, zone, "assigned" if rt["assignee"] else "zone", rt["assignee"], rt["assignee"],
+               rt["route_rule"], rt["needs_person"], moved, p.id, moved, r["id"]))
+    event(c, r["id"], p, "ward_confirmed", r["status"], r["status"], ward=f"Ward {w[1]}",
+          offered=[x["name"] for x in conf["wards"]], why=conf["text"],
+          zone=(org.zones.get(zone) or {}).get("name") if moved else None)
+    if rt["assignee"]:
+        event(c, r["id"], None, "assigned", "zone", "assigned", assigned_to_id=rt["assignee"], rule=rt["route_rule"])
+    details = {"ward": f"Ward {w[1]}", "offered": [x["name"] for x in conf["wards"]], "why": conf["text"],
+               "route_rule": rt["route_rule"], "assigned_to": rt["assignee_name"],
+               "zone_name": (org.zones.get(zone) or {}).get("name") if moved else None}
+    return _row(c, r["id"]), details
+
+
 @router.post("/workorders/{wid}/ward")
 def wo_ward(wid: int, body: WardIn, request: Request):
     """D74: the zonal office (or Head office) confirms the ward of an order whose finding lies on a ward border or has an
@@ -1246,88 +1301,140 @@ def wo_ward(wid: int, body: WardIn, request: Request):
     on the chosen ward: exactly one person covering it -> assigned; otherwise it stays in "Needs a person". A ward of
     another zone sends the order to that zone."""
     p, r = need_wo(request, wid, field_ok=False)
-    conf = confirm_public(r)
-    if not conf:
+    if not confirm_public(r):
         raise HTTPException(409, "This work order's ward doesn't need confirming.")
-    org = request.app.state.org
     with _pool(request).connection() as c:
-        w = c.execute("select id, number, zone_id, corporation_id from wards where id = %s", (body.ward_id,)).fetchone()
-        offered = [x["id"] for x in conf["wards"]]
-        if not w or w[3] != r["corporation_id"] or (w[0] not in offered and w[2] != r["zone_id"]):
-            raise HTTPException(422, "Choose one of the wards offered, or a ward of this zone.")
-        zone = w[2]
-        rt = plan_route(c, request, p, zone, (w[0], zone, w[1], "confirmed", None), r["department"], None)
-        moved = zone != r["zone_id"]
-        c.execute("""update work_orders set ward_id = %s, ward_confirmed_by = %s, ward_confirmed_at = now(), zone_id = %s,
-                     status = %s, assigned_to = %s, assigned_by = null,
-                     assigned_at = case when %s::int is null then null else now() end, route_rule = %s, needs_person = %s,
-                     zone_assigned_by = case when %s then %s else zone_assigned_by end,
-                     zone_assigned_at = case when %s then now() else zone_assigned_at end, updated_at = now()
-                     where id = %s""",
-                  (w[0], p.id, zone, "assigned" if rt["assignee"] else "zone", rt["assignee"], rt["assignee"],
-                   rt["route_rule"], rt["needs_person"], moved, p.id, moved, wid))
-        event(c, wid, p, "ward_confirmed", r["status"], r["status"], ward=f"Ward {w[1]}",
-              offered=[x["name"] for x in conf["wards"]], why=conf["text"],
-              zone=(org.zones.get(zone) or {}).get("name") if moved else None)
-        if rt["assignee"]:
-            event(c, wid, None, "assigned", "zone", "assigned", assigned_to_id=rt["assignee"], rule=rt["route_rule"])
-        r2 = _row(c, wid)
-    audit.note(request, ward=f"Ward {w[1]}", offered=[x["name"] for x in conf["wards"]], why=conf["text"],
-               route_rule=rt["route_rule"], assigned_to=rt["assignee_name"],
-               zone_name=(org.zones.get(zone) or {}).get("name") if moved else None)
+        r2, details = confirm_ward(c, request, p, r, body.ward_id)
+    audit.note(request, **details)
     return {"offline": False, **public(request, r2)}
 
 
+class WardBulkIn(BaseModel):
+    ids: List[int] = Field(min_length=1, max_length=200, description="work orders waiting for their ward to be confirmed")
+    ward_id: str = Field(max_length=40, description="the same ward for all of them (offered by each, or of its zone)")
+
+
+@router.post("/workorders/ward-bulk")
+def wo_ward_bulk(body: WardBulkIn, request: Request):
+    """D75: "Confirm ward (N)": the same ward for several orders in one click. All or nothing: every order must be the
+    user's, still waiting, and offer that ward (or be in its zone); otherwise nothing changes and the sentence names the
+    orders that don't fit. Each confirmation is its own audit row (one per order), as if clicked one by one."""
+    p = auth.need_principal(request)
+    ids = list(dict.fromkeys(body.ids))
+    with _pool(request).connection() as c:
+        rows = {r["id"]: r for r in c.cursor(row_factory=dict_row).execute(SELECT + " where w.id = any(%s)", (ids,)).fetchall()}
+        bad = []
+        for i in ids:
+            r = rows.get(i)
+            if not r or not can_zone(request, p, r["zone_id"]):
+                raise HTTPException(404, f"work order {i} not found")
+            conf = confirm_public(r)
+            ok = conf and (body.ward_id in [x["id"] for x in conf["wards"]] or c.execute(
+                "select 1 from wards where id = %s and zone_id = %s", (body.ward_id, r["zone_id"])).fetchone())
+            if not ok:
+                bad.append(r["number"])
+        if bad:
+            audit.note(request, result="failed", count=len(ids), not_fitting=bad)
+            raise HTTPException(422, f"{', '.join(bad)}: {'it doesn’t' if len(bad) == 1 else 'they don’t'} offer this "
+                                     "ward (or no longer wait for one). Unselect them, or choose their ward on their row.")
+        done = []
+        with c.transaction():
+            for i in ids:
+                r2, details = confirm_ward(c, request, p, rows[i], body.ward_id)
+                done.append(r2)
+                audit.also(request, action="workorder.ward", object_type="work_order", object_id=str(i),
+                           area=r2["area_slug"], label=label_of(r2), bulk=len(ids), **details)
+    audit.skip(request)                                       # the rows above, one per order, are the record
+    return {"offline": False, "count": len(done), "rows": [public(request, r) for r in done]}
+
+
+def onsite_distance(c, r, lat, lon):
+    """D75: metres (geodesic) from the phone to the object of the order: a building's outline (its point when it has
+    none), a pole / streetlight's point, a dark stretch's line; the order's own point when the object isn't stored."""
+    q = {"building": "select coalesce(b.footprint, b.geom) from buildings b where b.area_id = a.id and b.id = %(id)s",
+         "asset": "select s.geom from assets s where s.area_id = a.id and s.id = %(id)s",
+         "dark_stretch": "select g.geom from streetlight_gaps g where g.area_id = a.id and g.id = %(id)s"}.get(r["object_type"])
+    you = "ST_SetSRID(ST_MakePoint(%(lon)s, %(lat)s), 4326)::geography"
+    got = None
+    if q:
+        got = c.execute(f"select ST_Distance(({q})::geography, {you}) from areas a where a.slug = %(area)s",
+                        {"id": r["object_id"], "area": r["area_slug"], "lat": lat, "lon": lon}).fetchone()
+    if (not got or got[0] is None) and r["lat"] is not None and r["lon"] is not None:
+        got = c.execute(f"select ST_Distance(ST_SetSRID(ST_MakePoint(%(olon)s, %(olat)s), 4326)::geography, {you})",
+                        {"olat": r["lat"], "olon": r["lon"], "lat": lat, "lon": lon}).fetchone()
+    return float(got[0]) if got and got[0] is not None else None
+
+
+def onsite_verdict(dist_m):
+    """True = answered on site (within ONSITE_M), False = off site (farther, or no location)"""
+    return dist_m is not None and dist_m <= ONSITE_M
+
+
 @router.post("/workorders/{wid}/visit")
-def wo_visit(wid: int, request: Request, result: str = Form(..., description="confirmed | not_found | different"),
+def wo_visit(wid: int, request: Request,
+             result: str = Form(..., description="confirmed (Yes) | not_found (No) | unsure (Not sure); "
+                                                 "different (D72) still accepted"),
              note: Optional[str] = Form(None, max_length=1000),
-             photo: Optional[UploadFile] = File(None, description="required: jpeg / png / webp, ≤ 8 MB"),
+             photo: Optional[UploadFile] = File(None, description="optional (D75): the person's own photo, a JPEG of at "
+                                                "most 1280 px on the longer side and 400 KB"),
              gps_lat: Optional[float] = Form(None), gps_lon: Optional[float] = Form(None),
              gps_accuracy_m: Optional[float] = Form(None),
              details: Optional[str] = Form(None, max_length=2000, description='D72, with result "different": JSON '
                                            '{"floors": 3, "shop_to_house": true, "house_to_shop": true, "bigger": true, '
-                                           '"other": "short note"} — at least one')):
-    """Field (the assigned user only): the visit's result, a note and a photo (required) -> Visited. GPS is optional
-    (the browser gives it only over HTTPS). D72: "Different" needs at least one quick choice (more floors with a count,
-    shop <-> house, bigger building, other with a short note)."""
+                                           '"other": "short note"} — at least one'),
+             client_id: Optional[str] = Form(None, max_length=64, description="D75: the phone's id for this answer: a "
+                                             "resend of an answer that already arrived is answered, not refused"),
+             photo_taken_at: Optional[str] = Form(None, max_length=40, description="D75: when the photo was taken "
+                                                  "(ISO 8601), if the phone knows")):
+    """Field (the assigned user only): the answer (Yes / No / Not sure), an optional note and an optional own photo ->
+    Visited. D75: the phone's location (optional; the browser gives it only over HTTPS) decides "Answered on site"
+    (within ONSITE_M of the object) or "Answered off site" (farther, or no location); both are saved. The photo is
+    checked and stripped of every metadata field but its time (fieldphoto.py) before it is stored."""
     p, r = need_wo(request, wid)
     if p.role != "field":
         raise auth.forbidden("Only the Field user the work order is assigned to records the visit.")
+    cid = (client_id or "").strip() or None
+    if cid and r["status"] != "assigned" and r.get("field_client_id") == cid and r["visited_by"] == p.id:
+        audit.skip(request)                                     # D75: the phone resent an answer that already arrived
+        return {"offline": False, "already": True, **public(request, r)}
     if r["status"] != "assigned":
         raise HTTPException(409, f"This work order is {STATUS_LABEL[r['status']]}: a visit is recorded only when it is Assigned.")
     if result not in RESULT_LABEL:
-        raise HTTPException(422, "Choose an answer: Yes, it's here / Not there / Different.")
+        raise HTTPException(422, "Choose an answer: Yes, No or Not sure.")
     diff = parse_details(details) if result == "different" else None
-    if photo is None or not photo.filename:
-        raise HTTPException(422, "A photo is required to mark the work order as Visited.")
-    if photo.content_type not in storage.ALLOWED:
-        raise HTTPException(415, "the photo must be a JPEG, PNG or WebP image")
-    content = photo.file.read(storage.MAX_BYTES + 1)
-    if len(content) > storage.MAX_BYTES:
-        raise HTTPException(413, f"the photo is larger than {storage.MAX_BYTES // (1024 * 1024)} MB")
-    if not content:
-        raise HTTPException(422, "A photo is required to mark the work order as Visited.")
+    content, taken = None, None
+    if photo is not None and photo.filename:
+        if photo.content_type != "image/jpeg":
+            raise HTTPException(415, "The photo must be a JPEG. Take it again from the app.")
+        try:
+            content, taken = fieldphoto.prepare(photo.file.read(fieldphoto.PHOTO_MAX_BYTES + 1), photo_taken_at)
+        except fieldphoto.PhotoProblem as e:
+            raise HTTPException(422, str(e)) from None
     gps = None
     if gps_lat is not None or gps_lon is not None:
         if gps_lat is None or gps_lon is None or not (-90 <= gps_lat <= 90 and -180 <= gps_lon <= 180):
-            raise HTTPException(422, "GPS needs both latitude and longitude")
+            raise HTTPException(422, "The location needs both latitude and longitude.")
         gps = (gps_lat, gps_lon, gps_accuracy_m)
     note = (note or "").strip() or None
-    path = storage.upload_photo(request.app.state.settings, r["area_slug"], r["number"], content, photo.content_type,
-                                kind="workorder")
+    path = storage.upload_photo(request.app.state.settings, r["area_slug"], r["number"], content, "image/jpeg",
+                                kind="workorder") if content else None
     with _pool(request).connection() as c:
+        dist = onsite_distance(c, r, gps[0], gps[1]) if gps else None
+        onsite = onsite_verdict(dist)
         n = c.execute("""update work_orders set status = 'visited', field_result = %s, field_note = %s, field_photo = %s,
                          visited_by = %s, visited_at = now(), gps_lat = %s, gps_lon = %s, gps_accuracy_m = %s, updated_at = now(),
-                         field_details = %s
+                         field_details = %s, onsite = %s, onsite_m = %s, field_client_id = %s, photo_taken_at = %s
                          where id = %s and status = 'assigned' and assigned_to = %s""",
-                      (result, note, path, p.id, *(gps or (None, None, None)), Jsonb(diff) if diff else None, wid,
-                       p.id)).rowcount
+                      (result, note, path, p.id, *(gps or (None, None, None)), Jsonb(diff) if diff else None, onsite,
+                       dist, cid, taken, wid, p.id)).rowcount
         if n != 1:
             raise HTTPException(409, "This work order changed meanwhile: open it again.")
-        event(c, wid, p, "visited", "assigned", "visited", result=result, has_note=bool(note), has_photo=True, gps=bool(gps),
+        event(c, wid, p, "visited", "assigned", "visited", result=result, has_note=bool(note), has_photo=bool(path),
+              gps=bool(gps), onsite=onsite, onsite_m=round(dist) if dist is not None else None,
               different=sorted(k for k in (diff or {}) if k != "other") + (["other"] if (diff or {}).get("other") else []) or None)
         r2 = _row(c, wid)
-    audit.note(request, field_result=result, has_note=bool(note), has_photo=True, gps=bool(gps),
+    audit.note(request, field_result=result, has_note=bool(note), has_photo=bool(path), gps=bool(gps),
+               onsite=onsite, onsite_m=round(dist) if dist is not None else None,
                different=sorted((diff or {}).keys()) or None)                   # the choices, never the note text
     return {"offline": False, **public(request, r2)}
 

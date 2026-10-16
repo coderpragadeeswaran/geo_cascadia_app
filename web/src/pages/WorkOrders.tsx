@@ -8,7 +8,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { useCan, useMe } from '@/api/auth'
 import { ApiError } from '@/api/client'
 import {
-  assignWo, confirmWardWo, dayText, deptColor, downloadNotices, draftNotices, dueWo, refreshWo, routeWo, statusWo, STATUS_ORDER, useNotices, useWo, useWoList,
+  assignWo, commonWards, confirmWardBulk, confirmWardWo, dayText, deptColor, downloadNotices, draftNotices, dueWo, refreshWo, routeWo, statusWo, STATUS_ORDER, useNotices, useWo, useWoList,
   useWoMeta, whenText, woPhoto, type WoAction, type WoDetail, type WoFilters,
 } from '@/api/workorders'
 import { Card } from '@/components/Detail'
@@ -82,6 +82,7 @@ function List({ openId }: { openId: number | null }) {
               n={c.needs_person ?? 0} on={!!f.needs_person} alert={(c.needs_person ?? 0) > 0} onClick={() => set('needs_person', !f.needs_person)} />
           </div>
         )}
+        {(c?.confirm_ward ?? 0) > 0 && <ConfirmWardList n={c!.confirm_ward!} />}
         {c && (
           <div className="mb-4 flex flex-wrap gap-x-8 gap-y-2 rounded-[var(--ns-r-control)] px-4 py-3" style={ring} aria-label="Counts by department and zone">
             <div><div className="t-micro mb-1">By department</div>
@@ -123,7 +124,8 @@ function List({ openId }: { openId: number | null }) {
                     <td className="py-2.5 pr-3"><span className="line-clamp-2">{w.title}</span><span className="t-small ink3 block truncate">{w.street ?? '—'}{w.ward_name ? ` · ${w.ward_name}` : ''}</span></td>
                     <td className="py-2.5 pr-2">{openId == null && <span className="t-small">{w.department_name}</span>}</td>
                     <td className="py-2.5 pr-2"><PrioText p={w.priority} /></td>
-                    <td className="py-2.5 pr-2"><StatusBadge s={w.status} label={w.status_label} overdue={w.overdue} /></td>
+                    <td className="py-2.5 pr-2"><StatusBadge s={w.status} label={w.status_label} overdue={w.overdue} />
+                      {w.onsite_label && <span className="t-small ink3 mt-0.5 block" data-onsite={w.onsite ? 'on' : 'off'}>{w.onsite ? 'on site' : 'off site'}</span>}</td>
                     <td className="py-2.5 pr-2">{openId == null && <><span className={cn('t-small block', !w.assigned_to && 'ink3')}>{whoHasIt(w)}</span><RouteLabel w={w} compact /></>}</td>
                     <td className={cn('t-small py-2.5', w.overdue && 'font-[560]')} style={w.overdue ? { color: 'var(--ns-no-record)' } : undefined}>{dayText(w.due_date)}</td>
                   </tr>
@@ -142,6 +144,81 @@ function List({ openId }: { openId: number | null }) {
       </div>
       {openId != null && <Detail id={openId} onClose={() => go('workorders')} />}
     </div>
+  )
+}
+
+/** D75: "Confirm ward (N)": every order waiting for a person to confirm its ward, in ONE list (not N separate jobs):
+ *  one click per row on a ward, or the same ward for the selected rows. Each choice is its own audit row. */
+function ConfirmWardList({ n }: { n: number }) {
+  const qc = useQueryClient()
+  const q = useWoList({ confirm: true, page_size: 200 })
+  const [open, setOpen] = useState(true)
+  const [sel, setSel] = useState<Set<number>>(new Set())
+  const [busy, setBusy] = useState<string | null>(null)
+  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null)
+  const rows = (q.data?.rows ?? []).filter((w) => w.confirm_ward)
+  useEffect(() => { setSel((s) => new Set([...s].filter((id) => rows.some((w) => w.id === id)))) }, [q.data]) // eslint-disable-line react-hooks/exhaustive-deps
+  const chosen = rows.filter((w) => sel.has(w.id))
+  const common = commonWards(chosen)
+  const run = async (key: string, ids: number[], ward: { id: string; name: string }) => {
+    setBusy(key); setMsg(null)
+    try {
+      if (ids.length === 1) await confirmWardWo(ids[0], ward.id)
+      else await confirmWardBulk(ids, ward.id)
+      setMsg({ ok: true, text: `${ward.name} confirmed for ${plural(ids.length, 'work order')}.` })
+      setSel(new Set())
+      await refreshWo(qc)
+    } catch (e) { setMsg({ ok: false, text: e instanceof ApiError ? e.message : 'The server didn’t answer.' }) } finally { setBusy(null) }
+  }
+  return (
+    <section className="mb-4 rounded-[var(--ns-r-control)]" style={{ boxShadow: 'inset 0 0 0 1px var(--ns-sodium)' }} aria-label="Confirm ward" data-confirm-list>
+      <button className="flex w-full cursor-pointer items-center gap-2 px-4 py-3 text-left" aria-expanded={open} onClick={() => setOpen(!open)}>
+        <AlertTriangle className="size-4 shrink-0" style={{ color: 'var(--ns-sodium)' }} />
+        <b className="shrink-0 text-[15.5px] font-[600]">Confirm ward ({n})</b>
+        <span className="t-small ink2 min-w-0 flex-1 truncate">On a ward border, or an approximate position: sent to nobody until a ward is chosen.</span>
+        <span className="t-small ink3 shrink-0">{open ? 'Hide' : 'Show'}</span>
+      </button>
+      {open && (
+        <div className="px-4 pb-3">
+          {chosen.length > 0 && (
+            <div className="mb-2 flex flex-wrap items-center gap-2 rounded-[var(--ns-r-control)] px-3 py-2" style={{ background: 'var(--ns-sodium-soft)' }} data-bulk-bar>
+              <span className="t-small font-[560]">Same ward for {plural(chosen.length, 'selected order')}:</span>
+              {common.length ? common.map((x) => (
+                <button key={x.id} className="btn btn-sodium h-8" disabled={!!busy} onClick={() => run('bulk', chosen.map((w) => w.id), x)}>
+                  {busy === 'bulk' ? <Loader2 className="animate-spin" /> : <Check className="size-4" />} {x.name}</button>
+              )) : <span className="t-small ink2">the selected orders have no ward in common: choose on each row</span>}
+              <button className="btn h-8" onClick={() => setSel(new Set())}>Clear</button>
+            </div>
+          )}
+          {q.isPending ? <p className="t-small ink3">Loading…</p> : (
+            <table className="w-full table-fixed text-left" aria-label="Orders waiting for their ward">
+              <colgroup><col className="w-[36px]" /><col className="w-[110px]" /><col /><col className="w-[260px]" /></colgroup>
+              <thead><tr className="t-micro">
+                <th className="py-1.5 font-normal"><input type="checkbox" aria-label="Select all" className="size-4 accent-[var(--ns-sodium)]"
+                  checked={rows.length > 0 && chosen.length === rows.length} onChange={(e) => setSel(new Set(e.target.checked ? rows.map((w) => w.id) : []))} /></th>
+                <th className="py-1.5 font-normal">Number</th><th className="py-1.5 font-normal">What · why</th><th className="py-1.5 font-normal">Ward (one click)</th></tr></thead>
+              <tbody>
+                {rows.map((w) => (
+                  <tr key={w.id} className="rule-t align-top" data-confirm-row={w.number}>
+                    <td className="py-2"><input type="checkbox" aria-label={`Select ${w.number}`} className="size-4 accent-[var(--ns-sodium)]" checked={sel.has(w.id)}
+                      onChange={(e) => setSel((s) => { const t = new Set(s); if (e.target.checked) t.add(w.id); else t.delete(w.id); return t })} /></td>
+                    <td className="t-data py-2 pr-2 text-[13.5px]"><span className="mr-1.5 inline-block size-2 rounded-full" style={{ background: deptColor(w.department) }} aria-hidden />{w.number}</td>
+                    <td className="py-2 pr-3"><span className="line-clamp-1">{w.title}</span>
+                      <span className="t-small ink3 block truncate">{w.street ?? '—'} · {w.confirm_ward!.text}</span></td>
+                    <td className="py-2"><div className="flex flex-wrap gap-1.5">
+                      {w.confirm_ward!.wards.map((x) => (
+                        <button key={x.id} className="btn btn-line h-8" disabled={!!busy} onClick={() => run(`row-${w.id}`, [w.id], x)}>
+                          {busy === `row-${w.id}` ? <Loader2 className="animate-spin" /> : null}{x.name}</button>
+                      ))}</div></td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
+          {msg && <p role={msg.ok ? 'status' : 'alert'} className="t-small mt-2" style={{ color: msg.ok ? 'var(--ns-discrepancy)' : 'var(--ns-no-record)' }}>{msg.text}</p>}
+        </div>
+      )}
+    </section>
   )
 }
 
@@ -240,10 +317,13 @@ function DetailBody({ w }: { w: WoDetail }) {
       {w.field_result && (
         <section className="mt-4"><h3 className="t-micro mb-1">Field visit</h3>
           <Row k="Result"><b className="font-[560]">{w.field_result_label}</b></Row>
+          {w.onsite_label && <Row k="On site"><span data-onsite={w.onsite ? 'on' : 'off'} style={{ color: w.onsite ? 'var(--ns-discrepancy)' : undefined, fontWeight: 560 }}>{w.onsite ? 'Answered on site ✓' : 'Answered off site'}</span>
+            <span className="t-small ink3 block">{w.onsite_m != null ? `${w.onsite_m} m from it when answering (on site = within ${w.onsite_rule_m} m)` : 'no location from the phone'}</span></Row>}
           {w.field_details_text && <Row k="What differs">{w.field_details_text}</Row>}
           <Row k="By">{w.visited_by} · {whenText(w.visited_at)}</Row>
           {w.field_note && <Row k="Note">{w.field_note}</Row>}
           <Row k="Location">{w.gps ? <span className="t-data text-[13px]">{w.gps.lat.toFixed(5)}, {w.gps.lon.toFixed(5)}{w.gps.accuracy_m != null ? ` ±${Math.round(w.gps.accuracy_m)} m` : ''}</span> : <span className="ink3">not recorded (optional)</span>}</Row>
+          {w.photo_taken_at && <Row k="Photo taken">{whenText(w.photo_taken_at)}</Row>}
           {w.has_photo && (photo ? <img src={photo} alt={`Field photo of ${w.number}`} className="mt-2 w-full rounded-[var(--ns-r-control)]" />
             : <button className="btn btn-line mt-2 h-8" disabled={busy === 'photo'} onClick={() => run('photo', async () => setPhoto((await woPhoto(w.id)).url))}>
               {busy === 'photo' ? <Loader2 className="animate-spin" /> : <Camera className="size-4" />} Show the field photo</button>)}
@@ -306,7 +386,7 @@ function DetailBody({ w }: { w: WoDetail }) {
                 {busy === a ? <Loader2 className="animate-spin" /> : a === 'no_issue' ? <X className="size-4" /> : <Check className="size-4" />} {ACTION_LABEL[a]}</button>
             ))}
           </div>
-          {w.status === 'assigned' && <p className="t-small ink3 mt-2">Waiting for {w.assigned_to?.name ?? 'the field person'} to visit and record the result with a photo.</p>}
+          {w.status === 'assigned' && <p className="t-small ink3 mt-2">Waiting for {w.assigned_to?.name ?? 'the field person'} to visit and answer.</p>}
           {w.status === 'zone' && !w.next.includes('assign') && <p className="t-small ink3 mt-2">Waiting for {w.zone_name} zone office to assign it to its field staff.</p>}
           {w.status === 'visited' && w.department === 'revenue' && w.field_result === 'confirmed' && <p className="t-small ink3 mt-2">Or draft it with the others on the Notice list.</p>}
         </section>

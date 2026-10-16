@@ -265,10 +265,9 @@ def test_status_transitions(online, wo):
     assert online.as_user(HEAD).post(f"/workorders/{wid}/status", json={"to": "visited"}).status_code == 422
 
 
-def test_photo_is_required_for_visited(online, wo):
+def test_photo_is_checked_when_sent(online, wo):
+    # D75: the photo is optional now (test_d75_fieldapp: a visit without one is recorded); one that is sent is checked
     wid = _assigned(online, wo)
-    r = visit(online, FN, wid, photo=False)
-    assert r.status_code == 422 and "photo is required" in r.json()["detail"]
     r = online.as_user(FN).post(f"/workorders/{wid}/visit", data={"result": "confirmed"},
                                 files={"photo": ("x.txt", b"not an image", "text/plain")})
     assert r.status_code == 415

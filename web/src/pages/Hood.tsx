@@ -6,6 +6,8 @@
  *  buildings, positions (assets), matched, findings (streetlights), flow, dropped, streets-table, cost, story, compare. */
 import { AlertTriangle, ArrowRight, GitCompareArrows, MapPin } from 'lucide-react'
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react'
+import { useMe } from '@/api/auth'
+import { useDemoToday } from '@/api/demo'
 import { useHood, useHoods, type Hood as HoodData, type Routing as RoutingData, type RouteRow, type StreetRow, type RoutingMeasured, type MeasuredPath } from '@/api/p5'
 import { HowWeKnow } from '@/components/HowWeKnow'
 import { useAreas } from '@/api/queries'
@@ -433,6 +435,7 @@ function CostTime({ h }: { h: HoodData }) {
       {vlm?.value != null && <p className="t-body mt-1" title={vlm.source ?? undefined}>Cloud AI (Amazon Nova Lite, AWS): about {usdText(vlm.value)} ({vlm.detail}).</p>}
       {sv?.value != null && <BilledLine h={h} />}
       {sv?.source && <p className="t-small ink3 mt-1">Where the photo count comes from: {sv.source}.</p>}
+      <DemoPhotosToday />
     </Section>
   )
 }
@@ -456,7 +459,23 @@ function LiveCost({ h }: { h: HoodData }) {
         : <p className="t-small ink3 mt-1">Measured during this analysis. Photo prices from the team’s model card.</p>}
       {sv && <BilledLine h={h} extra="The cloud-AI cost is as measured." />}
       <div className="mt-4"><StageTimeline stages={t.stage_seconds} badge={t.badge} total={t.total_minutes} live /></div>
+      <DemoPhotosToday />
     </Section>
+  )
+}
+
+/** D75: the demo's Street View photos today (all demo sessions, India time), against the caps the server counts */
+function DemoPhotosToday() {
+  const head = useMe().data?.user?.role === 'head'
+  const q = useDemoToday(head)
+  if (!head || !q.data) return null
+  const d = q.data
+  return (
+    <p className="t-small ink2 mt-3 rule-t pt-2" data-demo-today>
+      Demo (“Try the demo”) today: <b className="t-data font-[560] text-ink">{fmt.format(d.served)}</b> of {fmt.format(d.per_day)} Street View photos
+      {d.sessions ? ` in ${plural(d.sessions, 'demo session')}` : ''}{d.capped_sessions ? `, ${plural(d.capped_sessions, 'session')} at a limit` : ''} (at most {d.per_session} per session;
+      the day resets at midnight India time). Counted on the server when a photo is served; no photo is stored.
+    </p>
   )
 }
 

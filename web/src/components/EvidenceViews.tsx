@@ -135,14 +135,29 @@ export function PhotoKey({ boxes, all, hidden, targetName, hl, setHl }: { boxes:
   )
 }
 
+/** D75: true once `on` has lasted `ms` (a slow answer gets a plain note and a retry) */
+function useSlow(on: boolean, ms: number) {
+  const [slow, setSlow] = useState(false)
+  useEffect(() => {
+    setSlow(false)
+    if (!on) return
+    const t = setTimeout(() => setSlow(true), ms)
+    return () => clearTimeout(t)
+  }, [on, ms])
+  return slow
+}
+
 /** ui-polish-2: the photo's largest width (px), so photo + key + the date / Front / Sign / Live 360° row fit at 1366×768
  *  and the next sections come into view: 300 in the Explore drawer, 400 in Review's wider middle column */
-export function EvidenceViews({ kind, id, at, target, maxPhoto = 300, plain = false }: {
+export function EvidenceViews({ kind, id, at, target, maxPhoto = 300, plain = false, area: areaProp }: {
   kind: 'building' | 'asset' | 'unmapped'; id: string; at: { lat: number; lng: number }; target: keyof typeof TARGET_NAME; maxPhoto?: number
   /** D72: the Field app: the photo with only this object outlined (no tags, percentages, angles, "How do we know?" or
    *  Live 360°) */
-  plain?: boolean }) {
-  const area = useUi((s) => s.area)
+  plain?: boolean
+  /** D75: the area, when the caller knows it (the Field app): the photo then never waits on the map's area */
+  area?: string | null }) {
+  const storeArea = useUi((s) => s.area)
+  const area = areaProp ?? storeArea
   const { data: views, isPending, isError, refetch } = useEvidence(area, kind, id)
   const [i, setI] = useState(0)
   const [hidden, setHidden] = useState<Set<string>>(new Set())
@@ -151,8 +166,9 @@ export function EvidenceViews({ kind, id, at, target, maxPhoto = 300, plain = fa
   const [hl, setHl] = useState<number | null>(null)       // the box highlighted from the photo or its key
   const dive = useUi((s) => s.dive)
   const setDive = useUi((s) => s.setDive)
-  const demo = useDemo()                                     // D74: no Street View (photo or Live 360°) in the demo
+  const demo = useDemo()                                     // D75: photos yes (counted), the 360° view no, in the demo
   const hasMap = !!useConfig().data?.maps_js_key && !demo   // Live 360° needs the map (no browser key: no photos either)
+  const slow = useSlow(isPending, 8000)                      // D75: say so when the photo is slow to come
   useEffect(() => { setI(0) }, [id])
   useEffect(() => { setHl(null) }, [id, i, all])
   const v: EvidenceViewData | undefined = views?.[Math.min(i, (views?.length ?? 1) - 1)]
@@ -161,7 +177,12 @@ export function EvidenceViews({ kind, id, at, target, maxPhoto = 300, plain = fa
     for (const b of v?.boxes ?? []) m[b.cls] = (m[b.cls] ?? 0) + 1
     return m
   }, [v])
-  if (isPending) return <div style={{ maxWidth: maxPhoto }} className="t-small ink3 flex aspect-square w-full animate-pulse items-center justify-center rounded-[var(--ns-r-control)] bg-line" role="status">{plain ? 'Loading the photo…' : 'Loading the evidence photos…'}</div>
+  if (isPending) return (
+    <div style={{ maxWidth: maxPhoto }} className="t-small ink3 flex aspect-square w-full animate-pulse flex-col items-center justify-center gap-2 rounded-[var(--ns-r-control)] bg-line px-6 text-center" role="status">
+      {plain ? 'Loading the photo…' : 'Loading the evidence photos…'}
+      {slow && <span>The server is slow to answer. <button className="link" onClick={() => refetch()}>Try again</button></span>}
+    </div>
+  )
   if (isError) return <p className="t-small ink2 rounded-[var(--ns-r-control)] p-4" style={{ boxShadow: 'inset 0 0 0 1px var(--ns-line)' }}>{plain ? 'Couldn’t load the photo.' : 'Couldn’t load the evidence photos: the server didn’t answer.'} <button className="link" onClick={() => refetch()}>Try again</button></p>
   if (!v) return <p className="t-small ink3 rounded-[var(--ns-r-control)] p-4" style={{ boxShadow: 'inset 0 0 0 1px var(--ns-line)' }}>{plain ? 'No photo of this place.' : 'No Street View evidence stored for this item.'}</p>
   const drawn = v.boxes.find((x) => isDrawnTarget(x))
@@ -216,6 +237,7 @@ export function EvidenceViews({ kind, id, at, target, maxPhoto = 300, plain = fa
         }}>
           <Rotate3d /> {dive ? 'Back to map' : 'Live 360°'}
         </button>}
+        {demo && !plain && <span className="t-small ink3" data-demo-360>Sign in to open the 360° view</span>}
         {hasMap && !live && !dive && <LiveNearby camera={v.camera} heading={v.heading} at={at}
           onOpen={() => logOpen({ kind: 'evidence_photo', area, id, of: kind, photo: 'live 360° nearby' })} />}
       </div>

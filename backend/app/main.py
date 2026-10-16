@@ -117,6 +117,9 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
     app.state.settings = settings
     app.state.data = Data(settings)
     app.state.model_card = ModelCard(os.path.join(settings.data_dir, "model_card.json"))
+    # D75: the version stamp; refuses to start when the commit can't be read (never "unknown")
+    from . import version as version_mod
+    app.state.version = version_mod.read()
     app.state.detections = evidence.Detections(settings.areas_dir)
     # D60: which stored Street View photos Google still serves (free metadata, 30-day disk cache)
     app.state.photometa = photos.PhotoMeta(os.path.join(settings.data_dir, "cache", "streetview_meta.json"),
@@ -182,6 +185,38 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
     def config_public(D: Data = Depends(get_data)):
         """Browser-safe config: the referrer-restricted Maps JS key + Map ID. Never a server key."""
         return {"maps_js_key": settings.maps_browser_key, "map_id": settings.map_id, "offline": not D.db_online}
+
+    def data_snapshot(request, slug):
+        """D75: the date of the data shown for an area (its analysis' export date), when the user may see that area"""
+        if not slug:
+            return None
+        p = auth.current(request)
+        if p is None or p.role == "platform":
+            return None
+        if p.role == "field":
+            from .workorders import _pool
+            with _pool(request).connection() as c:
+                if not c.execute("select 1 from work_orders where area_slug = %s and assigned_to = %s limit 1",
+                                 (slug, p.id)).fetchone():
+                    return None
+        elif not auth.can_area(request, p, slug):
+            return None
+        try:
+            b, _ = app.state.data.read(lambda s: s.bundle(slug))
+        except Exception:                                   # noqa: BLE001 - an unknown area: no date
+            return None
+        meta = (b or {}).get("meta") or {}
+        g = meta.get("generated") or (b or {}).get("created_at")
+        return str(g)[:10] if g else None
+
+    @app.get("/version", tags=["meta"])
+    def version_info(request: Request, area: Optional[str] = Query(None, description="an area slug: adds its data date")):
+        """D75: which build is running (served at /api/version behind the web server): app version, git short hash,
+        branch, build time; with ?area= the date of that area's data (only for a user who may see the area)."""
+        v = dict(app.state.version)
+        v["data_snapshot"] = data_snapshot(request, area)
+        v["area"] = area if v["data_snapshot"] else None
+        return v
 
     @app.get("/mapdata", tags=["meta"])
     def map_data_status(request: Request):
@@ -479,6 +514,10 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
                 raise HTTPException(404, f"street {street!r} is not in area {slug!r}") from None
         (c, b), _ = app.state.data.read(fn)
         c["wards"] = _report_wards(slug)                                    # geo-admin: counts by zone and ward
+        v = app.state.version                                                # D75: the version stamp in the footer
+        snap = ((b.get("meta") or {}).get("generated") or "")[:10]
+        c["build"] = (f"build {v['version']} · {v['hash']} ({v['branch']}{', uncommitted changes' if v['dirty'] else ''})"
+                      + (f" · data {snap}" if snap else ""))
         if ext in ("geojson", "zip"):
             from . import gisexport
             body = gisexport.geojson(c, b) if ext == "geojson" else gisexport.shapefile_zip(c, b)
@@ -710,6 +749,8 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
     from .showcase import router as showcase_router
     app.include_router(requests_router)                               # D74: Zonal "Request analysis"
     app.include_router(showcase_router)                               # D74: the landing page's numbers and drawing
+    from .demophotos import router as demo_router
+    app.include_router(demo_router)                                   # D75: demo photos, counted and capped
     return app
 
 

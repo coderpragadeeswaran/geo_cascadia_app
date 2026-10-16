@@ -158,7 +158,7 @@ function DemoChooser({ onClose }: { onClose: () => void }) {
       <div className="flex items-start gap-3">
         <div className="min-w-0 flex-1">
           <h2 className="t-title" style={{ fontSize: 19 }}>Try the demo</h2>
-          <p className="t-small ink2 mt-1">The real app on Ward 29, read only: nothing you do is saved, and no Street View photo is loaded.</p>
+          <p className="t-small ink2 mt-1">The real app on Ward 29, read only: nothing you do is saved. Street View photos load live, up to 40 per visit.</p>
         </div>
         <button className="btn btn-icon -mr-1 -mt-1" aria-label="Close" onClick={onClose}><X /></button>
       </div>

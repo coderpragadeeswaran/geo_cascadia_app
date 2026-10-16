@@ -5,10 +5,13 @@
  *  metadata, cached 30 days). A gone one is never requested: Google's current photo from (almost) the same spot is shown
  *  instead, aimed at the same target, WITHOUT the boxes (they belong to the old photo), with a plain note; with no
  *  current photo nearby, a plain "no photo" message and no request at all.
- *  D61: a verified re-issue (the same photo under a new id) is requested at the stored view and keeps its boxes. */
+ *  D61: a verified re-issue (the same photo under a new id) is requested at the stored view and keeps its boxes.
+ *  D75: in the demo the photo loads too, but its URL comes from the server, which counts it against the demo caps
+ *  (api/demo.ts); over a cap the box says "Demo photo limit reached — sign in for full access." */
 import { ImageOff } from 'lucide-react'
 import { createContext, useEffect, useRef, useState } from 'react'
 import { useDemo } from '@/api/auth'
+import { DEMO_CAP_TEXT, useDemoPhoto } from '@/api/demo'
 import { useConfig, usePhotoStatus } from '@/api/queries'
 import type { CurrentPhoto } from '@/api/types'
 import { shownView, showsBoxes, swapNote, swapOf, type Swap } from '@/lib/photoSwap'
@@ -46,7 +49,7 @@ export function EvidencePhoto({ view, label, crosshair, className, children, swa
   /** D60: what a current photo is aimed at when the stored one is gone (else the same heading) */
   aim?: { lat: number; lon: number } | null }) {
   const { data: cfg } = useConfig()
-  const demo = useDemo()                                       // D74: the demo loads no Street View photo
+  const demo = useDemo()                                       // D75: the demo asks the server for each photo (counted)
   const sw = usePhotoSwap(view, aim, demo ? {} : swap)
   const shown: EvidenceView = shownView(sw, view)
   const note = plain ? null : swapNote(sw)
@@ -60,9 +63,13 @@ export function EvidencePhoto({ view, label, crosshair, className, children, swa
     return () => ro.disconnect()
   }, [])
   const [state, setState] = useState<{ src: string; s: 'ok' | 'error' } | null>(null)
-  const src = !demo && cfg?.maps_js_key && (showsBoxes(sw) || sw.state === 'swapped') ? staticUrl(cfg.maps_js_key, shown) : null
+  const dp = useDemoPhoto(demo ? shown : null)
+  const src = demo ? dp.data?.url ?? null
+    : cfg?.maps_js_key && (showsBoxes(sw) || sw.state === 'swapped') ? staticUrl(cfg.maps_js_key, shown) : null
   const noKey = !!cfg && !cfg.maps_js_key
-  const s = demo ? 'demo' : noKey ? 'nokey' : sw.state === 'none' ? 'gone' : state && state.src === src ? state.s : 'loading'
+  const s = demo
+    ? (dp.data?.capped ? 'capped' : dp.isError ? 'error' : dp.data && !src ? 'nokey' : src && state && state.src === src ? state.s : 'loading')
+    : noKey ? 'nokey' : sw.state === 'none' ? 'gone' : state && state.src === src ? state.s : 'loading'
   const hasBox = showsBoxes(sw) && [view.x1, view.y1, view.x2, view.y2].every((v) => typeof v === 'number')
   const photo = (
     <figure ref={fig} className={cn('relative aspect-square w-full overflow-hidden rounded-[var(--ns-r-control)] bg-black', className)}>
@@ -71,7 +78,7 @@ export function EvidencePhoto({ view, label, crosshair, className, children, swa
           onLoad={() => setState({ src, s: 'ok' })} onError={() => setState({ src, s: 'error' })} referrerPolicy="strict-origin-when-cross-origin" />
       )}
       {s === 'loading' && <div className="t-small absolute inset-0 flex animate-pulse items-center justify-center bg-white/5 text-white/60" role="status">Loading the Street View photo…</div>}
-      {s === 'demo' && <div className="t-small absolute inset-0 flex flex-col items-center justify-center gap-2 px-6 text-center text-white/75" data-demo-photo><ImageOff className="size-5" /> Street View photos aren’t loaded in the demo. Sign in to see the evidence photo.</div>}
+      {s === 'capped' && <div className="t-small absolute inset-0 flex flex-col items-center justify-center gap-2 px-6 text-center text-white/80" data-demo-cap><ImageOff className="size-5" /> {DEMO_CAP_TEXT}</div>}
       {s === 'nokey' && <div className="t-small absolute inset-0 flex flex-col items-center justify-center gap-2 px-6 text-center text-white/70"><ImageOff className="size-5" /> Street View photos can’t be shown on this server.</div>}
       {s === 'error' && <div className="t-small absolute inset-0 flex flex-col items-center justify-center gap-2 text-white/70"><ImageOff className="size-5" /> No Street View image for this view</div>}
       {s === 'gone' && <div className="t-small absolute inset-0 flex flex-col items-center justify-center gap-2 px-6 text-center text-white/75"><ImageOff className="size-5" /> No Street View photo available here any more</div>}
@@ -91,7 +98,7 @@ export function EvidencePhoto({ view, label, crosshair, className, children, swa
         </svg>
       )}
       <figcaption className="t-data absolute inset-x-0 bottom-0 flex items-end justify-between gap-2 px-2.5 pb-1.5 pt-6 text-[13px] text-white/85" style={{ background: 'linear-gradient(transparent, rgb(0 0 0 / 0.72))' }}>
-        <span>{demo ? '' : sw.state === 'swapped' ? (plain ? 'Current photo' : `${Math.round(shown.heading)}°`) : sw.state === 'none' ? '' : label ?? ''}</span>{!demo && <span className="shrink-0">Imagery © Google</span>}
+        <span>{s === 'capped' ? '' : sw.state === 'swapped' ? (plain ? 'Current photo' : `${Math.round(shown.heading)}°`) : sw.state === 'none' ? '' : label ?? ''}</span>{s !== 'capped' && <span className="shrink-0">Imagery © Google</span>}
       </figcaption>
     </figure>
   )

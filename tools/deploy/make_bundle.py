@@ -29,6 +29,8 @@ TEXT_EXT = (".py", ".sh", ".conf", ".service", ".timer", ".txt", ".sql", ".md", 
 SERVER_TOOLS = ("build_run_report.py", "box_choice.py", "fetch_osm_tags.py", "check_photos.py", "detect_photos.py",
                 "measure_routes.py")                       # D65: the routed vs all-cloud measurement
 CACHE_SEEDS = ("streetview_meta.json", "streetpick", "planest")
+# D75: the field app's own icons (drawn by us, not Street View): the only images allowed in the web build
+APP_ICONS = ("web/icon-192.png", "web/icon-512.png", "web/icon-maskable-512.png", "web/apple-touch-icon.png")
 ASSETS = {"training_runs/v8s_640_s2/weights/best.pt": "the YOLOv8s detector (tier-1 config: v8s_640_s2)",
           "models/use_router.joblib": "the local building-use router",
           "crops_building_v1/w1236978105.jpg": "floor-count example, 1 storey",
@@ -150,7 +152,7 @@ def main():
                 arc = "web/" + os.path.relpath(full, web).replace("\\", "/")
                 entries[arc] = (open(full, "rb").read(), 0o644)
 
-    bad = [arc for arc in entries if arc.lower().endswith(IMAGE_EXT)]
+    bad = [arc for arc in entries if arc.lower().endswith(IMAGE_EXT) and arc not in APP_ICONS]
     if bad:
         sys.exit(f"Refused: image files in the bundle (Street View terms): {bad[:5]}")
     big = [arc for arc, (d, _) in entries.items() if len(d) > 40 * 2 ** 20]
@@ -164,7 +166,11 @@ def main():
         top = "/".join(arc.split("/")[:2]) if arc.startswith("data_seed/") else arc.split("/")[0]
         n, s = groups.get(top, (0, 0))
         groups[top] = (n + 1, s + len(d))
+    # D75: the branch and the build time too: the API's version stamp reads them on the server (backend/app/version.py)
+    import datetime
     info = {"commit": commit, "dirty": dirty, "commit_time": mtime, "files": len(entries),
+            "branch": git("branch", "--show-current").strip() or "(detached)",
+            "built_at": datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="seconds"),
             "groups": {k: {"files": n, "bytes": s} for k, (n, s) in sorted(groups.items())}}
     entries["BUNDLE_INFO.json"] = (json.dumps(info, indent=1).encode(), 0o644)
     bundle = os.path.join(a.out, "gc-bundle.tar.gz")

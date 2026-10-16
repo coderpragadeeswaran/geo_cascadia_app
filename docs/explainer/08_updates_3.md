@@ -1690,4 +1690,248 @@ retraining, no new Street View analysis.
 
 ---
 
+## 16 Oct 2026 · D75 — The field app on the phone (on-site check, own photo, waiting answers), HTTPS, a version stamp, demo photos with caps, one "Confirm ward" list
+
+Done in the test copy (project ref `vasrdiqjlhksciwavbjw`; migration and every data fix through the test-project guard),
+branch `fieldapp` (from `landing`). No finding number changed: Ward 29 is still **373 · 22 · 54 · 11 · 168 · 221**. No
+retraining, no new analysis. Nothing was run in `tools/deploy/`; the live server, its database and the Google keys were
+not touched (HTTPS for the live server is prepared as files and notes only).
+
+### Item 1 — The field app (phone first, Field role only)
+- **Five steps** (`web/src/pages/Field.tsx`, rewritten): **1 My jobs** — big cards (icon, street, what to check, a
+  status chip **To visit / Overdue / Waiting to send / Not sent / Sent**, "due …", the distance when known), **Nearest /
+  Oldest** first (nearest asks for the phone's location; without it: oldest first, said in one line; the choice is
+  remembered on the phone) → **2 Look** — the photo of the place (only this building's outline), the one plain question,
+  **Open in Google Maps** (walking directions, Google's own page) and the small plan → **3 Answer** — **Yes / No / Not
+  sure**, three 76 px buttons → **4 Add** (optional) — a note and the person's own photo (the phone camera; Retake /
+  Remove) → **5 Confirm** — place, answer, location, photo, note (each with Change) and **Send**; then **Sent** with
+  "Answered on site ✓" / "Answered off site", or **Waiting to send**.
+- **Plain screen:** no work-order numbers, object ids, owner names, page addresses or "How do we know?" — checked on
+  every phone screenshot by script (`measure`: page text). English; Night and Daylight.
+- **The answer** is `confirmed` (Yes) / `not_found` (No) / new **`unsure` (Not sure)** (migration 020 widens the check;
+  D72's `different` stays readable on old visits; the D72 "Different" quick choices are no longer offered). **The photo
+  is optional now** (D71–D74 required it): proof of presence is the on-site check below. Old tests changed on purpose
+  (marked D75): `test_d71_workorders.test_photo_is_checked_when_sent`, one line of `test_d72_polish1`.
+- **On-site check** (deterministic, the server decides): answering asks for the phone's location; `POST
+  /workorders/{id}/visit` measures the geodesic distance (PostGIS) from it to the **object**: a building's **outline**
+  (its point if it has none), a pole's / streetlight's point, a dark stretch's **line**. Within **`ONSITE_M = 50`**
+  (`backend/app/workorders.py`, the one place; the app shows the server's `onsite_rule_m`, a test checks there is no
+  other copy) → **"Answered on site"**; farther, or no location (refused, switched off, plain http) → **"Answered off
+  site"**, still saved. Stored on the order (`onsite`, `onsite_m`); shown to Zonal / Head office in **Orders** (list:
+  "on site" / "off site" under the status; detail: "Answered on site ✓ · 0 m from it when answering (on site = within
+  50 m)"), in the order's timeline ("answer: yes · on site (0 m)") and in the **audit log** ("north.field1 recorded the
+  field visit (yes) for: WO-N-0012 … — answered on site (0 m)"; "… — answered off site (281 m away)"; "… — answered off
+  site (no location)").
+- **The own photo** (`web/src/lib/photoResize.ts`, `backend/app/fieldphoto.py`): the phone draws it at most **1280 px**
+  on the longer side and saves a JPEG of at most **400 KB** (quality steps 0.85 → 0.45, then smaller); that drops every
+  metadata field. The time it was taken (EXIF DateTimeOriginal, else the file's time) is read first and sent alongside.
+  The server checks again (JPEG only — 415 otherwise; ≤ 1280 px, ≤ 400 KB — 422 with a plain sentence), removes every
+  APPn / COM segment **without re-encoding** (same pixels) and writes **one** EXIF block with the time only (a time in
+  the future or > 30 days old is not believed: none). Stored in the **test project's private bucket**
+  (`appeal-photos`, `ward29/workorder-<number>-<random>.jpg`); a public URL is refused; a **10-minute signed link** only
+  for the order's zone office, its Head office and the Field user it is assigned to (another city, another zone,
+  another Field user: 403; signed out: 401). Not a Street View image, so storing it is allowed.
+- **Installable:** `web/public/manifest.webmanifest` ("My jobs", start `/#/field`, standalone, portrait, Night
+  colours) + icons 192 / 512 / maskable 512 / apple-touch 180 (our hexagon mark), `index.html` links. Chrome's
+  installability check: **no errors**. No service worker (no full offline mode, as asked). `make_bundle.py` refuses any
+  image in the deploy bundle (Street View rule): the four icon files are allowed by name (edited, not run).
+- **Waiting answers** (`web/src/lib/visitQueue.ts`, `useVisitQueue.ts`): Send tries at once; a network drop (or a server
+  hiccup, 5xx / 408 / 429) keeps the answer **on the phone** (IndexedDB, with the photo; memory if blocked), shows
+  **"Waiting to send (1)"** as a strip under the header on every screen (+ "Send now") and the card chip "Waiting to
+  send", and sends it **by itself** when the phone is back online, every 15 s while something waits, and when the app
+  opens. Each answer has its own id (`client_id`): if a try reached the server and only the reply was lost, the resend
+  is answered "already recorded" (`already: true`, no second visit, no second audit row); a refusal no resend can fix
+  (re-assigned, a bad photo) stops the retries and shows the server's sentence ("Not sent", Remove). Per user: after a
+  sign-out an answer waits for its own user.
+- **"Loading the photo…" (D74 limit) — a slow server, not a stuck photo.** Measured: warm, the photo's evidence answer
+  takes 0.4–0.9 s (Field user, 6 calls) and 1.3–2.9 s in the browser runs; on a **freshly started API** the evidence
+  call is 0.9 s but the first request that reads the area (opening the job) takes **9.8 s** (sign-in 6.9 s) — with four
+  screenshot sessions in parallel that became the > 20 s of the D74 capture. Nothing kept the photo waiting forever.
+  Two changes anyway: the Field app passes the job's area to the photo itself (it no longer depends on the map's area
+  being set during drawing), and after 8 s the box says "The server is slow to answer. Try again" (a retry button).
+- **Phone sizes, measured by script** at **390 × 844 and 360 × 800, Night and Daylight** (list, Look, Answer, Add,
+  Confirm, Sent, Waiting; demo list): page overflow **0 px**, **no button under 44 px**, nothing past the right edge.
+  Fixed during the pass: the demo's "Exit demo" was 34 px (the D72 `.btn` height trap; now the touch class, "Exit" on
+  the phone), "My jobs" was cut to "M…" at 360 px in the demo (the logo mark hides below 380 px), the waiting count lost
+  its words at 360 px in the header (now a full-width strip), the on-site line had two ticks.
+
+### Item 2 — HTTPS
+- **Local (phone on the same Wi-Fi):** `npm run dev:https` (`vite --mode https`): a self-signed certificate from
+  `@vitejs/plugin-basic-ssl` (new dev dependency), the app on the Wi-Fi address, the API through the same origin at
+  `/api` (Vite proxy to `127.0.0.1:8000`, `API_PORT` to change), so the phone never reaches port 8000 and the cookie
+  stays on one origin; a trusted mkcert certificate instead with `HTTPS_KEY` / `HTTPS_CERT` (`.gitignore` now keeps
+  `*.pem`, `*.key`, `*.crt` out). Steps, the Google key referrer to add and checks: **`docs/HTTPS_LOCAL.md`**.
+  Measured on the laptop: the page, the manifest and `/api/version` over TLS on `https://10.143.74.146:5175`; a sign-in
+  through it set `gc_session` **HttpOnly; Secure; SameSite=lax** and the session worked. **Not tried on a real phone**.
+- **Live (prepared, NOT run):** `tools/deploy/server/Caddyfile.https` — Caddy for **`65-1-253-18.sslip.io`** with
+  automatic Let's Encrypt, the http → https redirect, **HSTS** (1 year, no subdomains), the same routes as the nginx
+  config (worker routes closed, `/api` prefix stripped, cache headers, single-page fallback), 10 MB body limit; parsed
+  and formatted with Caddy 2.8.4 (`caddy adapt`: no warning). Secure cookies need no code change: the API already runs
+  with `--proxy-headers` and sets `Secure` when the request is https. **`docs/HTTPS_LIVE_NOTES.md`**: ports 80 + 443 in
+  the security group, the referrer `https://65-1-253-18.sslip.io/*` for the Maps browser key, install / rollback steps,
+  a check table (redirect 308, HSTS header, issuer, `/api/version`, closed worker routes, Secure cookie, photos, phone
+  location, SSL Labs), and the nginx + certbot alternative.
+
+### Item 3 — Version stamp
+- **`GET /version`** (public; **`/api/version`** behind the web server): `version` (web/package.json, the one place:
+  now **0.75.0**), `hash` (git short, 7), `branch`, `built_at`, `dirty`, `source`; with `?area=` the **data snapshot**
+  (the area's export date, Ward 29 **2026-10-08**) — only for a user who may see that area (another city / zone /
+  signed out: none). `backend/app/version.py`: git in a working copy; on the server (no `.git`) `BUNDLE_INFO.json`,
+  which `make_bundle.py` now also fills with `branch` and `built_at` (edited, not run).
+- **Fails loudly:** the API refuses to start when neither gives the commit (`VersionError`, tested with a folder
+  without both); `npm run build` fails with "Version stamp: the git commit can't be read … Build from a git working
+  copy." (tried with a broken `GIT_DIR`: exit 1). Never "unknown".
+- **Shown:** account menu → **About this build** (small; App and Server lines, the area's data date, "The app and the
+  server are different builds: reload the page" when the hashes differ); **PDF footer on every page** ("… · page 1 of
+  20 · build 0.75.0 · <hash> (fieldapp) · data 2026-10-08") and the **Excel** About sheet ("Build" row, the footer row)
+  and every sheet's print footer.
+
+### Item 4 — Demo photos (the demo showed none since D74)
+- A demo session now loads the **live** Street View photos like the signed-in app, but asks the server for each view:
+  **`POST /demo/photo`** (`backend/app/demophotos.py`) counts it and answers the same Google URL (browser key; the
+  browser loads the image from Google). **Nothing stored** but a count: table `demo_photos` (session hash, view key,
+  day) — no image, no URL. The same view again in a session is not counted twice. The drive panel goes through it too
+  (no prefetch of the next stop in the demo).
+- **Caps** (one place, `demophotos.py`): **`DEMO_PHOTOS_PER_SESSION = 40`**, **`DEMO_PHOTOS_PER_DAY = 300`** (all demo
+  sessions together; the day turns at **midnight India time**). Counted on the server when served, under a database
+  lock (exact with parallel requests). Over a cap the photo box says **"Demo photo limit reached — sign in for full
+  access."** (no error text, no caption). The **360° view stays off**: "Sign in to open the 360° view".
+- **Audit:** one row **"Demo: photo limit reached"** the first time a session meets a cap (`demo_photo_capped`), never
+  per photo ("coimbatore.commissioner reached the demo photo limit for one session; further photos show …"). A demo
+  session still writes nothing else; a signed-in user calling `/demo/photo` is refused and logged as "tried to ask for
+  a demo photo".
+- **Under the Hood › Time and cost** (Head office): "Demo ("Try the demo") today: N of 300 Street View photos in M demo
+  sessions, K sessions at a limit (at most 40 per session; the day resets at midnight India time). Counted on the
+  server when a photo is served; no photo is stored." (`GET /demo/photos/today`, Head office only).
+
+### Item 5 — One "Confirm ward (N)" list
+- Orders (zonal office and Head office): the orders waiting for a ward (D74 border / approximate rule) are **one
+  grouped list** at the top, "**Confirm ward (N)**" (`GET /workorders?confirm=1`, `counts.confirm_ward`), each row with
+  its ward buttons (**one click**), checkboxes and a bulk bar **"Same ward for 2 selected orders: Ward 29 · Ward 30"**
+  (the wards every selected order offers).
+- **`POST /workorders/ward-bulk`** — all or nothing (a ward an order doesn't offer and isn't in its zone: 422 naming
+  the orders, nothing changed), the same routing rule as one click (D74), **one audit row per order** ("north.zonal
+  confirmed Ward 29 for: WO-N-0031 … (one of 2 confirmed together)") and none for the request itself (`audit.also`, a
+  new helper: extra rows with the same person / address / test flag).
+- Live: WO-N-0030 and WO-N-0031 (Sathy Main Road, new border orders) confirmed Ward 29 together (audit #6813–6814);
+  **WO-N-0011 and WO-N-0032 are left waiting** for the manual check.
+
+### Item 6 — Audit / PDF
+- Field answers: "on site / off site" in the sentence (above). Demo cap: once per session (above). PDF / Excel: the
+  version stamp (item 3).
+
+### Item 7 — The owner's manual check (section L)
+- No PROBLEM rows were pasted with this batch (the placeholder was left in the brief), so none were worked on.
+
+### Changes to existing test data (said plainly)
+- **New orders** (made by the screenshot script as north.zonal, assigned automatically to north.field1 or waiting for a
+  ward): **WO-N-0012** (4th Street, Tatabad / Vinobaji Street; answered **Yes, on site, 0 m**, with a photo),
+  **WO-N-0013** (2nd Street, Gandhi Nagar; **No, off site, 281 m**, with a photo), **WO-N-0014** and **WO-N-0015** (2nd
+  Street, Ganapathy Gardens (approx.); **Not sure, off site, no location**, sent while the network was cut, sent again
+  by themselves), **WO-N-0030 / 0031** (ward confirmed together, then assigned), **WO-N-0032** (waiting for its ward).
+- **Five of them closed again** as "No issue found" by North Zone AC through the app (logged as usual): WO-N-0013,
+  0014, 0015, 0030, 0031 (their field answers and on-site verdicts stay on the order). The API tests need free Ward 29
+  buildings (no open order on them) and these examples had used the last free border buildings and some plain ones (a
+  first test run failed 5 tests on "no free … left", a second 1). Kept open for the manual check: **WO-N-0012** (on
+  site), **WO-N-0032** and WO-N-0011 (confirm ward).
+- **Two mistakes of the screenshot script, undone:** (1) it picked a job by its street name, and **WO-N-0010** (the D73
+  routing example) is on the same street as WO-N-0012, so it recorded a visit on WO-N-0010; the order was put back to
+  Assigned exactly (fields, timeline event and photo removed; audit row #6752 stays; system note **#6761**). (2) Looking
+  for border buildings it created an order for every free building it passed: **WO-N-0016 … WO-N-0029** (14, never
+  sent or visited) were removed (system note **#6806**; their "created" rows stay). The script now opens a job by its
+  hidden id and creates orders only on the buildings it is given.
+- **Screenshots that held Street View photos were deleted** (8 files: the Look steps and two demo captures); the Look
+  steps were taken again with Street View blocked, and the demo photo is now checked and logged, never saved.
+
+### Key numbers
+- Ward 29: **373 · 22 · 54 · 11 · 168 · 221** (`/public/showcase`, regression); PDF 20 pages.
+- Work orders, North zone: 18 (11 before + WO-N-0012…0015 + 0030…0032; 0014, 0015, 0030, 0031 closed "No issue
+  found", and 0013 after the second test run). Waiting for a ward: 2 (WO-N-0011, 0032).
+- Field app checks: 34 screens measured (2 sizes × 2 themes), all within the rules after the fixes above.
+- Stored field photos (WO-N-0012, 0013): 1280 × 960, **148 KB**, no GPS / camera fields (from a 4000 × 3000 camera
+  photo with GPS and camera EXIF, resized in the browser).
+- Audit chain: **intact, 7,173 entries checked** (after the two system notes).
+
+### Limits
+- The on-site check trusts the phone's reported position (a phone can be made to report another place); the accuracy
+  the phone gives is stored but not used by the rule. Indoors or under trees a real visit can read > 50 m: "off site"
+  is a flag for the office, not a refusal.
+- The photo's time comes from the phone (EXIF or the file); a wrong phone clock gives a wrong time (> 30 days old or
+  in the future: none kept).
+- Waiting answers are sent while the app is open (no service worker / background sync); an answer waits on the phone
+  that made it, and clearing the browser's data removes it.
+- The demo's photo URL carries the referrer-restricted browser key, as the signed-in app's do; a demo visitor who
+  copies a URL can load that one photo again outside the count (the key's referrer rule still applies).
+- HTTPS on a real phone, the live Caddy set-up and the new Google referrers are not tried (no phone attached; live
+  server untouched).
+- Under the Hood's demo count is today's (India time) only.
+
+### Checks (16 Oct, test copy)
+- **API tests:** new `tests/test_d75_fieldapp.py` (**13**): one ONSITE_M (and the web shows the server's), on site at
+  the building / off site at ~300 m / no location, the 40 m / 70 m edge to a building's outline, a dark stretch's line,
+  the audit sentences; the photo: PNG 415, 1600 px 422, > 400 KB 422, accepted JPEG stripped of GPS and camera make with
+  its time kept (lossless: same pixels), the stored file's size and EXIF, access per role (zone, Head office, the
+  assignee yes; another city, another zone, another Field user 403; signed out 401), no public URL; the resend (same id
+  → "already", one visit, one row; another id → 409); demo caps (40 per session, the same view counted once, the cap
+  sentence, one audit row; the day cap across sessions and its reset at midnight IST; a signed-in user refused and
+  logged; Head office's count; a zonal office refused); `/version` (= git, package version, the area's date only for
+  who may see it), the version refuses to start without a commit, the PDF / Excel footers; "Confirm ward" (the list
+  and count, all-or-nothing 422, Field 403, another zone 404, two at once with one audit row each, the third still
+  waiting, again → 422). **13 passed.** The files this batch touches, in one session (D69, D70, D71, D72, D74, D75,
+  geo-admin, photo fallback, report): first run **6 failed, 139 passed** (5 × no free Ward 29 building, see above; 1 ×
+  the D72 test below); after freeing the buildings **2 failed, 143 passed**; after closing WO-N-0013, D71 + D72 together
+  **27 passed**. **One failure remains and is not from D75:** `test_d72_polish1::test_each_head_office_gets_only_its_own_corporation`
+  fails when `test_d69_roles.py` runs first in the same session (reproduced with just those two files; it passes alone
+  and after D71): D69's offline test builds an app with no database, which switches the shared map-data module to
+  "no cities" for the rest of the session, so `/mapdata` then lists none. No D75 change touches map data. Not fixed here
+  (a test-isolation change in older tests, outside this batch).
+- `npm run typecheck`, `npm run build`: pass; the build without a readable commit fails (exit 1). `npm run test:ui`:
+  **34 passed** (28 + 6: the resize size, the EXIF time in both byte orders, the job order, the chip, the common wards,
+  the waiting queue: drop → kept → resent oldest first, 5xx retried, 409 stops, per user).
+- `tools/regression.py --only ABD --quick` (API on :8001, the branch): **ALL PASSED** (71 checks: the usual 67 + the
+  test area of the parallel test run), no expected answer changed; Ward 29 PDF 20 pages.
+- **Screenshots** (`web/scripts/fieldapp-shots.ts`) → `docs/screenshots/fieldapp/`: the Field flow at 390 × 844 and
+  360 × 800, Night and Daylight (list, nearest, Look, Answer, Add with the resized photo, Confirm, Sent on site / off
+  site, Waiting to send (1), sent again); the demo Field list at both sizes; Orders with on site / off site (list and
+  detail), the Audit sentences; Confirm ward (list, two selected, done, the audit rows); the demo cap message; Under the
+  Hood's demo count; About this build. Live checks logged by the script: installability (no errors), the stored photos,
+  the demo photo loaded (true) with the 360° note.
+- The Google browser key accepts only `http://localhost:5173`: pages that load Google content were opened from the
+  owner's running dev server on 5173 (it serves this folder's files) with their API calls sent to the branch's API on
+  :8001; the owner's own API on :8000 and dev server on :5173 were left running and untouched.
+
+### Usage (this batch)
+- **Google Street View:** **13 Static images** (≈ $0.09 list): 8 photos of the Field flow's Look step (Street View was
+  allowed in its first runs), 4 demo photos (the "photo loads" checks: 2 Head office Review, 2 Field), 1 to test which
+  referrer the key accepts (64 × 64; the refused try on :5174 returned no image). Two runs stopped before printing their
+  count: their 4 + 1 are counted from their Look screens. 0 panoramas (360°). The demo cap was shown by filling one session's count to 40 with placeholder rows
+  (removed after), not by buying 40 photos. Tests: 0 (they build URLs, never load them).
+- **Google Maps (JS map loads):** **0** (blocked in every run). Places / Geocoding: 0. "Open in Google Maps" was not
+  opened.
+- **Amazon Nova:** $0 (no analysis). **EC2:** $0 (the server was not started; nothing in `tools/deploy/` was run).
+
+### Files changed
+- Backend: new `migrations/020_fieldapp.sql`, `app/fieldphoto.py`, `app/demophotos.py`, `app/version.py`,
+  `tests/test_d75_fieldapp.py`; `app/workorders.py` (ONSITE_M, the visit, the confirm list / bulk), `app/audit.py`
+  (`also`, demo cap and visit sentences), `app/auth.py` (policy rows), `app/main.py` (`/version`, the report stamp, the
+  demo router), `app/report.py` (footers); tests `test_d71_workorders.py`, `test_d72_polish1.py` (photo optional).
+- Web: new `api/demo.ts`, `lib/build.ts`, `lib/fieldJobs.ts`, `lib/photoResize.ts`, `lib/visitQueue.ts`,
+  `lib/useVisitQueue.ts`, `public/manifest.webmanifest`, four icons, `scripts/fieldapp-shots.ts`; `pages/Field.tsx`
+  (rewritten), `pages/WorkOrders.tsx`, `pages/Hood.tsx`, `components/AccountMenu.tsx`, `EvidencePhoto.tsx`,
+  `EvidenceViews.tsx`, `DrivePanel.tsx`, `WorkOrder.tsx`, `api/workorders.ts`, `vite.config.ts`, `vite-env.d.ts`,
+  `index.html`, `package.json` (0.75.0, `dev:https`, `@vitejs/plugin-basic-ssl`), `scripts/test-ui.ts`.
+- Deploy (edited, not run): `tools/deploy/make_bundle.py` (branch + build time in BUNDLE_INFO; the icons allowed), new
+  `tools/deploy/server/Caddyfile.https`.
+- Docs: this entry, `docs/explainer/09_plain_words_updates.md` (section 10), `docs/MANUAL_CHECK_UPDATES_3.md` (section
+  M, the cost note), new `docs/HTTPS_LOCAL.md`, `docs/HTTPS_LIVE_NOTES.md`; `.gitignore`.
+
+### Lines that are now out of date in 00–07
+- 03_APP_AND_FLOWS.md: the Field visit is five steps with Yes / No / Not sure, an optional photo and the on-site check;
+  answers wait on the phone without network; the demo shows photos (capped); About this build; "Confirm ward (N)".
+- 04_BACKEND_DB_WORKER.md: migration 020 (`unsure`, `onsite`, `onsite_m`, `field_client_id`, `photo_taken_at`,
+  `demo_photos`, `demo_photo_capped`); `/version`, `/demo/photo`, `/demo/photos/today`, `/workorders/ward-bulk`,
+  `?confirm=1`; the photo is optional on `/workorders/{id}/visit`.
+
+---
+
 [← 07 Updates, part 2](07_updates_2.md) · [Start here](00_START_HERE.md) · [09 Plain words](09_plain_words_updates.md) →

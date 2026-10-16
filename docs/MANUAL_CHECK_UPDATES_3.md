@@ -1,6 +1,6 @@
 # Manual check — updates after the 11 Oct review (test copy)
 
-Covers everything logged in `docs/explainer/08_updates_3.md` on branch **landing** (from geo-admin; D67's docs now on it too):
+Covers everything logged in `docs/explainer/08_updates_3.md` on branch **fieldapp** (from landing; D67's docs on it too):
 - **D67** — sign-link study (no app change, docs only; since D74 also on branch `landing`)
 - **D68** — Overture coverage score + "fresh run" fix (Overture Places matching later removed)
 - **D69** — sign-in and roles: Head office / Zonal office / Field
@@ -14,6 +14,9 @@ Covers everything logged in `docs/explainer/08_updates_3.md` on branch **landing
   rows in 0, A, E, F, I, J changed for it, marked "changed by D73")
 - **D74** — the landing page, "Try the demo" (read only), the reset → own password, Zonal "Request analysis", the ward
   border rule, zones in Settings, polish (section L; rows in 0 and A changed for it, marked "changed by D74")
+- **D75** — the field app on the phone (5 steps, Yes / No / Not sure, on site / off site, own photo, waiting answers,
+  installable), HTTPS (local; live prepared only), the version stamp, demo photos with caps, one "Confirm ward (N)" list
+  (section M; rows in 0, I, J and L changed for it, marked "changed by D75")
 
 Fill the **Result** column: `OK`, or `PROBLEM: <what you saw>`. Paste the filled file back.
 
@@ -22,7 +25,8 @@ Fill the **Result** column: `OK`, or `PROBLEM: <what you saw>`. Paste the filled
 ## 0. Before you start
 
 1. In `C:\projects - Copy\geo-cascadia-app`, check the branch:
-   `git branch --show-current` → must say **landing** (changed by D74). It contains D67 (docs) + D68 + D69 (roles) + D70
+   `git branch --show-current` → must say **fieldapp** (changed by D75; D75 needs migration 020, already applied on the
+   test project). (Before D75: **landing**, changed by D74.) It contains D67 (docs) + D68 + D69 (roles) + D70
    (audit) + D71 (work orders) + D72 (polish1) + D73 (geo-admin) + D74 (landing). D74 needs migration 019 (already
    applied on the test project, with the border data). If an API or `npm run dev` from an earlier session is still
    running, stop it first (Ctrl+C in its terminal), so the app runs the new code: D73 needs the database migration 018
@@ -60,10 +64,14 @@ Fill the **Result** column: `OK`, or `PROBLEM: <what you saw>`. Paste the filled
   reproduction and screenshots used 24 Maps JS map loads (≈ $0.17 list), 0 Street View, Places or Geocoding.
   Section L (D74) adds about 8 map loads ≈ $0.06 list and **no** Street View photo (the demo loads none; the landing page
   loads no Google map at all). The D74 screenshots used 18 Maps JS map loads (≈ $0.13 list), 0 Street View, Places or
-  Geocoding requests.
+  Geocoding requests. **Since D75 the demo loads Street View photos** (each counted on the server; at most 40 per demo
+  session, 300 a day). Section M (D75) adds about 6 map loads (≈ $0.04) and about 6 Street View photos (M4, M21, M22, the
+  phone in M16; ≈ $0.04 list); the optional M24 buys up to 40 demo photos (≈ $0.28 list). "Open in Google Maps" opens
+  Google's own site (not billed to the app). The D75 build and screenshots used **13** Street View Static images
+  (≈ $0.09 list), **0** Maps JS map loads, 0 Places / Geocoding.
 - **OpenStreetMap / OpenCity (free public servers):** K19 ("Add a city") asks them for one city; nothing is billed.
 - **Amazon Nova:** $0. Nothing in this check calls the cloud model (no new analysis is started).
-- **EC2:** $0. Everything runs on the laptop; the AWS server is not used.
+- **EC2:** $0. Everything runs on the laptop; the AWS server is not used (D75's live HTTPS is notes only).
 
 ---
 
@@ -193,7 +201,7 @@ action.
 | # | Do | Expected | Result |
 |---|---|---|---|
 | I1 | Sign in as **coimbatore.commissioner**; look at the rail | A new item **Orders** (clipboard) between Review and Hood | |
-| I2 | Rail → **Orders** (changed by D73) | "WORK ORDERS · HEAD OFFICE", title **Work orders**; tiles **11 All · 0 No zone yet · 1 With zone · 4 Assigned · 2 Visited · 1 Notice · 1 Fixed · 1 Closed · 1 No issue · 1 Overdue · 1 No person** (red edges; full names on hover); By department **Revenue · 7, Engineering – Electrical · 4, Town Planning · 0**; By zone **North 11** (WO-N-0010 and WO-N-0011 are the D73 routing examples) | |
+| I2 | Rail → **Orders** (changed by D73) | (changed by D75) "WORK ORDERS · HEAD OFFICE", title **Work orders**; tiles **18 All · 0 No zone yet · 2 With zone · 4 Assigned · 3 Visited · 1 Notice · 1 Fixed · 1 Closed · 6 No issue · 1 Overdue · 2 No person**, and above them the **Confirm ward (2)** list (M26); By department **Revenue · 14, Engineering – Electrical · 4, Town Planning · 0**; By zone **North 18** (WO-N-0012…0015 and 0030…0032 were made in D75; 0013, 0014, 0015, 0030, 0031 closed "No issue found") | |
 | I3 | Same page, first rows of the list | **WO-N-0006** "Register pin about 19 m from the building", 8th Street, Ganapathy, Revenue, Low, **ASSIGNED + OVERDUE**, due **12 Oct 2026** in red; then WO-N-0001 "Building not in the property register", High, Assigned, due 22 Oct 2026 | |
 | I4 | Click the **Overdue** tile; then **Department** = Engineering – Electrical; then **Clear** | Only WO-N-0006; then only WO-N-0007, 0008, 0009; Clear brings back all 9 | |
 | I5 | Click **WO-N-0004** | Detail on the right: "Used as shop / business, register says house", Revenue, Finding "Used differently than recorded", Priority **High** from review priority 2; What to check; a small plan with the pink building; Zone "North · sent by North Zone AC (demo)"; Assigned to "North Bill Collector 1 (demo) · Bill Collector, by North Zone AC (demo)"; Field visit: Confirmed, North Bill Collector 1 (demo), Location "not recorded (optional)"; Notice **RN-N-2026-0001**, objection by **30 Oct 2026** (15 days); Next step **Close**; Timeline **Created → Sent to zone (to North zone) → Assigned → Field visit recorded (result: confirmed) → Notice drafted** (changed by D72) | |
@@ -204,10 +212,10 @@ action.
 | I10 | As north.zonal, Explore → key number **11 Possible dark stretches** | Each stretch card has **+ Work order**, except Sathy Main Road 660 m (shows **WO-N-0007 · ASSIGNED**) and the Ganapathy - Avarampalayam Road stretch (**WO-N-0008 · FIXED**) | |
 | I11 | (changes data) As north.zonal, pick any building marked "Not in the register" without an order (e.g. from I9's list) → drawer → **Work order** → **Create work order** → Department Revenue, Assign to "**Automatic (who covers Ward 29)**", due date as offered → **Create** (changed by D73) | The Orders page opens on a new **WO-N-0012** (or the next number), Assigned to North Bill Collector 1 (demo), Routing "**AUTO: WARD 29 · REVENUE**"; timeline Created → Sent to zone → Assigned (by "automatic (ward + department)") | |
 | I12 | Open the same building again → **Create work order** | Not offered: the section shows the open order (one open order per object) | |
-| I13 | Sign in as **north.field1** (changed by D73) | "My work"; "**3 site visits to do**" (+ WO-N-0010, 4th Street, Tatabad / Vinobaji Street, "Building not in the property register", routed automatically) (8th Street, Ganapathy: "Register pin about 19 m from the building", **Overdue · was due 12 Oct 2026**; 8th Street, Ganapathy: "Building not in the property register"; + I11's order if made); "Done" lists the visited ones; the questions below (WO-N-0007 is now North Electrical 1's) | |
-| I14 | As north.field1, open the overdue one (WO-N-0006) (changed by D72) | The 4-step visit: "**Step 1 of 4** · Find it": the street, "About … m from the camera", the photo with the building outlined (1 Street View image), the small plan, **Navigate**, **Where am I?** (details in section J) | |
-| I15 | Go to step 4 without a photo (changed by D72) | "Before you submit: Take a photo (step 3)"; **Submit visit** disabled — nothing saved | |
-| I16 | (changes data) Step 2 **Yes, it's here** → step 3 take / add any photo → step 4 **Submit visit** (changed by D72) | "**Visit sent**"; back on the list it is under "Done" with "You found: Confirmed". Location stays optional ("Where am I?" on http://localhost works only where the browser allows it) | |
+| I13 | Sign in as **north.field1** (changed by D73) | (changed by D75) "**My jobs**"; "**3 jobs to visit**": 8th Street, Ganapathy "Register pin about 19 m from the building" with a red **Overdue** chip; 8th Street, Ganapathy "Building not in the property register" (WO-N-0001) and 4th Street, Tatabad / Vinobaji Street (WO-N-0010) with **To visit** (+ I11's order if made); **Nearest / Oldest**; "Done" lists the others with **Sent** / their status; the questions below. No work-order numbers on the phone | |
+| I14 | As north.field1, open the overdue one (WO-N-0006) (changed by D72) | (changed by D75) "**Step 1 of 4 · Look**": "Is this building here?", the street and the finding, the photo with the building outlined (1 Street View image), **Open in Google Maps**, the small plan, **Answer** (details in section M) | |
+| I15 | Go to step 4 without a photo (changed by D72) | (changed by D75) Replaced: nothing but the answer is required now (the photo and the note are optional): see M6–M8 | |
+| I16 | (changes data) Step 2 **Yes, it's here** → step 3 take / add any photo → step 4 **Submit visit** (changed by D72) | (changed by D75) Replaced by M8 (answer, optional photo, Send → "Sent" + "Answered on site ✓ / off site") | |
 | I17 | As north.field1, look for any owner name, or open `http://localhost:8000/workorders/notices` | No "Owner …" anywhere; the address answers 403 "Not allowed: Field users can't open the notice list." | |
 | I18 | Phone size (DevTools 390×844) on the Field list and an order | Readable, buttons tappable, nothing cut off | |
 | I19 | Sign in as **north.zonal** → Orders → **Notice list** | Banner "**Draft — for officer review. Register data is synthetic (demo).**"; Ready to draft · **2** (3 if I16 was done): **RN-N-2026-0002 (proposed) · WO-N-0002**, new (not in the register), 2nd Street, Gandhi Nagar, "Building not in the property register", objection **30 Oct 2026**; **RN-N-2026-0003 · WO-N-0003**, assessment **7/213**, 4th Street, Tatabad / Vinobaji Street, "2 floors seen, 1 in the register" | |
@@ -248,17 +256,17 @@ Use a normal Chrome window (1366 × 768) and, for the Field rows, DevTools' devi
 | J16 | (changes data) As coimbatore.commissioner, Explore → a dark stretch without an order (key number **11 Possible dark stretches** → a card with "+ Work order") → **+ Work order** (changed by D73) | The form shows Department **Engineering – Electrical**, **Send to zone = "North (Ward 29: automatic)"**, the due date and "This finding lies in Ward 29: the order goes to the Engineering – Electrical field person who covers it …"; **Create and send** → the order is **Assigned to North Electrical 1 (demo)**, Routing "AUTO: WARD 29 · ENGINEERING – ELECTRICAL" (a stretch in Ward 30, e.g. Sathy Main Road 660 m if free, would be "With zone office" + needs a person) | |
 | J17 | (changes data) Sign in as **north.zonal** → Orders → the order from J16 → **Assign to** (changed by D73) | Only **North Electrical 1 (demo)** is offered ("Assign to Engineering – Electrical field staff of North zone"); choosing "Not assigned" then North Electrical 1 again → Routing "**chosen by North Zone AC (demo)**" | |
 | J18 | As north.zonal, Orders → WO-N-0001 (Revenue) → **Assign to** | Only **North Bill Collector 1 (demo)** is offered (the Electrical user is not) | |
-| J19 | Sign in as **north.electrical1** on the phone (390 × 844) | Address `#/field`; a 3-step "How it works" sheet opens once (Your site visits → Four short steps → That's it); "North Electrical 1 (demo) · Engineering – Electrical · North zone"; the site visit **Sathy Main Road** (WO-N-0007) (+ J17's order if made); Done: WO-N-0008, WO-N-0009 | |
-| J20 | As north.electrical1, open Sathy Main Road → Next | Step 2: "**Is this stretch dark at night?**" with **Yes, it's dark / No, the lamps work / Different**; step 1 says "A stretch of road: the plan shows where it runs." (no photo) | |
-| J21 | Sign in as **north.field1** on the phone → open "8th Street, Ganapathy · Building not in the property register" (WO-N-0001) | "**Step 1 of 4** · Find it": the street in large type, "About … m from the camera", the photo with the **orange outline** of the building ("Orange outline = this building"; 1 Street View image), the small plan, **Navigate**, **Where am I?**; Back / Next at the bottom; every button easy to tap (≥ 48 px) | |
-| J22 | Step 1 → **Where am I?** on http://localhost | "Location works only on a secure (https) address. You can skip it." (on https the plan shows a diamond "You are here") | |
-| J23 | Step 1 → **Navigate** | Google Maps opens in a new tab with walking directions to the building | |
-| J24 | **Next** → step 2 → **Different** | Quick choices: **More floors** (then − 3 + style counter), **Now a shop / Now a house** (one or the other), **Bigger building**, **Other** (a short text box) | |
+| J19 | Sign in as **north.electrical1** on the phone (390 × 844) | (changed by D75) Address `#/field`; a 3-step "How it works" sheet opens once (**Your jobs → Four short steps → No signal?**); "North Electrical 1 (demo) · Engineering – Electrical"; title **My jobs**; the job **Sathy Main Road** (WO-N-0007) (+ J17's order if made); Done: WO-N-0008, WO-N-0009 | |
+| J20 | As north.electrical1, open Sathy Main Road → Next | (changed by D75) Step 1 · Look: "**Is this stretch dark at night?**", "A stretch of road: the plan shows where it runs." (no photo); **Answer** → **Yes / No / Not sure** | |
+| J21 | Sign in as **north.field1** on the phone → open "8th Street, Ganapathy · Building not in the property register" (WO-N-0001) | (changed by D75) "**Step 1 of 4 · Look**": the question in large type, the street and the finding, the photo with the **orange outline** ("Orange outline = this building"; 1 Street View image), **Open in Google Maps**, the small plan; **Answer** at the bottom; every button ≥ 44 px | |
+| J22 | Step 1 → **Where am I?** on http://localhost | (changed by D75) Replaced: there is no "Where am I?" any more; the location is asked when answering (M3, M7, M16) | |
+| J23 | Step 1 → **Navigate** | (changed by D75) **Open in Google Maps** opens Google Maps in a new tab with walking directions to the building | |
+| J24 | **Next** → step 2 → **Different** | (changed by D75) Replaced: the answers are **Yes / No / Not sure** (no "Different" quick choices) | |
 | J25 | Anywhere in the four steps | No "How do we know?", no percentages, no box letters (B1, S1 …), no "Live 360°", no angles or model names | |
-| J26 | Step 3 → the big **Take a photo** button | The phone camera (or a file picker on the laptop); after a photo: the preview and **Retake**; "Location (optional)" with **Add** | |
-| J27 | Go to step 4 without a photo | "Before you submit: **Take a photo (step 3)**"; **Submit visit** greyed out; with "Different" and no choice also "Say what is different (step 2)" | |
-| J28 | (changes data) Step 2 **Yes, it's here** → step 3 a photo → step 4 **Submit visit** | "**Visit sent**" with **Back to my work**; the order is under Done ("You found: Confirmed"); as north.zonal the order shows the Field visit and the photo | |
-| J29 | The same Field flow at a normal desktop width | The same four steps, centred, readable | |
+| J26 | Step 3 → the big **Take a photo** button | (changed by D75) Step 3 · Add → the big **Take a photo** button: the phone camera (a file picker on the laptop); after a photo: the preview, **Retake** and **Remove**; a **Note** box; "Both are optional" | |
+| J27 | Go to step 4 without a photo | (changed by D75) Replaced: only the answer is required; Confirm shows "None" for a missing photo / note | |
+| J28 | (changes data) Step 2 **Yes, it's here** → step 3 a photo → step 4 **Submit visit** | (changed by D75) Replaced by M8 | |
+| J29 | The same Field flow at a normal desktop width | (changed by D75) The same five steps, centred, readable | |
 | J30 | As coimbatore.commissioner → Under the Hood → Ward 29 → **05 · Signs read** | The last bar's label "**also found on Google Maps**" sits **after** its short bar (not half on the orange); the numbers ("2,031 crops", "148 buildings") on one line each | |
 | J31 | Under the Hood → **Compare all 7** | Title "**All 7 runs, side by side**"; in each card "373" with "+ 9 seen only by camera" on a small line under it, the photo dates on one line, nothing outside a card | |
 | J32 | Try to sign in as **`commissioner`** (the old name) | "That user name and password don't match." (the user is now `coimbatore.commissioner`) | |
@@ -316,14 +324,14 @@ right of the landing page.
 | L4 | Top bar → the sun / moon button | Daylight / Night; the page stays readable | |
 | L5 | Top right → **Sign in** | A panel over the drawing (top right) with User name, Password, Sign in; × or Esc closes it. Sign in as coimbatore.commissioner works as before | |
 | L6 | Phone (390 × 844): the landing page, scroll to the bottom | Drawing on top, numbers in 3 columns, full-width buttons, the six steps as a list, credits; nothing cut off, no sideways scroll | |
-| L7 | Signed out → **Try the demo** | A panel "Try the demo": "The real app on Ward 29, read only: nothing you do is saved, and no Street View photo is loaded." and three choices: Head office · Zonal office · North · Field · North | |
+| L7 | Signed out → **Try the demo** | (changed by D75) A panel "Try the demo": "The real app on Ward 29, read only: nothing you do is saved. Street View photos load live, up to 40 per visit." and three choices: Head office · Zonal office · North · Field · North | |
 | L8 | Choose **Head office** | The app opens on Explore (Ward 29, Coimbatore) with an orange **DEMO** badge, "Head office · read only" and **Exit demo** at the top right (no account menu); the rail as for Head office | |
 | L9 | In the Head office demo: Settings → any **Switch off** | Message "**Demo mode — changes are not saved.**" (no number like 403); nothing changes | |
-| L10 | Head office demo: Review → any item; Explore → open a building | The photo box says "Street View photos aren’t loaded in the demo. Sign in to see the evidence photo."; no **Live 360°** button | |
+| L10 | Head office demo: Review → any item; Explore → open a building | (changed by D75) The evidence **photo loads** (1 Street View image, counted for the demo); under it "**Sign in to open the 360° view**" instead of a **Live 360°** button | |
 | L11 | Head office demo: **Analyse** → click a street | "Demo mode — changes are not saved." in the Analyse card; no street is looked up on Google | |
 | L12 | **Exit demo** | Back on the landing page | |
 | L13 | Try the demo → **Zonal office · North** → **Request analysis** → click Ganapathy - Avarampalayam Road → **Send to Head office** | The card shows the street and "Ward 29 · North zone"; Send says "Demo mode — changes are not saved." | |
-| L14 | Phone: Try the demo → **Field · North** → open "8th Street, Ganapathy" | "My work" with the DEMO badge and **Exit demo** in the header; step 1 shows the no-photo message instead of the photo | |
+| L14 | Phone: Try the demo → **Field · North** → open "8th Street, Ganapathy" | (changed by D75) "**My jobs**" with the DEMO badge and **Exit** in the header; Look shows the photo (counted for the demo); Send says "Demo mode — changes are not saved." | |
 | L15 | As coimbatore.commissioner → Audit → Action = **Demo session** | One row per demo you started ("coimbatore.commissioner started a demo session (read only, Head office view)", "north.zonal … Zonal office (North) view" …); **no** "refused" rows for L9–L13 and no sign-out rows from the demo | |
 | L16 | (changes data) As coimbatore.commissioner → Settings → Users → **Reset password** of a user you made (not a demo account), e.g. a new Field user from J13 | A popover with the password rule; a weak one is refused in red; a strong one → "New password set for …; they choose their own password the next time they sign in." | |
 | L17 | Sign in as that user with the reset password | "**Choose your own password**" before anything else; after saving, the app opens normally | |
@@ -355,6 +363,48 @@ right of the landing page.
 | L43 | `git show landing:docs/explainer/08_updates_3.md` → the D67 entry, and `studies\sign-link-v2\` | D67 is on this branch (first entry), the study folder exists | |
 | L44 | Open `docs\explainer\09_plain_words_updates.md` | Plain words, a Ward 29 example per part, the data source and who owns an error; "Still to do" A / B / C | |
 | L45 | `git status` / `git ls-files just.txt` | `just.txt` is gone and never committed; `.gitignore` lists `.env*`, `*.local.json`, `just.txt` | |
+
+## M. The field app on the phone, HTTPS, the version stamp, demo photos, Confirm ward (D75)
+
+Restart the API and `npm run dev` first (0.1–0.2; migration 020 is already applied). Phone rows: Chrome DevTools → toggle
+device → **390 × 844** (and 360 × 800 where a row says so), unless the row says **real phone** (then follow
+`docs/HTTPS_LOCAL.md`). Steps marked (changes data) record answers or decisions; they are written to the audit log.
+
+| # | Do | Expected | Result |
+|---|---|---|---|
+| M1 | Phone 390 × 844: sign in as **north.field1** | Title **My jobs**; "**3 jobs to visit**"; big cards with an icon, the street, what to check and a chip: **Overdue** (red, 8th Street, Ganapathy, "Register pin about 19 m …"), **To visit** (8th Street, Ganapathy · 4th Street, Tatabad / Vinobaji Street); **Nearest / Oldest**; "Done" below with **Sent** chips (e.g. 4th Street "Answered on site", 2nd Street, Gandhi Nagar "Answered off site") | |
+| M2 | The same at **360 × 800**, then **Daylight** | Nothing cut off, no sideways scroll, every button easy to tap (≥ 44 px); readable in both modes | |
+| M3 | Tap **Nearest** (on http://localhost) | "Location needs the app’s secure (https) address. Showing the oldest first." (on a real phone over https: the browser asks for the location, then distances like "120 m" on the cards) | |
+| M4 | Open **8th Street, Ganapathy · Building not in the property register** (WO-N-0001) | "**Step 1 of 4 · Look**", "Is this building here?", the street + finding, the photo with the **orange outline** (1 Street View image), **Open in Google Maps**, the small plan, **Answer**. No "How do we know?", no WO number, no address like `#/…` | |
+| M5 | **Open in Google Maps** | A new tab: Google Maps walking directions to the building | |
+| M6 | **Answer** → | Three big buttons **Yes / No / Not sure**; "Answering checks where you are." Tap **Not sure** → "Step 3 of 4 · Add": "Both are optional", **Take a photo**, **Note** | |
+| M7 | **Take a photo** → pick any large photo from the laptop (e.g. 4000 × 3000 from a phone) → add a note → **Next** | The photo appears (it is made smaller on the device first); "Step 4 of 4 · Confirm": Place, Answer **Not sure**, Location "Location needs the app’s secure (https) address." + "It is saved as answered off site.", the photo, the note, each with **Change** | |
+| M8 | (changes data) **Send** | "**Sent**", "**Answered off site**" (no location on http), "8th Street, Ganapathy: your answer is with your zonal office."; **Back to my jobs** → it is under Done with **Sent** | |
+| M9 | Sign in as **north.zonal** → **Orders** → WO-N-0001 | Field visit: Result **Not sure**; **On site: Answered off site · no location from the phone**; Photo taken (the photo's time, if it had one); **Show the field photo** → your photo, at most 1280 px wide | |
+| M10 | Orders → **WO-N-0012**, then **WO-N-0013** | WO-N-0012: Result Confirmed, "**Answered on site ✓** · 0 m from it when answering (on site = within 50 m)", a photo; WO-N-0013 (closed "No issue found" after the visit): Result Not found, "**Answered off site** · 281 m from it when answering"; in the list "on site" under **Visited** (WO-N-0012) and "off site" under **No issue found** (WO-N-0013) | |
+| M11 | WO-N-0001 → Timeline | "Field visit recorded … answer: not sure · off site (no location)" | |
+| M12 | **Audit** → Action = "Work order: field visit" | "north.field1 recorded the field visit (not sure) for: WO-N-0001 … — answered off site (no location)", and the D75 rows "… (yes) for: WO-N-0012 … — answered on site (0 m)", "… (no) for: WO-N-0013 … — answered off site (281 m away)" | |
+| M13 | As **south.zonal** (another zone) open `http://localhost:8000/workorders/<WO-N-0001's id>/photo` (the id is in the Orders address, `#/workorders/<id>`) | Refused: `{"detail":"Not allowed: This work order is outside your zone."}` (the photo is only for its zone office, Head office and the person who took it) | |
+| M14 | (changes data) As **north.field1** (phone) open the overdue job → Answer **Yes** → Next → DevTools **Network → Offline** → **Send** | "**Waiting to send**": "No signal right now. Your answer is kept on this phone …"; **Back to my jobs**: a strip "**Waiting to send (1)** · Send now" under the header and the chip "Waiting to send" on the card | |
+| M15 | DevTools Network → **No throttling** (back online); wait up to 15 s | The strip goes by itself; the job moves to Done (**Sent**); as north.zonal the order is Visited, answered off site; Audit has **one** field-visit row for it | |
+| M16 | **Real phone** (docs/HTTPS_LOCAL.md: `npm run dev:https`, the key referrer added, the warning accepted): sign in as north.field1, open WO-N-0010, **Answer → No** | The browser asks "**Allow location?**" → Allow; **Take a photo** opens the **camera**; after Send: "Answered off site" **with a distance** (you are not in Ward 29) — not "no location". Optional: try **Block** on another device → "no location" | |
+| M17 | **Real phone**: Chrome ⋮ → **Add to home screen / Install app** | An icon "**My jobs**" (orange hexagon); it opens straight into the app without an address bar | |
+| M18 | Laptop: Chrome DevTools → **Application → Manifest** | Name "GEO-CASCADIA field app", short name "My jobs", start `/#/field`, 3 icons, no errors | |
+| M19 | Sign in as **coimbatore.commissioner** → account menu (top right) → **About this build** | Small lines: "App: 0.75.0 · <hash> (fieldapp) · built …", "Server: 0.75.0 · <same hash> (fieldapp) · built …", "Data: this area’s analysis of **2026-10-08**" (Ward 29). The hash = `git rev-parse --short HEAD` | |
+| M20 | Open `http://localhost:8000/version` (signed out) and `…/version?area=ward29` (signed in as coimbatore.commissioner, same browser) | `{"version":"0.75.0","hash":"…","branch":"fieldapp",…,"data_snapshot":null}`; with the area: `"data_snapshot":"2026-10-08"` | |
+| M21 | Ward 29 → Download report → **PDF**, then **Excel** | Every PDF page's footer ends "… · build 0.75.0 · <hash> (fieldapp) · data 2026-10-08"; Excel → About sheet: a row **Build** with the same line | |
+| M22 | Signed out → **Try the demo → Head office** → **Review** → the first item | The evidence **photo loads** (1 Street View image, counted for the demo); under it "**Sign in to open the 360° view**"; no Live 360° button | |
+| M23 | Exit → Try the demo → **Field · North** (phone) → a job | The photo loads; **Send** at the end says "Demo mode — changes are not saved." | |
+| M24 | (optional, costs up to 40 photos ≈ $0.28) In one Head office demo, open Review items with J until 40 different photos have loaded | The 41st photo box: "**Demo photo limit reached — sign in for full access.**" (no error text) | |
+| M25 | Sign in as **coimbatore.commissioner** → **Under the Hood** → Ward 29 → **Time and cost** | A line "Demo (“Try the demo”) today: **N of 300** Street View photos in M demo sessions … (at most 40 per session; the day resets at midnight India time). Counted on the server when a photo is served; no photo is stored." — N grew by the photos of M22–M24 | |
+| M26 | Audit → Action = "**Demo: photo limit reached**" | One row per demo session that met a cap (the D75 build: "coimbatore.commissioner reached the demo photo limit for one session; further photos show “Demo photo limit reached”"), never one per photo | |
+| M27 | Sign in as **north.zonal** → **Orders** | At the top: "**Confirm ward (2)** · On a ward border, or an approximate position: sent to nobody until a ward is chosen." with **WO-N-0032** (Sathy Main Road, "Outline about 57 m², register 39 m²") and **WO-N-0011** (if L30 is not done yet), each with **Ward 29 / Ward 30** buttons and a checkbox | |
+| M28 | (changes data) Tick **both** → the bar "**Same ward for 2 selected orders: Ward 29 · Ward 30**" → **Ward 30** (if L30 is done, only WO-N-0032 is listed: use its row's **Ward 29** button instead) | "Ward 30 confirmed for 2 work orders."; the list goes; WO-N-0032 → Assigned to North Bill Collector 1 (demo), **auto: Ward 30 · Revenue**; WO-N-0011 → "Needs a person. Nobody in North zone covers Ward 30 for Engineering – Electrical…" | |
+| M29 | Audit → Action = "Work order: ward confirmed" | **One row per order**: "north.zonal confirmed Ward 30 for: WO-N-0032 … (one of 2 confirmed together)" and the same for WO-N-0011; the D75 build's rows for WO-N-0030 / 0031 ("confirmed Ward 29 … (one of 2 confirmed together)") | |
+| M30 | As north.field1 (phone), go through every screen of M1–M8 in **Daylight** | No "How do we know?", no percentages, no WO numbers, no owner names, no `#/…` addresses | |
+| M31 | Audit → Action = "System note" | #6761 "system undid a field visit recorded on WO-N-0010 by the D75 screenshot script by mistake …"; #6806 "system removed 14 work orders the D75 screenshot script created by mistake (WO-N-0016 to WO-N-0029 …)"; **Check log integrity** → intact | |
+| M32 | Open `docs\HTTPS_LOCAL.md`, `docs\HTTPS_LIVE_NOTES.md`, `tools\deploy\server\Caddyfile.https` | Local steps (dev:https, the key referrer, the phone, mkcert); live notes say **prepared, NOT done**: ports 80 + 443, the referrer `https://65-1-253-18.sslip.io/*`, install / rollback, a check table; the live site is still `http://65.1.253.18/` | |
+| M33 | `docs\explainer\08_updates_3.md` (D75) and `09_plain_words_updates.md` (section 10) | D75 with items 1–7, the data changes said plainly (new orders, the two undone script mistakes, the deleted screenshots), usage per service; section 10 in plain words with a Ward 29 example | |
 
 ---
 

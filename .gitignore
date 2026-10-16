@@ -36,3 +36,7 @@ data/exports/
 
 # D69: demo user passwords (never in the repo)
 data/org/*.local.json
+# D75: local HTTPS certificates and keys (docs/HTTPS_LOCAL.md)
+*.pem
+*.key
+*.crt

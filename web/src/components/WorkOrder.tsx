@@ -330,6 +330,9 @@ export function WoPlanMini({ w, height = 220, you }: { w: WoDetail; height?: num
   )
 }
 
+/** D75: the field answer in the words the Field app used */
+const FIELD_WORD: Record<string, string> = { confirmed: 'yes', not_found: 'no', unsure: 'not sure', different: 'different' }
+
 export function Timeline({ events }: { events: TimelineEvent[] }) {
   return (
     <ol className="relative ml-1.5" aria-label="Timeline">
@@ -352,7 +355,8 @@ function eventDetail(e: TimelineEvent) {
   const d = e.details
   if (e.action === 'sent_to_zone' && d.zone) return ` · to ${d.zone} zone${d.from_zone ? ` (was ${d.from_zone})` : ''}${d.cleared_assignee ? `; ${d.cleared_assignee} no longer has it` : ''}`
   if (e.action === 'assigned' && d.assigned_to) return ` · to ${d.assigned_to}${d.reassigned_from ? ` (was ${d.reassigned_from})` : ''}`
-  if (e.action === 'visited') return ` · result: ${String(d.result ?? '').replace('_', ' ')}${d.gps ? ' · location recorded' : ''}`
+  if (e.action === 'visited') return ` · answer: ${FIELD_WORD[String(d.result)] ?? String(d.result ?? '').replace('_', ' ')}`
+    + (d.onsite === true ? ` · on site${d.onsite_m != null ? ` (${d.onsite_m} m)` : ''}` : d.onsite === false ? ` · off site${d.onsite_m != null ? ` (${d.onsite_m} m away)` : ' (no location)'}` : d.gps ? ' · location recorded' : '')
   if (e.action === 'notice_drafted' && d.notice_no) return ` · ${d.notice_no}, objection by ${dayText(String(d.objection_due ?? ''))}`
   if (e.action === 'due_changed') return ` · ${dayText(String(d.from ?? ''))} → ${dayText(String(d.due ?? ''))}`
   if (e.action === 'created' && d.due_date) return ` · due ${dayText(String(d.due_date))}`

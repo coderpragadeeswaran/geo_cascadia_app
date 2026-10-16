@@ -1,12 +1,16 @@
 /** D72: the account menu, top right on every page: an initials badge + the name; it opens a panel with the name, role,
  *  department (Field), zone, corporation and "Sign out". Replaces the rail's bottom role item (which turned into "sign
- *  out" on hover) and the top bar's sign-out icon. Compact (badge only) where space is short. */
+ *  out" on hover) and the top bar's sign-out icon. Compact (badge only) where space is short.
+ *  D75: "About this build" (small, at the bottom): the app's and the server's version, commit, branch and build time, and
+ *  the date of the current area's data. */
 import { useQueryClient } from '@tanstack/react-query'
-import { ChevronDown, LogOut } from 'lucide-react'
+import { ChevronDown, Info, LogOut } from 'lucide-react'
 import { useState } from 'react'
 import { initials, signOut, useMe } from '@/api/auth'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
+import { buildLine, buildsDiffer, useServerVersion, WEB_BUILD } from '@/lib/build'
 import { cn } from '@/lib/utils'
+import { useUi } from '@/store/ui'
 
 export function AccountMenu({ compact = false, className }: { compact?: boolean; className?: string }) {
   const u = useMe().data?.user
@@ -56,6 +60,7 @@ export function AccountMenu({ compact = false, className }: { compact?: boolean;
             <LogOut className="size-[18px]" /> Sign out
           </button>
         </div>
+        <AboutBuild />
       </PopoverContent>
     </Popover>
   )
@@ -68,7 +73,29 @@ function DemoBadge({ compact, className, busy, onExit, name }: { compact: boolea
       <span className="t-micro rounded-[var(--ns-r-hair)] px-2 py-1" title={`Demo: ${name}, read only. Nothing you do is saved.`}
         style={{ color: 'var(--ns-bg0)', background: 'var(--ns-sodium)', letterSpacing: '0.12em' }}>Demo</span>
       {!compact && <span className="t-small ink2 hidden max-w-[190px] truncate xl:inline">{name} · read only</span>}
-      <button className="btn btn-line h-9 px-3" disabled={busy} onClick={onExit}><LogOut /> Exit demo</button>
+      {/* D75: a touch target on the phone (the Field app's header passes compact) */}
+      <button className={cn('btn btn-line px-3', compact ? 'tap-md' : 'h-9')} disabled={busy} onClick={onExit} aria-label="Exit demo"><LogOut /> {compact ? 'Exit' : 'Exit demo'}</button>
+    </div>
+  )
+}
+
+/** D75: the version stamp, small: open on request */
+function AboutBuild() {
+  const [open, setOpen] = useState(false)
+  const area = useUi((s) => s.area)
+  const v = useServerVersion(area, open)
+  return (
+    <div className="px-4 pb-3" style={{ borderTop: '1px solid var(--ns-line)' }}>
+      <button className="link t-small mt-2 inline-flex items-center gap-1.5 ink3" aria-expanded={open} onClick={() => setOpen(!open)} data-about-build>
+        <Info className="size-3.5" /> About this build</button>
+      {open && (
+        <dl className="t-small mt-1.5 space-y-1 text-[12.5px]" data-about-build-open>
+          <div><dt className="ink3 inline">App: </dt><dd className="m-0 inline t-data text-ink">{WEB_BUILD ? buildLine(WEB_BUILD) : '—'}</dd></div>
+          <div><dt className="ink3 inline">Server: </dt><dd className="m-0 inline t-data text-ink">{v.data ? buildLine(v.data) : v.isError ? 'not answering' : '…'}</dd></div>
+          {v.data?.data_snapshot && <div><dt className="ink3 inline">Data: </dt><dd className="m-0 inline text-ink">this area’s analysis of {v.data.data_snapshot}</dd></div>}
+          {buildsDiffer(WEB_BUILD, v.data) && <p className="m-0" style={{ color: 'var(--ns-sodium)' }}>The app and the server are different builds: reload the page.</p>}
+        </dl>
+      )}
     </div>
   )
 }

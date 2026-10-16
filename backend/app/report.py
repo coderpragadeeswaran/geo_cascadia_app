@@ -795,6 +795,7 @@ def _pdf_class():
 
     class Report(FPDF):
         doc_title = ""
+        build_line = ""                                # D75: the version stamp, on every page
         replace_symbols = False
 
         def normalize_text(self, text):
@@ -807,7 +808,8 @@ def _pdf_class():
             self.set_y(-13)
             self.set_font("Anek", "", 8.5)
             self.set_text_color(*INK3)
-            self.cell(0, 4, f"{self.doc_title} · page {self.page_no()} of {{nb}}", align="L", new_x="LMARGIN", new_y="NEXT")
+            self.cell(0, 4, f"{self.doc_title} · page {self.page_no()} of {{nb}}" + (f" · {self.build_line}" if self.build_line else ""),
+                      align="L", new_x="LMARGIN", new_y="NEXT")
             self.cell(0, 4, FOOTER, align="L")
     return Report
 
@@ -921,6 +923,7 @@ def pdf(c):
     Report = _pdf_class()
     doc = Report(orientation="L", unit="mm", format="A4")
     doc.doc_title = f"GEO-CASCADIA report · {c['title']}"
+    doc.build_line = c.get("build") or ""
     doc.set_title(doc.doc_title)
     doc.set_author("GEO-CASCADIA (prototype)")
     doc.set_creator("GEO-CASCADIA API")
@@ -1560,6 +1563,8 @@ def xlsx(c):
     ws.append(["GEO-CASCADIA report", c["title"]])
     ws.append(["Scope", c["scope"]])
     ws.append(["Made", c["generated"]])
+    if c.get("build"):
+        ws.append(["Build", c["build"]])                                # D75: the version stamp
     ws.append(["Register", "SYNTHETIC demo data (made up), not the city's records"])
     ws.append([])
     ws.append(["Key number", "Value", "Note"])
@@ -1610,7 +1615,7 @@ def xlsx(c):
     for t in c["limits"]:
         ws.append(["", t])
     ws.append([])
-    ws.append(["Footer", FOOTER])
+    ws.append(["Footer", FOOTER + (f" {c['build']}." if c.get("build") else "")])
     for row in ws.iter_rows():
         if row[0].value in ("GEO-CASCADIA report", "Key number", "Data source", "Limits", "OpenStreetMap cross-checks"):
             for cell in row:
@@ -1651,6 +1656,10 @@ def xlsx(c):
         for i, col in enumerate(WARD_COLS, 1):
             sh.column_dimensions[get_column_letter(i)].width = max(10, min(24, len(col) + 2))
         sh.freeze_panes = "A2"
+    if c.get("build"):                                                 # D75: printed pages carry the stamp too
+        for sheet in wb.worksheets:
+            sheet.oddFooter.left.text = f"GEO-CASCADIA · {c['build']}"
+            sheet.oddFooter.left.size = 8
     out = io.BytesIO()
     wb.save(out)
     return out.getvalue()
