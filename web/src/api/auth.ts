@@ -12,6 +12,8 @@ export interface User {
   department?: string | null; department_name?: string | null; city_name?: string | null
   /** geo-admin: signed in with a temporary password: the app asks for a new one before anything else */
   change_required?: boolean
+  /** D74: a "Try the demo" session: read only on the server */
+  demo?: boolean
 }
 export interface Can {
   explore?: boolean; analyse?: boolean; approve_jobs?: boolean; jobs?: boolean; review?: boolean; assign?: boolean
@@ -23,6 +25,8 @@ export interface Can {
   route_workorders?: boolean; assign_workorders?: boolean
   /** geo-admin: Field staff wards / department (Head office; a zonal office its own zone); the Platform admin's page */
   field_staff?: boolean; platform?: boolean
+  /** D74: analysis requests (Head office decides; a zonal office asks for a street in its zone) */
+  requests?: boolean; request_analysis?: boolean; decide_requests?: boolean
 }
 /** D72: where this user's map opens and what it dims (GET /org/frame) */
 export interface Frame {
@@ -36,7 +40,7 @@ export interface Frame {
   /** geo-admin: a zonal office's zone outline (the union of its wards), when the corporation has ward boundaries */
   zone_outline?: GeoJSON.Polygon | GeoJSON.MultiPolygon | null
 }
-export interface Me { signed_in: boolean; offline: boolean; user: User | null; can: Can; expires_at?: number }
+export interface Me { signed_in: boolean; offline: boolean; user: User | null; can: Can; expires_at?: number; demo?: boolean }
 
 export const useMe = () => useQuery({ queryKey: ['me'], queryFn: () => api<Me>('/auth/me'), staleTime: 60_000, retry: 1 })
 /** what the signed-in user may do; {} while unknown (everything hidden until the answer comes) */
@@ -60,6 +64,14 @@ export async function signIn(username: string, password: string) {
 export function forgetUserData(qc: QueryClient) {
   qc.removeQueries({ predicate: (q) => q.queryKey[0] !== 'me' && q.queryKey[0] !== 'config' })
 }
+
+/** D74: "Try the demo": a read-only session as the demo account of that role (Ward 29) */
+export type DemoRole = 'head' | 'zonal' | 'field'
+export async function startDemo(role: DemoRole) {
+  return api<Me>('/auth/demo', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ role }) })
+}
+/** D74: true in a demo session (read only; no Street View photo is requested) */
+export const useDemo = () => !!useMe().data?.user?.demo
 
 export async function signOut(qc: QueryClient) {
   try { await api('/auth/logout', { method: 'POST' }) } finally {

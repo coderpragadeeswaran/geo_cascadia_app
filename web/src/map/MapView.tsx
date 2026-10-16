@@ -5,7 +5,7 @@ import { GoogleMapsOverlay } from '@deck.gl/google-maps'
 import type { PickingInfo } from '@deck.gl/core'
 import { AdvancedMarker, Map, useMap, type MapCameraChangedEvent } from '@vis.gl/react-google-maps'
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { useFrame as useOrgFrame, useMe } from '@/api/auth'
+import { useDemo, useFrame as useOrgFrame, useMe } from '@/api/auth'
 import { useActiveJobs, useAreaGeo, useAreas, useBuildings, useCameraBuildings, useOvertureMissed } from '@/api/queries'
 import { useWoMap } from '@/api/workorders'
 import { useAreaWards, useGeography } from '@/api/geo'
@@ -15,6 +15,7 @@ import { queryApplies } from '@/lib/query'
 import { useFocus, wardTest } from '@/lib/useAreaData'
 import { useUi } from '@/store/ui'
 import { pickedLines, setAnalyseCity, useAnalyse } from './analyse'
+import { useRequestPick } from '@/components/RequestAnalysis'
 import { bboxCenter, fitZoom, flyTo, isFlying, OBJECT_TILT, STREET_TILT, tiltTo, yieldToUser } from './camera'
 import { useDriveMark } from './drive'
 import { mainLine, slice } from './trim'
@@ -246,14 +247,14 @@ function DeckLayers({ introDone }: { introDone: boolean }) {
       layers,
       onHover: (info: PickingInfo) => {
         const ui = useUi.getState()
-        const p = ui.analyse || ui.drive ? null : (info.object as { p?: AnyProps } | null)?.p ?? null
+        const p = ui.analyse || ui.drive || useRequestPick.getState().on ? null : (info.object as { p?: AnyProps } | null)?.p ?? null
         ui.setHovered(p ? { props: p, x: info.x, y: info.y } : null)
         if (!!p !== hovering) { hovering = !!p; map?.setOptions({ draggableCursor: p ? 'pointer' : null }) }
       },
       onClick: (info: PickingInfo) => {
         const p = (info.object as { p?: AnyProps } | null)?.p
         const ui = useUi.getState()
-        if (ui.analyse || ui.drive) return                       // analyse: the map click picks a street; drive: the strip steers
+        if (ui.analyse || ui.drive || useRequestPick.getState().on) return   // analyse / request: the map click picks a street; drive: the strip steers
         const wo = (info.object as { wo?: { id: number } } | null)?.wo
         if (wo) return ui.go('workorders', String(wo.id))       // D71: a work order marker opens the order
         if (!p) return ui.select(null)
@@ -472,7 +473,8 @@ function CoverageLayer() {
  *  updates svCam (minimap camera marker, 360° pins). Google attribution stays on the panorama. */
 function DiveController() {
   const map = useMap('main')
-  const dive = useUi((s) => s.dive)
+  const demo = useDemo()                                         // D74: a demo session never opens a panorama
+  const dive = useUi((s) => (demo ? null : s.dive))
   const flat = useUi((s) => s.flat)
   const mode = useUi((s) => s.mode)
   const shown = useRef(false)

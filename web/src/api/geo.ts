@@ -20,7 +20,9 @@ export interface WardCount {
 export interface AreaWards {
   area: string
   /** "building:<id>" | "asset:<id>" | "business:<id>" | "dark_stretch:<id>" -> its ward */
-  objects: Record<string, { ward: string | null; number: number | null; rule: string; share?: number }>
+  objects: Record<string, { ward: string | null; number: number | null; rule: string; share?: number; confirm?: string }>
+  /** D74: the ward border rule: findings whose ward a person confirms before a work order is routed */
+  confirm_ward?: { border: number; approximate: number; text: string }
   rules: Record<string, number>
   by_ward: WardCount[]
   by_zone: WardCount[]

@@ -150,13 +150,17 @@ def test_area_to_zone_rule_and_no_ward_boundaries(online):
 
 
 # ------------------------------------------------------------------------------------------------ routing
-def _free(online, kind, ward_no, pred):
+def _free(online, kind, ward_no, pred, border=False):
+    """D74: findings on a ward border (or with an approximate position) are never routed automatically, so the routing
+    tests pick findings away from the border; border=True picks only border ones"""
     b, _ = online.app.state.data.read(lambda s: s.bundle(W29))
     with db(online) as c:
         busy = {(t, i) for t, i in c.execute("select object_type, object_id from work_orders where area_slug = %s "
                                              "and status not in ('closed', 'no_issue')", (W29,)).fetchall()}
         placed = {i for i, in c.execute("""select p.object_id from placements p join wards w on w.id = p.ward_id
-                                          where p.area_slug = %s and p.object_type = %s and w.number = %s""", (W29, kind, ward_no))}
+                                          where p.area_slug = %s and p.object_type = %s and w.number = %s
+                                            and ((p.border_ward_id is not null or p.approximate) = %s)""",
+                                        (W29, kind, ward_no, border))}
     coll = {"building": b["buildings"], "asset": b["assets"]}[kind]
     return [x["id"] for x in coll if x["id"] in placed and (kind, x["id"]) not in busy and pred(x)]
 
@@ -201,13 +205,16 @@ def test_routing_needs_a_person_when_nobody_or_several(online, cleanup):
     # the zonal office chooses: "chosen by …", off the list
     a = as_(online, ZN).post(f"/workorders/{w['id']}/assign", json={"user_id": uid(online, FN)}).json()
     assert a["status"] == "assigned" and a["route_rule"] == f"chosen by {ZN}" and a["needs_person"] is None
-    # nobody: an Electrical finding in Ward 30 (no Electrical person covers Ward 30)
+    # nobody: an Electrical finding in Ward 30 (no Electrical person covers Ward 30). D74: every Ward 30 finding of Ward
+    # 29's area lies on the Ward 29 / 30 border (Sathy Main Road), so the zonal office confirms the ward first
     _set_wards(online, FE, ["ccmc_w029"])
-    assets = _free(online, "asset", 30, lambda x: (x.get("register") or {}).get("status") == "unrecorded_asset")
-    if assets:
+    assets = _free(online, "asset", 30, lambda x: (x.get("register") or {}).get("status") in ("unrecorded_asset", "discrepancy"), border=True)
+    if assets:                                              # (WO-N-0011 already holds the one "not in the register" pole)
         r2 = as_(online, ZN).post("/workorders", json={"area": W29, "object_type": "asset", "object_id": assets[0]}).json()
-        assert r2["status"] == "zone" and r2["ward_name"] == "Ward 30"
-        assert r2["needs_person"].startswith("Nobody in North zone covers Ward 30 for Engineering – Electrical")
+        assert r2["status"] == "zone" and r2["ward_name"] == "Ward 30" and r2["confirm_ward"]["kind"] == "border"
+        r3 = as_(online, ZN).post(f"/workorders/{r2['id']}/ward", json={"ward_id": "ccmc_w030"}).json()
+        assert r3["status"] == "zone" and r3["ward_confirmed_by"] == ZN and r3["confirm_ward"] is None
+        assert r3["needs_person"].startswith("Nobody in North zone covers Ward 30 for Engineering – Electrical")
 
 
 def test_head_office_reroute_runs_the_rule_in_the_new_zone(online, cleanup):

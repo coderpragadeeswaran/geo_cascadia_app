@@ -30,7 +30,8 @@ export async function api<T>(path: string, init?: RequestInit): Promise<T> {
 
 /** D72: what a refusal or failure says on screen: the server's own plain sentence, never a status code or a raw list */
 export function plainError(detail: unknown, status: number): string {
-  if (typeof detail === 'string' && detail) return detail
+  // D74: the server's own sentence, without its "Not allowed:" prefix (a refusal reads as one plain sentence)
+  if (typeof detail === 'string' && detail) return detail.replace(/^Not allowed:\s*/, '').replace(/^./, (c) => c.toUpperCase())
   if (Array.isArray(detail)) return 'Some of the entries aren’t valid. Check them and try again.'
   if (status === 401) return 'Sign in to use the app.'
   if (status === 403) return 'Your role can’t do this.'

@@ -31,6 +31,9 @@ export interface WorkOrder {
   /** geo-admin: the finding's ward; how the order was routed ("auto: Ward 29 · Revenue" | "chosen by …"); why it needs a person */
   ward_id?: string | null; ward_number?: number | null; ward_name?: string | null; route_rule?: string | null; auto?: boolean
   needs_person?: string | null
+  /** D74: the ward border rule: the wards a person picks between (one click), or who confirmed it */
+  confirm_ward?: { kind: 'border' | 'approximate'; text: string; wards: { id: string; number: number; name: string }[] } | null
+  ward_confirmed_by?: string | null; ward_confirmed_at?: string | null
 }
 export interface TimelineEvent { id: number; at: string; who: string | null; action: string; label: string; from: WoStatus | null; to: WoStatus | null
   from_label: string | null; to_label: string | null; details: Record<string, unknown> }
@@ -41,7 +44,7 @@ export interface WoPlan {
   /** D72: the nearest analysis camera, metres ("about N m from the camera") */
   camera_m?: number | null
 }
-export type WoAction = 'route' | 'assign' | 'due' | 'visit' | 'notice_drafted' | 'fixed' | 'closed' | 'no_issue'
+export type WoAction = 'route' | 'assign' | 'due' | 'visit' | 'notice_drafted' | 'fixed' | 'closed' | 'no_issue' | 'confirm_ward'
 export interface WoDetail extends WorkOrder { timeline: TimelineEvent[]; plan: WoPlan | null; next: WoAction[] }
 export interface Count { id: string; label?: string; name?: string; n: number }
 export interface WoList { total: number; page: number; page_size: number; rows: WorkOrder[]; scope: string; scope_name: string | null
@@ -64,7 +67,7 @@ export interface BulkPreview { preview: boolean; area: string; zone_id: string; 
   skipped: { object_type: WoObject; object_id: string; reason: string; why: 'duplicate' | 'nothing_to_act_on' | 'other_zone'; existing?: string }[]
   skipped_duplicates: number; skipped_nothing: number; skipped_other_zone?: number
   /** geo-admin: each finding goes to the zone of its ward; how many are assigned automatically / need a person */
-  by_zone?: { id: string; name: string | null; n: number }[]; auto_assigned?: number; needs_person?: number
+  by_zone?: { id: string; name: string | null; n: number }[]; auto_assigned?: number; needs_person?: number; confirm_ward?: number
   items: { object_type: WoObject; object_id: string; title: string; street: string | null; department: string; priority: string
     zone?: string | null; ward?: string | null; route_rule?: string | null; assigned_to?: string | null }[]
   created?: { id: number; number: string; route_rule?: string | null }[] }
@@ -96,6 +99,8 @@ export const bulkWo = (b: { area: string; items: { object_type: WoObject; object
 export const assignWo = (id: number, user_id: number | null) => api<WorkOrder>(`/workorders/${id}/assign`, json('POST', { user_id }))
 /** D72: Head office sends an order to a zone (or re-routes it) */
 export const routeWo = (id: number, zone_id: string) => api<WorkOrder>(`/workorders/${id}/zone`, json('POST', { zone_id }))
+/** D74: the ward border rule: the officer picks the finding's ward (one click, logged); the routing rule then runs on it */
+export const confirmWardWo = (id: number, ward_id: string) => api<WorkOrder>(`/workorders/${id}/ward`, json('POST', { ward_id }))
 export const statusWo = (id: number, to: WoAction, note?: string) => api<WorkOrder>(`/workorders/${id}/status`, json('POST', { to, note }))
 export const dueWo = (id: number, due_date: string) => api<WorkOrder>(`/workorders/${id}`, json('PATCH', { due_date }))
 export const draftNotices = (zone: string | null, ids?: number[]) =>

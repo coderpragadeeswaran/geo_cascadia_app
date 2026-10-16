@@ -8,6 +8,7 @@
  *  D61: a verified re-issue (the same photo under a new id) is requested at the stored view and keeps its boxes. */
 import { ImageOff } from 'lucide-react'
 import { createContext, useEffect, useRef, useState } from 'react'
+import { useDemo } from '@/api/auth'
 import { useConfig, usePhotoStatus } from '@/api/queries'
 import type { CurrentPhoto } from '@/api/types'
 import { shownView, showsBoxes, swapNote, swapOf, type Swap } from '@/lib/photoSwap'
@@ -20,7 +21,8 @@ export interface EvidenceView { pano_id: string; heading: number; pitch?: number
 export function usePhotoSwap(view: EvidenceView | null, aim?: { lat: number; lon: number } | null,
   given?: { served?: boolean | null; current?: CurrentPhoto | null; date?: string | null }): Swap {
   const { data: cfg } = useConfig()
-  const ask = given === undefined && !!view && !!cfg?.maps_js_key
+  const demo = useDemo()                                       // D74: a demo session asks nothing about photos
+  const ask = given === undefined && !!view && !!cfg?.maps_js_key && !demo
   const q = usePhotoStatus(view, aim, ask)
   if (given !== undefined) return swapOf(given.served, given.current, given.date)
   if (ask && q.isPending) return { state: 'checking', current: null, original: null }
@@ -44,7 +46,8 @@ export function EvidencePhoto({ view, label, crosshair, className, children, swa
   /** D60: what a current photo is aimed at when the stored one is gone (else the same heading) */
   aim?: { lat: number; lon: number } | null }) {
   const { data: cfg } = useConfig()
-  const sw = usePhotoSwap(view, aim, swap)
+  const demo = useDemo()                                       // D74: the demo loads no Street View photo
+  const sw = usePhotoSwap(view, aim, demo ? {} : swap)
   const shown: EvidenceView = shownView(sw, view)
   const note = plain ? null : swapNote(sw)
   const fig = useRef<HTMLElement>(null)
@@ -57,9 +60,9 @@ export function EvidencePhoto({ view, label, crosshair, className, children, swa
     return () => ro.disconnect()
   }, [])
   const [state, setState] = useState<{ src: string; s: 'ok' | 'error' } | null>(null)
-  const src = cfg?.maps_js_key && (showsBoxes(sw) || sw.state === 'swapped') ? staticUrl(cfg.maps_js_key, shown) : null
+  const src = !demo && cfg?.maps_js_key && (showsBoxes(sw) || sw.state === 'swapped') ? staticUrl(cfg.maps_js_key, shown) : null
   const noKey = !!cfg && !cfg.maps_js_key
-  const s = noKey ? 'nokey' : sw.state === 'none' ? 'gone' : state && state.src === src ? state.s : 'loading'
+  const s = demo ? 'demo' : noKey ? 'nokey' : sw.state === 'none' ? 'gone' : state && state.src === src ? state.s : 'loading'
   const hasBox = showsBoxes(sw) && [view.x1, view.y1, view.x2, view.y2].every((v) => typeof v === 'number')
   const photo = (
     <figure ref={fig} className={cn('relative aspect-square w-full overflow-hidden rounded-[var(--ns-r-control)] bg-black', className)}>
@@ -68,6 +71,7 @@ export function EvidencePhoto({ view, label, crosshair, className, children, swa
           onLoad={() => setState({ src, s: 'ok' })} onError={() => setState({ src, s: 'error' })} referrerPolicy="strict-origin-when-cross-origin" />
       )}
       {s === 'loading' && <div className="t-small absolute inset-0 flex animate-pulse items-center justify-center bg-white/5 text-white/60" role="status">Loading the Street View photo…</div>}
+      {s === 'demo' && <div className="t-small absolute inset-0 flex flex-col items-center justify-center gap-2 px-6 text-center text-white/75" data-demo-photo><ImageOff className="size-5" /> Street View photos aren’t loaded in the demo. Sign in to see the evidence photo.</div>}
       {s === 'nokey' && <div className="t-small absolute inset-0 flex flex-col items-center justify-center gap-2 px-6 text-center text-white/70"><ImageOff className="size-5" /> Street View photos can’t be shown on this server.</div>}
       {s === 'error' && <div className="t-small absolute inset-0 flex flex-col items-center justify-center gap-2 text-white/70"><ImageOff className="size-5" /> No Street View image for this view</div>}
       {s === 'gone' && <div className="t-small absolute inset-0 flex flex-col items-center justify-center gap-2 px-6 text-center text-white/75"><ImageOff className="size-5" /> No Street View photo available here any more</div>}
@@ -87,7 +91,7 @@ export function EvidencePhoto({ view, label, crosshair, className, children, swa
         </svg>
       )}
       <figcaption className="t-data absolute inset-x-0 bottom-0 flex items-end justify-between gap-2 px-2.5 pb-1.5 pt-6 text-[13px] text-white/85" style={{ background: 'linear-gradient(transparent, rgb(0 0 0 / 0.72))' }}>
-        <span>{sw.state === 'swapped' ? (plain ? 'Current photo' : `${Math.round(shown.heading)}°`) : sw.state === 'none' ? '' : label ?? ''}</span><span className="shrink-0">Imagery © Google</span>
+        <span>{demo ? '' : sw.state === 'swapped' ? (plain ? 'Current photo' : `${Math.round(shown.heading)}°`) : sw.state === 'none' ? '' : label ?? ''}</span>{!demo && <span className="shrink-0">Imagery © Google</span>}
       </figcaption>
     </figure>
   )

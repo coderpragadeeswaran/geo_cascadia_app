@@ -144,10 +144,12 @@ def is_test(request, p):
 
 SELECT = """select w.*, ua.name as assigned_name, ua.title as assigned_title, ua.username as assigned_username,
                    ua.department as assigned_department, uc.name as created_name, uv.name as visited_name,
-                   ub.name as assigned_by_name, uz.name as zone_assigned_by_name, wd.number as ward_number
+                   ub.name as assigned_by_name, uz.name as zone_assigned_by_name, wd.number as ward_number,
+                   uwc.name as ward_confirmed_by_name
             from work_orders w left join users ua on ua.id = w.assigned_to left join users uc on uc.id = w.created_by
             left join users uv on uv.id = w.visited_by left join users ub on ub.id = w.assigned_by
-            left join users uz on uz.id = w.zone_assigned_by left join wards wd on wd.id = w.ward_id"""
+            left join users uz on uz.id = w.zone_assigned_by left join wards wd on wd.id = w.ward_id
+            left join users uwc on uwc.id = w.ward_confirmed_by"""
 
 
 def overdue(r, on=None):
@@ -188,7 +190,21 @@ def public(request, r, on=None):
         "ward_name": f"Ward {r['ward_number']}" if r.get("ward_number") else None,
         "route_rule": r.get("route_rule"), "auto": (r.get("route_rule") or "").startswith("auto:"),
         "needs_person": r.get("needs_person") if r["status"] in ("open", "zone") and not r["assigned_to"] else None,
+        # D74: the ward border rule: the wards a person chooses between (one click), or who confirmed it
+        "confirm_ward": confirm_public(r),
+        "ward_confirmed_by": r.get("ward_confirmed_by_name"), "ward_confirmed_at": iso(r.get("ward_confirmed_at")),
     }
+
+
+def confirm_public(r):
+    """D74: {"kind", "text", "wards": [{"id", "number", "name"}]} while the order waits for its ward to be confirmed"""
+    if not r.get("confirm_kind") or r.get("ward_confirmed_at") or r["status"] not in ("open", "zone") or r["assigned_to"]:
+        return None
+    wards = [{"id": w, "number": autoroute.ward_no(w), "name": f"Ward {autoroute.ward_no(w)}"} for w in (r.get("confirm_wards") or [])]
+    nums = [w["number"] for w in wards]
+    text = (f"On the Ward {nums[0]} / Ward {nums[1]} border — confirm ward" if r["confirm_kind"] == "border" and len(nums) == 2
+            else "Approximate position — confirm ward")
+    return {"kind": r["confirm_kind"], "text": text, "wards": wards}
 
 
 def question(r):
@@ -449,16 +465,17 @@ def insert_order(c, request, p, area, zone_id, dept, obj, object_type, object_id
     wid = c.execute("""insert into work_orders (number, corporation_id, zone_id, area_slug, department, kind, findings,
                          object_type, object_id, street, lat, lon, title, priority, priority_source, status, created_by,
                          assigned_to, assigned_by, assigned_at, due_date, demo, is_test, zone_assigned_by, zone_assigned_at,
-                         ward_id, route_rule, needs_person)
+                         ward_id, route_rule, needs_person, confirm_kind, confirm_wards)
                        values (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s,
                                case when %s::int is null then null else now() end, %s, %s, %s, %s,
-                               case when %s then now() end, %s, %s, %s) returning id""",
+                               case when %s then now() end, %s, %s, %s, %s, %s) returning id""",
                     (number, corp, zone_id, area, dept["id"], kind, kinds, object_type, object_id, obj["street"], obj["lat"],
                      obj["lon"], obj["title"], obj["priority"], obj["priority_source"], status, getattr(p, "id", None),
                      assignee, getattr(p, "id", None) if assignee and not auto else None, assignee, due, demo, test,
                      getattr(p, "id", None) if in_zone else None, in_zone, route.get("ward_id"),
                      route.get("route_rule") if (assignee or in_zone) else None,
-                     None if assignee or not in_zone else route.get("needs_person"))).fetchone()[0]
+                     None if assignee or not in_zone else route.get("needs_person"),
+                     (route.get("confirm") or {}).get("kind"), (route.get("confirm") or {}).get("wards"))).fetchone()[0]
     event(c, wid, p, "created", None, "open", department=dept["id"], kind=kind, due_date=due.isoformat(), demo=demo or None)
     if in_zone:
         event(c, wid, p, "sent_to_zone", "open", "zone", zone=(org.zones.get(zone_id) or {}).get("name"))
@@ -484,8 +501,10 @@ def route_zone(request, p, area_zone, ward_zone, ward_no, wanted):
 
 
 def plan_route(c, request, p, zone, ward, dept_id, assignee):
-    """who an order goes to: the person a zonal office chose, else the automatic rule (autoroute.choose)"""
-    ward_id, _, ward_no, rule = ward
+    """who an order goes to: the person a zonal office chose, else the automatic rule (autoroute.choose). D74: a finding
+    on a ward border or with an approximate position is not routed: it waits until a person confirms its ward."""
+    ward_id, _, ward_no, rule = ward[:4]
+    conf = ward[4] if len(ward) > 4 else None
     if assignee is not None:
         name = field_user(c, assignee, zone, dept_id)
         return {"assignee": assignee, "assignee_name": name, "auto": False, "ward_id": ward_id,
@@ -494,6 +513,9 @@ def plan_route(c, request, p, zone, ward, dept_id, assignee):
     if is_unassigned_zone(org, zone):
         return {"assignee": None, "assignee_name": None, "auto": False, "ward_id": ward_id, "route_rule": None,
                 "needs_person": None}
+    if conf:
+        return {"assignee": None, "assignee_name": None, "auto": False, "ward_id": ward_id, "candidates": 0,
+                "route_rule": "needs a person: confirm ward", "needs_person": autoroute.confirm_sentence(conf), "confirm": conf}
     ch = autoroute.choose(c, org, zone, ward_id, ward_no, rule, dept_id)
     return {**ch, "auto": ch["assignee"] is not None, "ward_id": ward_id}
 
@@ -659,7 +681,8 @@ def wo_create(body: CreateIn, request: Request):
                assigned_to=r["assigned_name"], zone_name=(request.app.state.org.zones.get(zone) or {}).get("name"),
                ward=f"Ward {ward[2]}" if ward[2] else None, route_rule=r.get("route_rule"),
                rule=("the one active Field user of the order's zone and department who covers the finding's ward"
-                     if route["auto"] else route.get("needs_person")))
+                     if route["auto"] else route.get("needs_person")),
+               confirm_ward=(route.get("confirm") or {}).get("text"))
     return {"offline": False, **public(request, r)}
 
 
@@ -678,6 +701,8 @@ def wo_bulk(body: BulkIn, request: Request):
     """"Create work orders for these N" (a question's result or a key number's list): preview first (by department,
     skipped duplicates and objects with nothing to act on), then create in one transaction."""
     p = auth.need_principal(request)
+    if not body.preview:
+        auth.demo_refuse(p)                                  # D74: a demo session sees the preview, creates nothing
     audit.note(request, area=body.area)
     no_person_for_head(p, body.assigned_to)
     area_zone = _area_zone(request, p, body.area)
@@ -729,6 +754,7 @@ def wo_bulk(body: BulkIn, request: Request):
                "by_zone": [{"id": z, "name": (org.zones.get(z) or {}).get("name"), "n": n} for z, n in sorted(by_zone.items())],
                "auto_assigned": sum(1 for r in routes if r["auto"]),
                "needs_person": sum(1 for r in routes if not r["assignee"]),
+               "confirm_ward": sum(1 for r in routes if r.get("confirm")),                       # D74: the border rule
                "by_department": [{"id": d["id"], "name": d["name"], "n": by_dept[d["id"]],
                                   "due_date": _due(D, d, body.due_date).isoformat()} for d in D.all() if d["id"] in by_dept],
                "skipped": skipped,
@@ -753,7 +779,7 @@ def wo_bulk(body: BulkIn, request: Request):
             raise HTTPException(409, "Another officer created a work order for one of these objects just now. "
                                      "Open the preview again.") from None
     audit.note(request, count=len(created), by_department={d["id"]: d["n"] for d in out["by_department"]},
-               auto_assigned=out["auto_assigned"], needs_person=out["needs_person"],
+               auto_assigned=out["auto_assigned"], needs_person=out["needs_person"], confirm_ward=out["confirm_ward"],
                routed=[f"{x['number']}: {x['route_rule'] or 'with zone'}" for x in created][:40],
                skipped_duplicates=out["skipped_duplicates"], skipped_nothing=out["skipped_nothing"],
                first=created[0]["number"] if created else None, last=created[-1]["number"] if created else None)
@@ -1100,6 +1126,8 @@ def next_actions(p, r, D):
         out += ["route", "due"]
     if p.role == "zonal" and st in ("zone", "assigned"):
         out += ["assign", "due"]
+    if p.role in ("head", "zonal") and confirm_public(r):           # D74: pick the ward (one click)
+        out.append("confirm_ward")
     if st == "visited":
         if dept.get("outcome") == "notice" and r["field_result"] == "confirmed":
             out.append("notice_drafted")
@@ -1185,12 +1213,16 @@ def wo_zone(wid: int, body: ZoneIn, request: Request):
     with _pool(request).connection() as c:
         # geo-admin: in the new zone the ward + department rule runs again (the finding's ward does not change)
         ward = autoroute.finding_ward(c, r["area_slug"], r["object_type"], r["object_id"])
+        if r.get("ward_confirmed_at"):                       # D74: a ward a person confirmed is kept
+            ward = (r["ward_id"], None, r.get("ward_number"), "confirmed", None)
         rt = plan_route(c, request, p, zone, ward, r["department"], None)
         c.execute("""update work_orders set zone_id = %s, status = %s, zone_assigned_by = %s, zone_assigned_at = now(),
                      assigned_to = %s, assigned_by = null, assigned_at = case when %s::int is null then null else now() end,
-                     updated_at = now(), ward_id = %s, route_rule = %s, needs_person = %s where id = %s""",
+                     updated_at = now(), ward_id = %s, route_rule = %s, needs_person = %s, confirm_kind = %s,
+                     confirm_wards = %s where id = %s""",
                   (zone, "assigned" if rt["assignee"] else "zone", p.id, rt["assignee"], rt["assignee"], ward[0],
-                   rt["route_rule"], rt["needs_person"], wid))
+                   rt["route_rule"], rt["needs_person"], (rt.get("confirm") or {}).get("kind"),
+                   (rt.get("confirm") or {}).get("wards"), wid))
         event(c, wid, p, "sent_to_zone", r["status"], "zone", zone=(org.zones.get(zone) or {}).get("name"),
               from_zone=(org.zones.get(r["zone_id"]) or {}).get("name") if r["status"] != "open" else None,
               cleared_assignee_id=r["assigned_to"])
@@ -1200,6 +1232,49 @@ def wo_zone(wid: int, body: ZoneIn, request: Request):
     audit.note(request, zone_name=(org.zones.get(zone) or {}).get("name"),
                from_zone=(org.zones.get(r["zone_id"]) or {}).get("name") if r["status"] != "open" else None,
                cleared_assignee=r["assigned_name"], route_rule=rt["route_rule"], assigned_to=rt["assignee_name"])
+    return {"offline": False, **public(request, r2)}
+
+
+class WardIn(BaseModel):
+    ward_id: str = Field(max_length=40, description="one of the wards offered (confirm_ward.wards) or a ward of the order's zone")
+
+
+@router.post("/workorders/{wid}/ward")
+def wo_ward(wid: int, body: WardIn, request: Request):
+    """D74: the zonal office (or Head office) confirms the ward of an order whose finding lies on a ward border or has an
+    approximate position. One click; logged (who, which ward, the wards offered). The ward + department rule then runs
+    on the chosen ward: exactly one person covering it -> assigned; otherwise it stays in "Needs a person". A ward of
+    another zone sends the order to that zone."""
+    p, r = need_wo(request, wid, field_ok=False)
+    conf = confirm_public(r)
+    if not conf:
+        raise HTTPException(409, "This work order's ward doesn't need confirming.")
+    org = request.app.state.org
+    with _pool(request).connection() as c:
+        w = c.execute("select id, number, zone_id, corporation_id from wards where id = %s", (body.ward_id,)).fetchone()
+        offered = [x["id"] for x in conf["wards"]]
+        if not w or w[3] != r["corporation_id"] or (w[0] not in offered and w[2] != r["zone_id"]):
+            raise HTTPException(422, "Choose one of the wards offered, or a ward of this zone.")
+        zone = w[2]
+        rt = plan_route(c, request, p, zone, (w[0], zone, w[1], "confirmed", None), r["department"], None)
+        moved = zone != r["zone_id"]
+        c.execute("""update work_orders set ward_id = %s, ward_confirmed_by = %s, ward_confirmed_at = now(), zone_id = %s,
+                     status = %s, assigned_to = %s, assigned_by = null,
+                     assigned_at = case when %s::int is null then null else now() end, route_rule = %s, needs_person = %s,
+                     zone_assigned_by = case when %s then %s else zone_assigned_by end,
+                     zone_assigned_at = case when %s then now() else zone_assigned_at end, updated_at = now()
+                     where id = %s""",
+                  (w[0], p.id, zone, "assigned" if rt["assignee"] else "zone", rt["assignee"], rt["assignee"],
+                   rt["route_rule"], rt["needs_person"], moved, p.id, moved, wid))
+        event(c, wid, p, "ward_confirmed", r["status"], r["status"], ward=f"Ward {w[1]}",
+              offered=[x["name"] for x in conf["wards"]], why=conf["text"],
+              zone=(org.zones.get(zone) or {}).get("name") if moved else None)
+        if rt["assignee"]:
+            event(c, wid, None, "assigned", "zone", "assigned", assigned_to_id=rt["assignee"], rule=rt["route_rule"])
+        r2 = _row(c, wid)
+    audit.note(request, ward=f"Ward {w[1]}", offered=[x["name"] for x in conf["wards"]], why=conf["text"],
+               route_rule=rt["route_rule"], assigned_to=rt["assignee_name"],
+               zone_name=(org.zones.get(zone) or {}).get("name") if moved else None)
     return {"offline": False, **public(request, r2)}
 
 

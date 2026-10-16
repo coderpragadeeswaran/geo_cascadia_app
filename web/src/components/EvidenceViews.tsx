@@ -4,6 +4,7 @@
  *  highlighted, and says where the boxes come from. "Live 360°" dives into the panorama with pins on the objects. */
 import { Rotate3d } from 'lucide-react'
 import { useContext, useEffect, useMemo, useState } from 'react'
+import { useDemo } from '@/api/auth'
 import { useConfig, useEvidence } from '@/api/queries'
 import type { EvidenceBox, EvidenceViewData } from '@/api/types'
 import { cn, monthText, monthsAgo, OLD_PHOTO_MONTHS, plural } from '@/lib/utils'
@@ -150,7 +151,8 @@ export function EvidenceViews({ kind, id, at, target, maxPhoto = 300, plain = fa
   const [hl, setHl] = useState<number | null>(null)       // the box highlighted from the photo or its key
   const dive = useUi((s) => s.dive)
   const setDive = useUi((s) => s.setDive)
-  const hasMap = !!useConfig().data?.maps_js_key            // Live 360° needs the map (no browser key: no photos either)
+  const demo = useDemo()                                     // D74: no Street View (photo or Live 360°) in the demo
+  const hasMap = !!useConfig().data?.maps_js_key && !demo   // Live 360° needs the map (no browser key: no photos either)
   useEffect(() => { setI(0) }, [id])
   useEffect(() => { setHl(null) }, [id, i, all])
   const v: EvidenceViewData | undefined = views?.[Math.min(i, (views?.length ?? 1) - 1)]

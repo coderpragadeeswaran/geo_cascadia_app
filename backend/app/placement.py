@@ -12,6 +12,12 @@
 """
 RULE_AREA = "automatic from ward boundaries"
 
+# D74: the ward border rule. A finding within BORDER_M metres of ANOTHER ward (a building / pole / streetlight point, or
+# any part of a dark stretch's line), or whose position is approximate (a business read from a sign), keeps its placed
+# ward for counting but is never routed automatically: a person confirms its ward. The one place this distance is set.
+BORDER_M = 15.0
+APPROXIMATE_TYPES = ("business",)          # findings whose position is approximate by construction
+
 
 def area_corp(c, slug):
     """the area's corporation: its zone tag's corporation, else the corporation whose outline holds its streets' centre"""
@@ -61,6 +67,8 @@ def place_area(c, slug, set_zone=True, by=None):
                                           and ST_Intersects(w.geom, g.geom)
                                         order by len desc, w.number limit 1) w on true
                      where g.area_id = %s""", (slug, corp, area_id))
+    if has:
+        mark_borders(c, slug, corp, area_id)
     counts = dict(c.execute("""select rule, count(*) from placements where area_slug = %s group by rule""", (slug,)).fetchall())
     by_type = {t: (n, k) for t, n, k in c.execute(
         """select object_type, count(*), count(ward_id) from placements where area_slug = %s group by object_type""", (slug,))}
@@ -86,6 +94,37 @@ def place_area(c, slug, set_zone=True, by=None):
             c.execute("update area_zones set rule = 'outside every ward', share = 0 where area_slug = %s", (slug,))
             out.update(zone=out["zone_before"], rule="outside every ward")
     return out
+
+
+def mark_borders(c, slug, corp=None, area_id=None):
+    """D74: for every placed finding of the area, the nearest OTHER ward of its corporation within BORDER_M (geodesic
+    metres; ward polygons are exact) and whether its position is approximate. Writes placements.border_ward_id /
+    border_m / approximate only; the ward, zone and rule stay as placed. Returns {"border": n, "approximate": n}."""
+    if area_id is None:
+        a = c.execute("select id from areas where slug = %s", (slug,)).fetchone()
+        if not a:
+            return {"border": 0, "approximate": 0}
+        area_id = a[0]
+    corp = corp or area_corp(c, slug)
+    c.execute("""update placements set border_ward_id = null, border_m = null, approximate = object_type = any(%s)
+                 where area_slug = %s""", (list(APPROXIMATE_TYPES), slug))
+    deg = BORDER_M / 90000.0                   # an index prefilter a little wider than BORDER_M (1 degree >= 90 km here)
+    for typ, table in (("building", "buildings"), ("asset", "assets"), ("business", "unmapped_businesses"),
+                       ("dark_stretch", "streetlight_gaps")):
+        c.execute(f"""update placements p set border_ward_id = x.wid, border_m = x.d
+                      from (select f.id oid, nb.id wid, nb.d
+                            from placements q join {table} f on f.area_id = %s and f.id = q.object_id
+                            join lateral (select w.id, ST_Distance(w.geom::geography, f.geom::geography) d from wards w
+                                          where w.corporation_id = %s and w.geom is not null and w.id <> q.ward_id
+                                            and ST_DWithin(w.geom, f.geom, %s)
+                                            and ST_DWithin(w.geom::geography, f.geom::geography, %s)
+                                          order by d, w.number limit 1) nb on true
+                            where q.area_slug = %s and q.object_type = %s and q.ward_id is not null) x
+                      where p.area_slug = %s and p.object_type = %s and p.object_id = x.oid""",
+                  (area_id, corp, deg, BORDER_M, slug, typ, slug, typ))
+    n = c.execute("""select count(*) filter (where border_ward_id is not null), count(*) filter (where approximate)
+                     from placements where area_slug = %s""", (slug,)).fetchone()
+    return {"border": n[0], "approximate": n[1]}
 
 
 def summary_line(r):

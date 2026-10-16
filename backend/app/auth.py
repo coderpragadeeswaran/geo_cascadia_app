@@ -35,6 +35,13 @@ FAIL_MAX = 5                    # failed sign-ins per user name within FAIL_WIND
 FAIL_MAX_IP = 20                # ... and per address (an office shares one address: a higher limit)
 FAIL_WINDOW_S = 15 * 60
 SESSION_CACHE_S = 60            # a session is re-read from the database at most once a minute (sign-out clears it at once)
+# D74: "Try the demo" (landing page). A demo session signs in as one of these demo accounts, READ ONLY on the server:
+# every change is refused with DEMO_MESSAGE, nothing it does is written to the audit log (except its one "demo
+# session" row), and it never asks Google for a Street View photo. Demo accounts are never flagged must_change_password.
+DEMO_ACCOUNTS = {"head": "coimbatore.commissioner", "zonal": "north.zonal", "field": "north.field1"}
+DEMO_HOURS = 2
+DEMO_MESSAGE = "Demo mode — changes are not saved."
+DEMO_MAX = 20                   # demo sessions per address within FAIL_WINDOW_S
 ROLE_LABEL = {"head": "Head office", "zonal": "Zonal office", "field": "Field", "platform": "Platform admin"}
 # D72: the department of a Field user (ids of data/org/departments.json; names to confirm with the corporation)
 DEPARTMENT_NAME = {"revenue": "Revenue", "electrical": "Engineering – Electrical", "town_planning": "Town Planning"}
@@ -119,13 +126,14 @@ class Principal:
     department: Optional[str] = None            # D72: Field only (revenue | electrical | town_planning)
     city_name: Optional[str] = None             # D72: the corporation's city ("Coimbatore")
     must_change: bool = False                   # geo-admin: signed in with a temporary password: choose a new one first
+    demo: bool = False                          # D74: a "Try the demo" session (read only)
 
     def public(self):
         return {"id": self.id, "username": self.username, "name": self.name, "title": self.title, "role": self.role,
                 "role_label": ROLE_LABEL.get(self.role, self.role), "corporation_id": self.corporation_id,
                 "corporation_name": self.corporation_name, "zone_id": self.zone_id, "zone_name": self.zone_name,
                 "department": self.department, "department_name": DEPARTMENT_NAME.get(self.department),
-                "city_name": self.city_name, "change_required": self.must_change}
+                "city_name": self.city_name, "change_required": self.must_change, "demo": self.demo}
 
 
 OFFLINE = Principal(role="offline", name="Offline (read only)")
@@ -317,7 +325,7 @@ class Sessions:
             return hit[0]
         with pool.connection() as c:
             row = c.execute("""select u.id, u.username, u.name, u.title, u.role, u.corporation_id, u.zone_id,
-                                      extract(epoch from s.expires_at), u.department, u.must_change_password
+                                      extract(epoch from s.expires_at), u.department, u.must_change_password, s.demo
                                from sessions s join users u on u.id = s.user_id
                                where s.token_hash = %s and s.expires_at > now() and u.active""", (th,)).fetchone()
         if not row:
@@ -336,15 +344,16 @@ class Sessions:
             self._cache[th] = (p, now)
         return p
 
-    def create(self, pool, user_id, org=None):
+    def create(self, pool, user_id, org=None, demo=False):
         token = secrets.token_urlsafe(32)
         with pool.connection() as c:
             # D70: every expired session is ended here and logged once ("session expired"), not silently dropped
             gone = c.execute("""with d as (delete from sessions where expires_at <= now() returning user_id, expires_at)
                                  select u.id, u.username, u.name, u.title, u.role, u.corporation_id, u.zone_id,
                                         extract(epoch from d.expires_at) from d join users u on u.id = d.user_id""").fetchall()
-            c.execute("insert into sessions (token_hash, user_id, expires_at) values (%s, %s, now() + make_interval(hours => %s))",
-                      (token_hash(token), user_id, SESSION_HOURS))
+            c.execute("""insert into sessions (token_hash, user_id, expires_at, demo)
+                         values (%s, %s, now() + make_interval(hours => %s), %s)""",
+                      (token_hash(token), user_id, DEMO_HOURS if demo else SESSION_HOURS, bool(demo)))
         if gone and org is not None:
             self._expired(gone, org)
         return token
@@ -362,7 +371,8 @@ def principal_from(row, org):
     return Principal(role=role, id=uid, username=username, name=name, title=title, corporation_id=corp, zone_id=zone,
                      corporation_name=(org.corps.get(corp) or {}).get("name"), zone_name=(org.zones.get(zone) or {}).get("name"),
                      expires_at=float(exp or 0), department=row[8] if len(row) > 8 else None,
-                     city_name=city["name"] if city else None, must_change=bool(row[9]) if len(row) > 9 else False)
+                     city_name=city["name"] if city else None, must_change=bool(row[9]) if len(row) > 9 else False,
+                     demo=bool(row[10]) if len(row) > 10 else False)
 
 
 def current(request: Request) -> Optional[Principal]:
@@ -579,6 +589,8 @@ POLICY = {
     # meta / sign-in
     ("GET", "/health"): PUBLIC, ("GET", "/config/public"): PUBLIC,
     ("POST", "/auth/login"): PUBLIC, ("POST", "/auth/logout"): PUBLIC, ("GET", "/auth/me"): PUBLIC,
+    # D74: the landing page (signed out): Ward 29's key numbers and drawing; "Try the demo" (a read-only session)
+    ("GET", "/public/showcase"): PUBLIC, ("POST", "/auth/demo"): PUBLIC,
     ("GET", "/docs"): PUBLIC, ("GET", "/docs/oauth2-redirect"): PUBLIC, ("GET", "/openapi.json"): PUBLIC, ("GET", "/redoc"): PUBLIC,
     ("GET", "/mapdata"): Rule(HZ, offline=True, why="Field users see only the review items assigned to them."),
     ("GET", "/model-card"): Rule(HZ, offline=True, why="Field users can't open Trust."),
@@ -630,6 +642,17 @@ POLICY = {
     ("POST", "/auth/password"): Rule(frozenset({H, Z, F, P}), why=""),
     # geo-admin: the Platform admin (the state / vendor team): corporations, "Add a city", its first Head office user
     ("GET", "/platform/corporations"): PLATFORM, ("POST", "/platform/cities"): PLATFORM,
+    # D74: Zonal "Request analysis" -> Head office approves / declines, then marks it done (checked in the handlers)
+    ("GET", "/requests"): Rule(HZ, why="Field users can't see analysis requests."),
+    ("GET", "/requests/check"): Rule(frozenset({Z}), why="Only a zonal office requests an analysis of a street in its zone."),
+    ("POST", "/requests"): Rule(frozenset({Z}), why="Only a zonal office requests an analysis of a street in its zone."),
+    ("POST", "/requests/{rid}/decide"): Rule(HO, why="Only Head office approves or declines an analysis request."),
+    ("POST", "/requests/{rid}/done"): Rule(HO, why="Only Head office marks an analysis request done."),
+    # D74: zones (Settings, Head office): add a zone, rename one
+    ("POST", "/org/zones"): Rule(HO, why="Only Head office adds or renames zones."),
+    ("PATCH", "/org/zones/{zone_id}"): Rule(HO, why="Only Head office adds or renames zones."),
+    # D74: the border rule: a person confirms a work order's ward
+    ("POST", "/workorders/{wid}/ward"): WO_EDIT,
     # the audit log (D70): Head office its corporation, Zonal office its zone (filtered in the handlers); Field never
     ("GET", "/audit"): AUDIT, ("GET", "/audit/options"): AUDIT, ("GET", "/audit/export.csv"): AUDIT,
     ("POST", "/audit/verify"): AUDIT,
@@ -657,6 +680,19 @@ POLICY = {
 }
 
 
+# D74: requests a demo session may still send although they are not GET: they read or end the session (a bulk work
+# order request is refused in its handler unless it is only a preview); "opened an object" and the integrity check
+# write nothing for a demo session (audit.build_event skips it)
+DEMO_READS = {("POST", "/auth/logout"), ("POST", "/query"), ("POST", "/audit/open"), ("POST", "/audit/verify"),
+              ("POST", "/workorders/bulk")}
+
+
+def demo_refuse(p):
+    """D74: for a handler that writes only in some cases (e.g. a bulk request that is not a preview)"""
+    if getattr(p, "demo", False):
+        raise HTTPException(403, detail=DEMO_MESSAGE)
+
+
 def guard(request: Request):
     """app-wide dependency: role + zone for every route, before the handler runs"""
     route = request.scope.get("route")
@@ -680,6 +716,8 @@ def guard(request: Request):
         return
     if p.must_change and (method, path) != ("POST", "/auth/password"):
         raise forbidden("Choose a new password first: you signed in with a temporary one.")
+    if p.demo and method != "GET" and (method, path) not in DEMO_READS:
+        raise HTTPException(403, detail=DEMO_MESSAGE)            # D74: a demo session changes nothing
     pp = request.path_params
     if p.role not in rule.roles:
         if p.role == "field" and rule.field_obj:

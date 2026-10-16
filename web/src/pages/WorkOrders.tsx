@@ -8,7 +8,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { useCan, useMe } from '@/api/auth'
 import { ApiError } from '@/api/client'
 import {
-  assignWo, dayText, deptColor, downloadNotices, draftNotices, dueWo, refreshWo, routeWo, statusWo, STATUS_ORDER, useNotices, useWo, useWoList,
+  assignWo, confirmWardWo, dayText, deptColor, downloadNotices, draftNotices, dueWo, refreshWo, routeWo, statusWo, STATUS_ORDER, useNotices, useWo, useWoList,
   useWoMeta, whenText, woPhoto, type WoAction, type WoDetail, type WoFilters,
 } from '@/api/workorders'
 import { Card } from '@/components/Detail'
@@ -223,7 +223,10 @@ function DetailBody({ w }: { w: WoDetail }) {
           : <>{w.zone_name}{w.zone_assigned_by && <span className="t-small ink3"> · sent by {w.zone_assigned_by}{w.zone_assigned_at ? `, ${whenText(w.zone_assigned_at)}` : ''}</span>}</>}</Row>
         <Row k="Assigned to">{w.assigned_to ? <>{w.assigned_to.name}{w.assigned_to.title ? ` · ${w.assigned_to.title}` : ''}{w.assigned_by && <span className="t-small ink3 block">by {w.assigned_by}{w.assigned_at ? `, ${whenText(w.assigned_at)}` : ''}</span>}</>
           : <span className="ink3">{w.status === 'zone' ? `not yet: with ${w.zone_name} zone office` : 'not assigned'}</span>}</Row>
-        <Row k="Ward">{w.ward_name ? <>{w.ward_name}<span className="t-small ink3"> · the ward holding the finding</span></> : <span className="ink3">no ward (outside every ward, or no ward boundaries)</span>}</Row>
+        <Row k="Ward">{w.ward_name ? <>{w.ward_name}<span className="t-small ink3">{w.ward_confirmed_by
+          ? ` · confirmed by ${w.ward_confirmed_by}${w.ward_confirmed_at ? `, ${whenText(w.ward_confirmed_at)}` : ''}`
+          : w.confirm_ward ? ' · placed there; a person confirms it (below)' : ' · the ward holding the finding'}</span></>
+          : <span className="ink3">no ward (outside every ward, or no ward boundaries)</span>}</Row>
         <Row k="Routing"><RouteLabel w={w} /></Row>
         <Row k="Due"><span style={w.overdue ? { color: 'var(--ns-no-record)', fontWeight: 560 } : undefined}>{dayText(w.due_date)}{w.overdue ? ' · overdue' : ''}</span></Row>
         <Row k="Created">{whenText(w.created_at)} · {w.created_by ?? '—'}</Row>
@@ -256,6 +259,20 @@ function DetailBody({ w }: { w: WoDetail }) {
 
       {w.next.length > 0 && (
         <section className="mt-4" aria-label="Next steps"><h3 className="t-micro mb-1.5">Next step</h3>
+          {w.next.includes('confirm_ward') && w.confirm_ward && (
+            <div className="mb-3 rounded-[var(--ns-r-control)] px-3 py-2.5" style={{ boxShadow: 'inset 0 0 0 1px var(--ns-sodium)' }} data-confirm-ward>
+              <p className="t-small"><b className="font-[600]">{w.confirm_ward.text}</b></p>
+              <p className="t-small ink2 mt-0.5">{w.confirm_ward.kind === 'border'
+                ? 'It lies close to the ward border, so it is not sent to anyone automatically. Pick the ward it belongs to:'
+                : 'Its position is approximate, so it is not sent to anyone automatically. Pick the ward it belongs to:'}</p>
+              <div className="mt-2 flex flex-wrap gap-2">
+                {w.confirm_ward.wards.map((x) => (
+                  <button key={x.id} className="btn btn-sodium h-9" disabled={!!busy} onClick={() => run('ward', () => confirmWardWo(w.id, x.id))}>
+                    {busy === 'ward' ? <Loader2 className="animate-spin" /> : <Check className="size-4" />} {x.name}</button>
+                ))}
+              </div>
+            </div>
+          )}
           {w.next.includes('route') && (
             <div className="mb-2 flex items-end gap-2">
               <label className="flex flex-1 flex-col gap-1"><span className="t-small ink3">{w.status === 'open' ? 'Send to a zone' : 'Send to another zone'}</span>

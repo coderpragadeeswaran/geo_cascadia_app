@@ -1,7 +1,9 @@
 # secrets
 .env
-.env.*
+.env*
 !.env.example
+*.local.json
+just.txt
 
 # python
 __pycache__/

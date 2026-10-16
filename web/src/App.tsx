@@ -6,7 +6,6 @@ import { lazy, Suspense, useEffect, useLayoutEffect, useState } from 'react'
 import { useCan, useFrame, useMe } from '@/api/auth'
 import { useAreas, useConfig, useFollowJobs } from '@/api/queries'
 import { AccountMenu } from '@/components/AccountMenu'
-import { Login } from '@/components/Login'
 import { CommandPalette } from '@/components/CommandPalette'
 import { Explore } from '@/components/Explore'
 import { Rail } from '@/components/Rail'
@@ -28,6 +27,8 @@ const WorkOrdersPage = lazy(() => import('@/pages/WorkOrders'))
 const PlatformApp = lazy(() => import('@/pages/Platform'))
 const ChangePassword = lazy(() => import('@/pages/ChangePassword'))
 const FieldApp = lazy(() => import('@/pages/Field'))
+const RequestsPage = lazy(() => import('@/pages/Requests'))
+const Landing = lazy(() => import('@/pages/Landing'))
 
 /** Maps JS channel. 'quarterly' (stable): deck.gl 9.4 interleaved rendering draws nothing on weekly 3.66 (checked 2026-09-25). */
 const MAPS_VERSION = 'quarterly'
@@ -54,8 +55,9 @@ export default function App() {
       </Splash>
     )
   }
-  // D69: signed out -> the sign-in page; offline (database down) -> nobody can sign in: the read-only areas, as before
-  if (!me.data.signed_in && !me.data.offline) return <Login />
+  // D74: signed out -> the landing page (sign-in is a panel on it; "Try the demo"); offline (database down) -> nobody can
+  // sign in: the read-only areas, as before
+  if (!me.data.signed_in && !me.data.offline) return <Suspense fallback={<Splash />}><Landing /></Suspense>
   // geo-admin: signed in with a temporary password: a new one first (the API refuses everything else until then)
   if (me.data.user?.change_required) return <Suspense fallback={<Splash />}><ChangePassword /></Suspense>
   // geo-admin: the Platform admin: its own page only (corporations, Add a city); no map, findings, reviews or orders
@@ -171,9 +173,9 @@ function Pages() {
   const can = useCan()
   if (page === 'explore') return null
   // D69: a page the role may not open says so; D72: in one plain sentence (the API refuses it either way)
-  const allowed = { review: can.review, hood: can.hood, trust: can.trust, jobs: can.jobs, settings: can.settings, audit: can.audit, workorders: can.workorders, field: false }[page]
+  const allowed = { review: can.review, hood: can.hood, trust: can.trust, jobs: can.jobs, settings: can.settings, audit: can.audit, workorders: can.workorders, requests: can.requests, field: false }[page]
   const P = page === 'review' ? ReviewPage : page === 'hood' ? HoodPage : page === 'trust' ? TrustPage : page === 'settings' ? SettingsPage
-    : page === 'audit' ? AuditPage : page === 'workorders' ? WorkOrdersPage : JobsPage
+    : page === 'audit' ? AuditPage : page === 'workorders' ? WorkOrdersPage : page === 'requests' ? RequestsPage : JobsPage
   // geo-admin fix 1: a fixed top bar (page name, account menu) above the page; the page scrolls in the space below it,
   // so nothing on the page ever slides under the account badge
   return (
@@ -213,12 +215,13 @@ function SessionEffects() {
 }
 
 const PAGE_NAME: Record<string, string> = { jobs: 'Jobs', settings: 'Settings', review: 'Review', hood: 'Under the Hood', trust: 'Trust',
-  audit: 'Audit', workorders: 'Work orders', field: 'My work' }
+  audit: 'Audit', workorders: 'Work orders', requests: 'Analysis requests', field: 'My work' }
 /** who each page is for, in one plain sentence (the same rules as the API's, D72) */
 const PAGE_FOR: Record<string, string> = {
   jobs: 'This page is for Head office.', settings: 'This page is for Head office and zonal offices.', hood: 'This page is for Head office.',
   trust: 'This page is for Head office.', audit: 'This page is for Head office and zonal offices.',
   review: 'This page is for Head office and zonal offices.', workorders: 'This page is for Head office and zonal offices.',
+  requests: 'This page is for Head office and zonal offices.',
   field: 'This page is for field staff, on their phones.',
 }
 

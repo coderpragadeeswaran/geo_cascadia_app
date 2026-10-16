@@ -55,6 +55,11 @@ export function WardCounts() {
           </tbody>
         </table>)}
       {!noBounds && <p className="t-small ink3 px-5 pt-2">Each finding is in the ward that holds its position (a possible dark stretch: the ward holding most of its length); its zone is its ward’s zone (TN Gazette No. 594, 2021).{outside ? ` ${fmt.format(outside)} lie outside every ward.` : ''}</p>}
+      {!noBounds && w.confirm_ward && w.confirm_ward.border + w.confirm_ward.approximate > 0 && (
+        <p className="t-small ink2 px-5 pt-2" data-confirm-count>
+          <b className="font-[560] text-ink">{fmt.format(w.confirm_ward.border + w.confirm_ward.approximate)} findings need a person to confirm their ward</b>:{' '}
+          {fmt.format(w.confirm_ward.border)} lie close to another ward and {fmt.format(w.confirm_ward.approximate)} have an approximate position (read from a sign).
+          They are counted in the ward above; their work orders wait in “Needs a person” until the zonal office picks the ward.</p>)}
     </section>
   )
 }

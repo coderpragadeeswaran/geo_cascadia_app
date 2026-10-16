@@ -62,7 +62,7 @@ export const whoHasIt = (w: WorkOrder) => w.assigned_to ? w.assigned_to.name
  *  it needs a person (the zonal office's list) */
 export function RouteLabel({ w, compact = false }: { w: WorkOrder; compact?: boolean }) {
   if (w.needs_person) return compact
-    ? <span className="t-micro block" style={{ color: 'var(--ns-no-record)' }} title={w.needs_person}>needs a person</span>
+    ? <span className="t-micro block" style={{ color: 'var(--ns-no-record)' }} title={w.needs_person}>{w.confirm_ward ? 'confirm ward' : 'needs a person'}</span>
     : <span className="t-small block"><b className="font-[560]" style={{ color: 'var(--ns-no-record)' }}>Needs a person.</b> <span className="ink2">{w.needs_person}</span></span>
   if (!w.route_rule) return compact ? null : <span className="t-small ink3">{w.status === 'open' ? 'not sent to a zone yet' : 'by hand (made before automatic routing)'}</span>
   return (

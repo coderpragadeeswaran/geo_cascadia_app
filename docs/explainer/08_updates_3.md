@@ -8,6 +8,199 @@
 
 ---
 
+## 14–15 Oct 2026 · D67 — Sign → building linking that works on any street: a study (S0–S4), nothing applied yet
+
+**Status (15 Oct): study finished. Decision: S1 is NOT applied; today's rule (S0) is kept** — the owner overrode the
+frozen decision rule, which said adopt S1 (reasons under "Owner decision" below). Nothing in any area, the database or
+the pipeline's defaults has changed. Branch `sign-link-v2`, in a test copy of the project on a new Supabase project.
+
+### What
+On attached shop rows a sign is often credited to the neighbouring building. Example (Ward 29): the "SAVITHA DRY
+CLEANER" sign is drawn inside building box B3 of its Sign photo, but is linked to w1252504945. Today's rule (D44) moves a
+sign off the outline its photo was aimed at only when its own line of sight and the lines ±4° all hit the same other
+outline first; between touching outlines those lines are ambiguous, so the sign stays with the aimed outline. This study
+compares four general rules with today's, from saved run files only:
+- **S0** today's rule (D44), rebuilt.
+- **S1 containment**: the sign box lies mostly inside one building box of the same photo; that box's outline by M3's
+  visible span (D62/D64).
+- **S2 column ownership**: M3's per-column "first outline seen" map applied to the sign box's own image columns.
+- **S3 multi-view**: the same sign text read from ≥ 2 cameras ≥ 20° apart is triangulated; the outline whose road-facing
+  wall (D51) is nearest wins.
+- **S4 combined**: S1 / S2 / S3 must agree; otherwise S0's link stays and the building gets a new review reason
+  "sign's building uncertain".
+
+### Why
+The sign decides a building's name, its use when no photo shows it (D32), and the Google check. A sign on the wrong
+building moves all three. The rule must hold on any street: OSM or Microsoft outlines, few outlines (Tiruppur), one or
+many cameras; no per-area, per-street or per-name rule; every parameter in pipeline config, tuned on a development half
+only, then frozen.
+
+### How (protocol fixed before any method ran: `geo-cascadia-signlink/PROTOCOL.md`, beside the repo)
+- **Reproduction first.** S0 rebuilt with `signlink.link_signs` on the run's own outlines reproduces `sign_links.json`
+  exactly: Ward 29 2,031 / 2,031, Trichy 1,267 / 1,267, Sep Ward 29 2,065 / 2,065, and every other area whose run-era
+  outlines are cached (Sanganur Road, Tiruppur, Vadakku Masi Veethi, Unnamed road off 4th Street). The Ward 29 re-run
+  (D64) kept only the outlines touching its job polygon (the study area): rebuilt on the camera box instead, 137 signs
+  whose photo faced no outline moved onto one; rebuilt on the job polygon, 2,031 / 2,031. M3 on the same outlines
+  reproduces the run's `box_pairs.json` 1,282 / 1,282.
+- **Population** = read signs (OCR ≥ 0.55 or the cloud model's reading; text a business name, business word or Tamil):
+  Ward 29 652, Trichy 462. Forced in: savitha's Sign-photo crop (put in TEST so nothing is tuned on it) and the 20
+  crops of Ward 29's 9 Oct sign spot-check.
+- **Strata** (geometry facts only): sign above the building / corner (the aimed outline within 12 m of two street lines
+  ≥ 45° apart) / attached (two outlines < 2 m apart in the sign's columns ± 40 px) / detached; one vs several cameras
+  (the same normalised text from ≥ 2 cameras within 60 m). Amendment 1, before any method or label: "attached" was
+  < 1 m (OSM draws Ward 29's rows with ~1.8 m gaps) and allocation proportional (42 of 59 draws "detached, one camera");
+  now < 2 m and ≥ 6 per cell.
+- **Sample** (seed 20261014): Ward 29 80 (dev 41 / test 39), Trichy 30 (unseen city, scored separately).
+- **Review images**: the stored photo with every box numbered (B building, S sign, P pole, L lamp) and THE sign
+  highlighted, plus a plan with the candidate outlines numbered left to right, the camera, the field of view and the
+  sign's two edge lines of sight. No method's choice and no "aimed" outline is drawn.
+- **Labels** (`labels.csv`): candidate number / `other` (a building that is not a candidate) / `cant_tell`, plus "not a
+  shop sign". AI first pass by Claude Code, one look per image; the owner corrects.
+- **Decision rule, stated before scoring:** adopt the best method only if, on the Ward 29 test half AND on Trichy, it has
+  more right AND no more wrong than S0. Otherwise keep S0.
+
+### Key numbers (Part A, 14 Oct)
+- AI first pass: dev 28 outline / 2 other / 11 can't tell; test 30 / 1 / 8; Trichy 18 / 1 / 11. Not shop signs (posters,
+  barricades, adverts, one false detection): 8 / 4 / 8.
+- Savitha (#073): the first pass labels the sign to w1252504945, the outline that starts beside the camera and runs back
+  under the long blue roof; this disagreed with the brief and was flagged for the owner, who confirmed it (Part B).
+- Only 23 of 498 normalised Ward 29 sign texts are read from ≥ 2 cameras: S3 can apply to few signs.
+
+### Part B (15 Oct): labels confirmed, parameters frozen on dev, test and Trichy scored once
+- **Labels: all 110 labels confirmed by the owner by eye; 0 changed** (`owner_label` = ok on every row; recorded in
+  PROTOCOL.md before any scoring). This includes savitha (#073), labelled w1252504945.
+- **Parameters, chosen on the 41 Ward 29 DEV rows only** (objective right − 3 × wrong; ties → fewest links changed on
+  all 2,031 Ward 29 crops, then the stricter value), written into PROTOCOL.md before test or Trichy was scored:
+  S1 `t_contain` = 0.9, S2 `t_own` = 1.0, S3 `d_max` = 2 m, S4 `min_agree` = 2. On dev no method beat S0 (28 right /
+  2 wrong): S2 and S3 tied it, S1 26 / 4, S4 17 / 0 with 13 flagged.
+- **Scores** (right / wrong; can't-tell not scored; S4's flagged items are neither, their kept S0 link judged apart):
+
+| | Ward 29 TEST, n 39 (8 can't tell) | Trichy, n 30 (11 can't tell) |
+|---|---|---|
+| S0 today | 23 / 8 | 14 / 5 |
+| S1 containment | **25 / 6** | **15 / 4** |
+| S2 column ownership | 24 / 7 | 14 / 5 |
+| S3 multi-view | 23 / 8 | 12 / 7 |
+| S4 combined | 16 / 3 + 12 flagged (kept S0: 8 / 4) | 9 / 0 + 10 flagged (kept S0: 6 / 4) |
+
+  By group, TEST (S0 → S1): attached n 6, 3 / 2 → 3 / 2; detached n 25, 16 / 5 → 17 / 4; corner n 5, 3 / 1 → 4 / 0;
+  sign above the building n 3, 1 / 0 → 1 / 0; one camera n 34, 19 / 7 → 21 / 5; several cameras n 5, 4 / 1 → 4 / 1.
+  Trichy (S0 → S1): attached n 10, 3 / 3 → 3 / 3; detached n 13, 9 / 1 → 10 / 0; corner n 0; above n 7, 2 / 1 → 2 / 1;
+  one camera n 19, 7 / 3 → 7 / 3; several cameras n 11, 7 / 2 → 8 / 1 (S3 there 5 / 4). Every cell is small.
+- **Decision rule (stated before scoring): S1 qualifies** — the only method with more right AND no more wrong than S0
+  on both the test half and Trichy. **By the rule: adopt S1 (containment, `t_contain` 0.9).** Said plainly beside it:
+  the margin is 2 items on test and 1 on Trichy; on DEV S1 was worse (26 / 4 vs 28 / 2), and over all 80 Ward 29 rows
+  S1 and S0 tie (51 right / 10 wrong each). S1 does not help where the problem was posed — attached rows: 3 / 2 and
+  3 / 3, the same as S0.
+- **Savitha (#073, test):** every method links the sign to w1252504945 — the confirmed label. S0 is already right here;
+  S4 flags it (its parts disagree).
+- **The 20 signs of the 9 Oct spot-check** (8 dev, 12 test): S0, S1, S2 and S3 give the same answer on all 20 —
+  8 right / 3 wrong / 9 can't tell; S4 flags 10.
+- **Impact if S1 were applied** (`impact.py`, nothing written; the S0 pass reproduces each area's saved attributes,
+  names and register results exactly first). Links changed: **Ward 29 211 of 2,031 (75 of them read signs)**, Trichy
+  94 / 1,267 (34), Vadakku Masi Veethi 95 / 654 (30), Sanganur Road 73 / 410 (29), Unnamed road off 4th Street 6 / 53
+  (1), Tiruppur 1 / 132 (1); Ward 29 Sep run 234 / 2,065 (87). Four small streets could not be rebuilt (their run-era
+  outlines are not cached; a fresh map query would not reproduce the run): Rathinapuri, Unnamed road between Bharathiar
+  Road…, Unnamed road near 5th Street, Kattabomman Street Extention. Over the 6 current areas: **480 links (170 read)**.
+  What moves (now → with S1, register kept):
+
+| area | names read clearly | use from a sign | use known | matched / differs / not in register | review items |
+|---|---|---|---|---|---|
+| Ward 29 | 87 → 86 | 29 → 28 | 205 → 204 | 297 / 54 / 22 (same) | 221 (same) |
+| Trichy | 31 (same) | 11 → 9 | 52 → 50 | 56 / 9 / 1 (same) | 64 (same) |
+| Vadakku Masi Veethi | 25 → 27 | 5 → 6 | 45 → 46 | 41 / 4 / 4 (same) | 25 (same) |
+| Sanganur Road | 28 → 26 | 4 → 5 | 43 → 44 | 45 / 5 / 2 (same) | 26 (same) |
+| Unnamed road off 4th St | 1 (same) | 1 (same) | 18 (same) | 20 / 3 / 2 (same) | 18 (same) |
+| Tiruppur | 0 (same) | 0 (same) | 1 (same) | 1 / 0 / 0 (same) | 13 (same) |
+
+  Buildings whose name or use changes: Ward 29 35, Sanganur Road 16, Trichy 9, Vadakku Masi Veethi 8, 4th Street 1.
+  Most changes move a sign's NAME to the neighbouring building; uses change only where a building's use came from a
+  sign (D32), and then it appears or disappears rather than switching to another use.
+
+### Owner decision (15 Oct): keep S0, do not apply S1 — the frozen rule is overridden
+**Decision: S1 not applied; S0 kept. The frozen rule said adopt, and we overrode it.** Reasons:
+- S1's gain on test / Trichy (+2 / +1 right) is within noise at 31 / 19 scored items;
+- on DEV S1 was worse (26 / 4 vs 28 / 2);
+- across all 80 Ward 29 rows it ties S0 (51 right / 10 wrong each);
+- it brings no gain on attached shop rows (test 3 / 2, Trichy 3 / 3, as S0), the problem the study targeted;
+- applying it would move 211 Ward 29 links (75 read signs) without evidence of improvement.
+
+Recorded with it:
+- **S0's human-checked sign → building accuracy** (labels checked by the owner): **Ward 29 test 23 of 31 (74%),
+  Trichy 14 of 19 (74%)** right of scored; can't-tell items excluded.
+- **Savitha (#073):** today's link (w1252504945) is correct, confirmed by every method (S0–S4 all pick it; S4 flags it)
+  and by the owner's label. The visible error in that example is the Best-photo box choice (it boxes the shuttered
+  front part), not the sign link. That is a separate box-choice issue, not part of this study.
+
+The impact estimate and the register options below are kept as the record of what S1 would have done; neither is
+applied.
+
+### The register question (recorded; moot now that S1 is not applied)
+The synthetic register copies the run's own observations (D42) plus planted mistakes, so a building whose observed use
+changes would, against the old register, look like a new "differs".
+- **(a) Keep the register as it is.** Measured with S1: no area's matched / differs / not-in-register count changes, and
+  no review item is added or removed — the changed uses go from or to "not known", which the matching does not compare.
+  The register then holds a few observations S1 no longer makes (Ward 29: 1 use; Trichy 2).
+- **(b) Rebuild it with `tools/rebuild_register.py`** (same method, seed key and number of planted mistakes): Ward 29,
+  Vadakku Masi Veethi, Sanganur Road and Tiruppur come out identical to (a); **Trichy** differs 9 → 5 and not in
+  register 1 → 5, **Unnamed road off 4th Street** differs 3 → 2 and not in register 2 → 3 (the planted mistakes fall
+  on other buildings once the observations change); review items unchanged. Every planted-mistake score is recomputed.
+Neither is applied.
+
+### Limits
+- One set of labels (AI first pass, every one confirmed by the owner by eye; no second independent labeller); small
+  strata (n per cell ≥ 6, several cells smaller); 31 scored test items and 19 scored Trichy items decide the rule.
+- Can't-tell items (8 test, 11 Trichy) are not scored: where a person can't tell, the methods are not judged.
+- The impact estimate covers the 6 current areas whose run-era outlines are cached (and the Sep Ward 29 run), not the
+  4 small streets.
+- OSM outlines are hand-drawn: a gap of 1–2 m between row buildings is drawing, not a real gap.
+- Photos of the sample are the analysis photos at their stored views (all 97 still served on 14 Oct).
+- No model is trained, tuned or validated on Street View images (Google Maps Platform Terms 3.2.3(c)(vii)): the rules
+  are geometric; the photos are used only for people to label.
+
+### Cost
+Street View Static: **97 photos × $0.007 list price = $0.68**, for the review images only (one per sampled sign; 13
+signs share a photo). No metadata, Places, Geocoding or AWS call. **Deleted 15 Oct** after the owner's label check:
+`photos/` (97) and `review/` (110 images). Part B made no Google call of any kind (every network call refused in the
+scripts).
+
+### Test copy set-up (14 Oct, new Supabase project `vasrdiqjlhksciwavbjw`; checked before every write)
+- PostGIS 3.3.7 in `extensions` (D6); migrations 001–010; private Storage bucket `appeal-photos`.
+- All 11 area folders loaded: every row count equals `meta.counts`; `ward29_v1` hidden.
+- Map data (D53), OpenStreetMap snapshot **13 Oct 2026** (the live copy has 2 Oct), Microsoft 23 Feb 2026: Coimbatore
+  37,801 roads (live 37,778) / 160,390 outlines / 2,667 shop points (live 2,666) / 280,995 Microsoft; Trichy, Tiruppur and
+  Madurai identical to the live load. Database **269.9 MB** (54 % of 500 MB; limit 325 MB).
+- Ward 29 (`tools/audit_numbers.py`, API and Explore screenshot `docs/screenshots/sign-link-v2/explore_ward29.png`):
+  373 buildings · 22 not in register · 54 differ · 11 possible dark stretches · 168 use not known · 221 review — equal
+  to the live app.
+- Tests (owner: only the ones touching the new database): `test_offline.py`, `test_writes.py`, `test_d53.py`, the
+  loader's reload test (`test_p7a`) and the worker-result load test (`test_p6`): 22 passed, 1 failed —
+  `test_same_answers_from_db_and_json[ward29]`: the database says Ward 29 is not a fresh app run, the files say it is.
+  Cause: "fresh run" is `areas.source_job_id` in the database, `live_run.json` in offline mode; the copy was loaded from
+  files, so no job id. Same for the 7 streets analysed from the app. Effect in the copy only: their cost / time panel
+  shows "resumed run, not representative". Not changed.
+- Differences from the live project: decided review items (0 here; decisions live in the live database only), the
+  13 Oct map snapshot, and the job-id flag above.
+
+### Files
+- `geo-cascadia-signlink/` (beside the repo, like the M3 study's folder): `PROTOCOL.md`, `common.py`, `features.py`,
+  `s0_check.py`, `m3_check.py`, `sample.py`, `sample_frozen.json`, `fetch.py`, `photos_fetched.json`,
+  `review_images.py`, `items.json`, `labels_draft.txt`, `make_labels.py`, `labels.csv`; `photos/` and `review/`
+  (deleted after the owner's check).
+- `geo-cascadia-signlink/methods.py`: S1–S4. Part B adds `score.py` (tune on dev → `params_frozen.json`; score test +
+  Trichy once → `results.json`), `test_score.py` (5 tests: judging, counts and groups, flagged items, tie-break order,
+  owner-confirmed labels), `impact.py` (→ `impact.json`).
+- Repo: `studies/sign-link-v2/` (snapshot of the code, protocol, labels, frozen parameters and results; no image),
+  `web/scripts/sign-link-v2-shot.ts`, this entry (moved here from 07, which is back to how it was before D67), CLAUDE.md
+  (the log is now 08), DECISIONS D67. No app, pipeline or tool code changed.
+
+### Checks (15 Oct)
+- `test_score.py`: 5 passed. S0 still reproduces the saved links: Ward 29 2,031 / 2,031, Trichy 1,267 / 1,267
+  (`s0_check.py`, network refused). `impact.py`'s S0 pass reproduces each covered area's saved attributes, names read
+  clearly, register results and review count exactly.
+
+---
+
 ## 14 Oct 2026 · D68 — One "fresh run" rule; Overture Maps: building coverage and Overture Places as a real business reference
 
 Done in a test copy of the project (new Supabase project; every database write checked against its project ref
@@ -1289,4 +1482,212 @@ falls back to manual.
 
 ---
 
-[← 07 Updates, part 2](07_updates_2.md) · [Start here](00_START_HERE.md) · (this is the last file) →
+## 16 Oct 2026 · D74 — A landing page, a read-only demo, Zonal "Request analysis", the ward border rule, zones in Settings, polish
+
+Done in the test copy (project ref `vasrdiqjlhksciwavbjw`; every database write went through the test-project guard),
+branch `landing` (from `geo-admin`). No finding number changed: Ward 29 is still **373 · 22 · 54 · 11 · 168 · 221**. No
+retraining, no new Street View analysis.
+
+### Item 1 — Landing page (the signed-out start screen)
+- **What.** The app no longer opens on the sign-in form. Signed out, it shows a landing page in the Night Survey style:
+  the name, one line ("Street View → verified building, streetlight and sign records for city corporations"), Ward 29's
+  six key numbers, a drawing of Ward 29 (the map), "How it works" in six steps (Street View → Detect → Position → Match to
+  register → Review → Work order), and the data credits (Google, OpenStreetMap, Overture, OpenCity; registers synthetic).
+- **Sign in** is a button at the top right that opens a panel over the drawing (no longer a centred page). **Try the
+  demo** opens its three choices in the same place (on a phone: under the button).
+- **Language:** English by default; an **EN / தமிழ்** switch sits in the top bar; தமிழ் says "Tamil coming soon" (batch B).
+  A Night / Daylight button is there too.
+- **The numbers come from the API**, never typed into the page: new public `GET /public/showcase` (`backend/app/showcase.py`)
+  = `report.kpis()` of the stored Ward 29 (the same formulas as the app's key numbers; "waiting for review" from the review
+  items' current status), plus the drawing: the ward outline (the OpenCity polygon in `data/study_area`), the analysed
+  street lines (OpenStreetMap), the 373 building outlines coloured by finding, and the 11 dark stretches, rounded to ~1 m
+  (58 KB). No owner, no register field, no photo; nothing asks Google. **The landing page loads no Google map** (the
+  drawing is ours), so a visitor costs no Maps load.
+- Measured (`web/scripts/landing-shots.ts landing`): 1366 × 768 and 390 × 844, Night and Daylight: horizontal overflow
+  0 px; the numbers on screen 373 · 22 · 54 · 11 · 168 · 221 = the API's.
+
+### Item 2 — Demo mode ("Try the demo")
+- **Three choices:** Head office (Coimbatore), Zonal office (North), Field (North). Each opens that role's real view on
+  Ward 29, signed in as the matching demo account (`coimbatore.commissioner`, `north.zonal`, `north.field1`;
+  `auth.DEMO_ACCOUNTS`) through **`POST /auth/demo`** (public). A demo session is flagged in `sessions.demo` (migration
+  019), lasts 2 hours, and at most 20 are started per address in 15 minutes.
+- **Read only on the server** (`auth.guard`): every request that is not a read answers **"Demo mode — changes are not
+  saved."** (403, but the sentence has no number in it; the app shows the sentence). Exceptions that change nothing: sign
+  out, questions (`/query`), "opened an object", the integrity check, and a bulk work-order **preview** (creating is
+  refused in the handler).
+- **The audit chain is untouched by a demo**: the session writes exactly **one row, "demo session"** (`auth.demo`, e.g.
+  "coimbatore.commissioner started a demo session (read only, Head office view)"); nothing else it does — opens,
+  refused changes, report downloads, sign-out — is written (`audit.build_event` skips a demo principal).
+- **Photos in the demo:** no Street View photo or panorama is requested. The evidence photo shows "Street View photos
+  aren't loaded in the demo. Sign in to see the evidence photo." (the Field step 1 too); Live 360° is hidden and a
+  panorama never opens; the server's own photo checks (`/photos/{pano}` and the evidence API's free metadata look-up)
+  read only the 30-day cache for a demo session. The Google map itself loads as for anyone signed in (Maps JS, not Street
+  View). Measured over every demo screenshot: **0 Street View requests attempted** by the page.
+- **Visible:** a sodium **DEMO** badge + "Head office · read only" / "North zone · read only" and **Exit demo** in every top
+  bar (Explore, the pages, the Field app) instead of the account menu. Exit demo = sign out → the landing page.
+
+### Item 3 — First sign-in password change after a reset
+- The change-password screen (D73, for "Add a city") already opened for any account flagged `must_change_password`; the
+  API refuses everything else until the change. **Already done; verified** (test below).
+- **New:** Settings › Users › **Reset password** (Head office): a temporary password (the strong-password rule, bcrypt
+  cost 12) that **sets the flag**; the person chooses their own at the next sign-in. Never for oneself, and **never for a
+  demo account** (Settings says so for those three). The audit row says "new password (to change at the next sign-in)".
+
+### Item 4 — Zonal "Request analysis"
+- **Zonal office:** Explore › **Request analysis** (top bar) → click a street → the card shows its name and ward
+  (`GET /requests/check`: the nearest named road within 40 m in the app's own OpenStreetMap copy, the ward by point in
+  polygon; nothing asked of Google or OSM's servers) → note → **Send to Head office**. A point outside the zone or the city
+  outline is refused in one sentence: "This street is outside North zone. Its own zone office, or Head office, can ask for
+  it." / "This street is outside Coimbatore Corporation." (checked again on the server).
+- **Status:** Requested → Approved / Declined (Head office, optional note) → Done (Head office). Table `analysis_requests`
+  (migration 019), numbers AR-NNNN. New page **Analysis requests** (rail, Head office and Zonal office): count tiles, the
+  list, Show on the map; Head office: Approve / Decline; approved: **Open in Analyse** (Explore in Analyse mode at that
+  spot: the existing step; nothing is started) and **Mark done**. The rail item carries Head office's count of waiting
+  requests.
+- **Approving starts nothing:** no job, worker, EC2, Nova or Street View (a test counts the jobs before and after).
+- Audit: "requested an analysis of", "approved / declined the analysis request for", "marked done …"; refusals as usual.
+- Live (test copy): **AR-0001** and **AR-0005** (Ganapathy - Avarampalayam Road, Ward 29, made by north.zonal from the map,
+  approved by coimbatore.commissioner in the screenshots). AR-0002…0004 were test rows (removed).
+
+### Item 5 — The ward border rule (deterministic)
+- **Rule** (`backend/app/placement.py`, the single constant **`BORDER_M = 15.0`**): a finding within 15 m (geodesic) of
+  ANOTHER ward's polygon — a building / pole / streetlight point, or any part of a dark stretch's line — or a finding whose
+  position is approximate (a business read from a sign) is **not routed automatically**. It keeps its placed ward for
+  every count; its work order waits in **"Needs a person"** with "**On the Ward 29 / Ward 30 border — confirm ward**" (or
+  "Approximate position — confirm ward"), and the zonal office (or Head office) **picks the ward with one click**
+  (`POST /workorders/{id}/ward`): the order records who and when, the timeline gets "ward confirmed", the audit log a row
+  ("north.zonal confirmed Ward 30 for: …", with the wards offered), and the ward + department rule then runs on the chosen
+  ward. A ward of another zone moves the order there. A test checks no other copy of 15 m exists in the routing code.
+- **Data** (`tools/border_rule_data.py --apply`, guarded; system row **#5827**): `placements.border_ward_id / border_m /
+  approximate` for every area with ward boundaries. All areas: 233 findings within 15 m of another ward, 72 approximate
+  (20 businesses are both: the system row's "233 … and 72" counts those twice).
+- **Ward 29 / Ward 30 (Ward 29's area): 81 findings now need a person to confirm their ward** — 58 near another ward
+  (Ward 29: 36 poles / streetlights, 8 buildings, 3 dark stretches; Ward 30: 10 poles / streetlights, 1 dark stretch) and 23
+  approximate businesses (4 in Ward 29, 19 in Ward 30). **All 30 Ward 30 findings** are among them (they lie on Sathy Main
+  Road, the border). No count changed: still 373 buildings in Ward 29; Ward 29 373 · 22 · 54 · 10, Ward 30 0 · 0 · 0 · 1.
+- **WO-N-0011** (pole asset-0165, Sathy Main Road, Ward 30): was "Nobody in North zone covers Ward 30 for Engineering –
+  Electrical…"; now "**On the Ward 29 / Ward 30 border — confirm ward**: it lies within 15 m of the ward border. Choose the
+  ward (Ward 29 or Ward 30)…", with two buttons. Not clicked (left for the manual check).
+- **gap60-001** (Sathy Main Road, 660 m, 97 % in Ward 30): 0.0 m from Ward 29 → "On the Ward 29 / Ward 30 border — confirm
+  ward". Its order **WO-N-0007** is already assigned (North Electrical 1, by hand) and is **kept as it is**; a new order for
+  it would wait for the ward. WO-N-0001 (a border building) likewise keeps its person.
+- "What stands out › By zone and ward" adds: "81 findings need a person to confirm their ward: 58 lie close to another
+  ward and 23 have an approximate position…"; `/areas/{slug}/wards` gives each object's `confirm` text.
+
+### Item 6 — Settings / zones
+- **Zones** card (Head office): every zone with its number of areas; **rename** in place (pencil); **Add a zone** ("East
+  zone" → "East"; duplicates 409; "Unassigned" can't be added or renamed). `POST /org/zones`, `PATCH /org/zones/{id}`;
+  audit rows "added the zone …" / "renamed a zone to … (was …)". Areas are assigned to zones in "Areas and zones" below, as
+  before. A new zone has no outline (no wards): its areas are placed by hand.
+- **"Unassigned · N"** badge on "Areas and zones" when areas have no zone (CCMC: 0 now, so hidden), and "no zone yet" on
+  those rows.
+- Plain words only: "bcrypt" → "Passwords are never stored in readable form"; checked by script: no file path, `.json`,
+  zone id or "bcrypt" on the page (Night and Daylight).
+
+### Item 7 — Polish
+- **Drop-down options:** the D72 rule (native lists follow the mode; options dark at Night, light in Daylight) covers
+  every page, including the new ones (they use the same `select`). Already done.
+- **Technical text:** the app now drops the server's "Not allowed:" prefix everywhere (one plain sentence); Analyse's
+  "server error" / "The API is not reachable." → "Couldn't prepare this street. Try again in a moment." / "The server isn't
+  answering. Try again in a moment." No "403" or "server answered" text found in the app.
+- **Trust and Under the Hood are Head office only** (rail, direct `#/hood` / `#/trust`: "This page is for Head office.";
+  the API refuses too): **already done (D72); verified** for north.zonal.
+- **Tour:** skips steps the role can't open — **already done (D72); verified**: Zonal 5 steps, Head office 8.
+- **Under the Hood overflow:** the D72 probe (updated for the new sign-in panel) finds none in the 7 Coimbatore areas, and
+  all 17 Ward 29 sections were checked by eye. Fixed: **Compare all 7** cut area names to a few letters ("Unnamed road
+  betwe…"); the label column is wider and names wrap to two lines (`viz.tsx AlignedBars`, full name on hover).
+- **PDF:** page 1 still leads with the key numbers and the coverage line; "By zone and ward" is page 5. **20 pages**
+  (unchanged; regression D checks every key number). Already done; verified (`report_page1.png`).
+- **Design pass** on Settings, Audit, Orders, Analysis requests and the landing: the new pages use the Orders page's frame
+  (eyebrow, display title, lead, count tiles, `btn` styles); fixed during the pass: Settings' action column (Reset password
+  wrapped), the request card's send button (wrapped), the demo chooser (clipped under "How it works" on desktop), the
+  landing header (text showed through on a phone), the Analysis requests "Waiting" tile (looked selected).
+
+### Item 8 — D67 on this branch
+- The D67 sign-link study was missing on `landing`: `studies/sign-link-v2/` (study files) and its entries in this file and
+  in DECISIONS were copied from branch `sign-link-v2` (docs and study files only; its screenshot script and its CLAUDE.md
+  line were not taken; no app change).
+
+### Item 9 — docs/explainer/09_plain_words_updates.md
+- New: everything after the 11 Oct review in plain words (roles, audit log, work orders, Overture coverage, geography,
+  border rule, landing / demo, request analysis), each with what it does, a real Ward 29 example, the data source and who
+  owns an error; "Still to do" A / B / C.
+
+### Item 10 — the owner's manual check
+- No PROBLEM rows were pasted with this batch (the placeholder was left in the brief), so none were worked on.
+
+### Housekeeping
+- `just.txt` (credentials) deleted, never committed; `.gitignore` now also covers `.env*` (except `.env.example`),
+  `*.local.json` anywhere and `just.txt`.
+- New tool `tools/migrate_test.py` (migrations only on the test project).
+
+### Key numbers
+- Ward 29: 373 · 22 · 54 · 11 · 168 · 221 (landing, screenshots, regression).
+- Border rule: Ward 29 area 81 findings to confirm (58 + 23); all areas 233 near a border, 72 approximate; 1 waiting order
+  changed its reason (WO-N-0011).
+- Demo: 42 "demo session" rows written during this work (33 by the screenshots / live checks, 9 by tests, marked test); 0
+  other rows from demo sessions. Audit chain: **intact, 6,613 entries checked**.
+
+### Limits
+- The demo signs in as the three demo accounts, so it shows what they see, including their Audit log and anything the
+  owner did with them; it can't change it. A demo visitor sees the real test data, not a copy.
+- A demo session reads freely (reports, the Audit CSV): reads are not logged for it.
+- Street names for a request come from OpenStreetMap: a lane with no name there is "Unnamed road".
+- The border rule uses the ward polygons as they are (OpenCity); a shape error of a few metres moves a finding in or out
+  of the 15 m band. Orders already assigned keep their person (WO-N-0001, WO-N-0007).
+- A zone added in Settings has no outline: a zonal office of it is framed on its areas, and findings are never placed in it
+  automatically.
+- Tamil is a placeholder.
+- One demo capture (Field, desktop, Night) shows "Loading the photo…": the first evidence answer took over 20 s then; the
+  other three Field captures show the demo placeholder.
+
+### Checks (16 Oct, test copy)
+- **API tests:** new `tests/test_d74_landing.py`, **12 passed**: the public numbers = `report.kpis` (373 · 22 · 54 · 11 ·
+  168) and no register field / photo in them; demo per role (read works; 8 kinds of change refused with the exact sentence,
+  no number in it; bulk preview yes, create no; no photo look-up; exactly one audit row); unknown demo role; a demo account
+  never flagged by a reset; reset → flag → the user must change first (403 sentence, weak password 422, then works,
+  bcrypt `$2b$12$`); request check / refusals / roles; the full request flow with zone and corporation isolation, no job
+  started, audit rows; the border constant in one place; border / approximate / inner findings; the counts unchanged; the
+  border order waits and the zonal office picks the ward (Field refused, a ward not offered refused, once only, timeline,
+  audit); zones add / rename / refusals.
+- Changed on purpose (marked D74): `test_geo_admin.py` (`_free` picks findings away from the border; the Ward 30 "nobody"
+  check goes through the ward confirmation), `test_d70_audit.py` (the reset row's wording).
+  `test_geo_admin` + D69 + D70 + D71 + D72: **all pass** (D74 + geo-admin + D69: 62; geo-admin + D70–D72: 68 after the
+  two updates).
+- `npm run typecheck`, `npm run build`: pass; `npm run test:ui`: 28 passed.
+- `tools/regression.py --only ABD --quick` (C asks Google's Street View search, not allowed): **ALL PASSED, 67 checks**, no
+  expected answer changed; Ward 29 PDF 20 pages.
+- **Screenshots** (`web/scripts/landing-shots.ts`, `hood-sections.ts`, `hood-scroll.ts`; Night and Daylight) →
+  `docs/screenshots/landing/`: landing desktop + phone (top, bottom, Sign in, Try the demo, Tamil note); demo Head office
+  (Explore with the badge, a refused change in Settings, Review with no photo), Zonal (Request analysis refused on send),
+  Field phone + desktop (list, step 1); request flow (start, outside the zone, picked, sent; Head office waiting and
+  approved; zonal list); WO-N-0011 confirm ward; By zone and ward; Settings zones / rename / reset password; Zonal rail,
+  #/hood, #/trust; Under the Hood sections, Compare; PDF page 1.
+- **Google:** Maps JS map loads **18** (demo shots 12, request / border shots 6); Street View images, panoramas, Places,
+  Geocoding: **0** (blocked; the page tried 0 Street View requests). Amazon Nova: 0. EC2: 0.
+
+### Files changed
+- Backend: new `migrations/019_landing.sql`, `app/showcase.py`, `app/analysisreq.py`, `tests/test_d74_landing.py`;
+  `app/auth.py` (demo sessions, `DEMO_*`, POLICY rows), `app/orgapi.py` (`/auth/demo`, reset flag, zones, `demo_account`,
+  ward counts' `confirm`), `app/audit.py` (new actions, demo skipped), `app/placement.py` (`BORDER_M`, `mark_borders`),
+  `app/autoroute.py` (confirm rule), `app/workorders.py` (routing, `/ward`, bulk demo), `app/main.py` (routers, demo photo
+  cache-only); tests `test_geo_admin.py`, `test_d70_audit.py`.
+- Tools: new `tools/border_rule_data.py`, `tools/migrate_test.py`.
+- Web: new `pages/Landing.tsx`, `pages/Requests.tsx`, `components/RequestAnalysis.tsx`, `api/requests.ts`,
+  `scripts/landing-shots.ts`, `scripts/hood-sections.ts`, `scripts/hood-scroll.ts`; `App.tsx`, `api/auth.ts`,
+  `api/client.ts`, `api/workorders.ts`, `api/geo.ts`, `components/Login.tsx` (now the sign-in panel), `AccountMenu.tsx`,
+  `EvidencePhoto.tsx`, `EvidenceViews.tsx`, `Explore.tsx`, `Rail.tsx`, `TopBar.tsx`, `WardCounts.tsx`, `WorkOrder.tsx`,
+  `viz.tsx`, `map/MapView.tsx`, `map/analyse.ts`, `pages/Settings.tsx`, `pages/WorkOrders.tsx`, `store/ui.ts`,
+  `scripts/overflow-probe.ts`.
+- Docs: this entry, the D67 entry (copied), DECISIONS D67 (copied) + D74, `docs/MANUAL_CHECK_UPDATES_3.md` section L,
+  new `docs/explainer/09_plain_words_updates.md`; `studies/sign-link-v2/` (copied); `.gitignore`.
+
+### Lines that are now out of date in 00–07
+- 03_APP_AND_FLOWS.md: the app opens on a landing page (Sign in is a panel; Try the demo); a zonal office has "Request
+  analysis" and the Analysis requests page; border findings wait for a person to confirm their ward.
+- 04_BACKEND_DB_WORKER.md: migration 019 (`sessions.demo`, `analysis_requests`, placement border columns, work-order
+  confirm columns); `/public/showcase`, `/auth/demo`, `/requests*`, `/org/zones`, `/workorders/{id}/ward`.
+
+---
+
+[← 07 Updates, part 2](07_updates_2.md) · [Start here](00_START_HERE.md) · [09 Plain words](09_plain_words_updates.md) →

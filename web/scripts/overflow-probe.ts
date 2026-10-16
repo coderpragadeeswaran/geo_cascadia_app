@@ -20,9 +20,10 @@ await ctx.addInitScript('window.__name = (f) => f')   // tsx keeps function name
 await ctx.route('**/*', (r) => (GOOGLE.test(new URL(r.request().url()).hostname) ? r.abort() : r.continue()))
 const page = await ctx.newPage()
 await page.goto(APP, { waitUntil: 'domcontentloaded' })
+await page.locator('header').getByRole('button', { name: 'Sign in' }).click()   // D74: the landing page's Sign in panel
 await page.getByLabel('User name').fill(user)
 await page.getByLabel('Password').fill(PW[user].password)
-await page.getByRole('button', { name: 'Sign in' }).click()
+await page.getByRole('form', { name: 'Sign in' }).getByRole('button', { name: 'Sign in' }).click()
 await page.getByRole('form', { name: 'Sign in' }).waitFor({ state: 'detached', timeout: 60_000 })
 const areas = (await page.evaluate(async () => (await (await fetch('http://localhost:8000/areas', { credentials: 'include' })).json()).areas.map((a: { slug: string }) => a.slug))) as string[]
 const list = which === 'all' ? areas : which.split(',')

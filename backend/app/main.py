@@ -130,6 +130,7 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
     app.state.org = auth.Org(settings.data_dir)                 # D69: corporations, zones, area -> zone
     app.state.sessions = auth.Sessions()
     app.state.ratelimit = auth.RateLimit()
+    app.state.demolimit = auth.RateLimit(max_fails=auth.DEMO_MAX, max_ip=auth.DEMO_MAX)   # D74: demo sessions per address
     app.state.audit = audit.AuditLog(app)                      # D70: the audit log (one background writer)
     app.state.sessions.on_expired = lambda p, at, addr=None: app.state.audit.record(
         {"action": "auth.session_expired", "who": p, "details": {"expired_at": audit.iso(at)},
@@ -406,16 +407,17 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
         return {"offline": off, "area": slug, **res}
 
     @app.get("/areas/{slug}/evidence/{kind}/{obj_id}", tags=["evidence"])
-    def evidence_boxes(slug: str, kind: str, obj_id: str, D: Data = Depends(get_data)):
+    def evidence_boxes(slug: str, kind: str, obj_id: str, request: Request, D: Data = Depends(get_data)):
         """Every detection box (building, pole, lamp_head, signboard + confidence) on each evidence photo of an object, with
         the object's own box marked. Asset photos are re-aimed views: boxes are projected from the same panorama's views."""
         if kind not in ("building", "asset", "unmapped"):
             raise HTTPException(422, "kind must be building, asset or unmapped")
+        demo = getattr(getattr(request.state, "principal", None), "demo", False)   # D74: a demo session: cache only
         def fn(s):
             b = need(s, slug)
             # D60: + `served` and, for a photo Google no longer serves, `current` (its current photo there, aimed at the object)
             return photos.annotate(app.state.photometa, b, kind, obj_id, evidence.evidence(app.state.detections, b, kind, obj_id),
-                                   same=photos.same_images(settings.areas_dir))   # D61: verified re-issues keep their boxes
+                                   lookup=not demo, same=photos.same_images(settings.areas_dir))   # D61: verified re-issues keep their boxes
         res, off = D.read(fn)
         if res is None:
             raise HTTPException(404, f"{kind} {obj_id!r} not found in {slug!r}")
@@ -425,11 +427,14 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
         return out
 
     @app.get("/photos/{pano_id}", tags=["evidence"])
-    def photo_status(pano_id: str, heading: float = Query(0.0), pitch: float = Query(0.0), fov: float = Query(90.0),
+    def photo_status(pano_id: str, request: Request, heading: float = Query(0.0), pitch: float = Query(0.0), fov: float = Query(90.0),
                      lat: Optional[float] = Query(None, description="what the photo is aimed at (optional)"),
                      lon: Optional[float] = Query(None)):
         """D60: does Google still serve this stored panorama (free metadata, cached 30 days)? If not, Google's current
         panorama within 25 m of where its camera stood, aimed at (lat, lon) when given (else the same heading)."""
+        p = getattr(request.state, "principal", None)
+        if getattr(p, "demo", False):                    # D74: a demo session asks Google nothing (the app shows no photo)
+            return {"pano_id": pano_id, "served": None, "current": None, "date": None, "demo": True}
         cam = photos.camera_of(settings.areas_dir, app.state.detections, pano_id)
         s = photos.status(app.state.photometa, pano_id, cam, same=photos.same_images(settings.areas_dir))   # D61
         app.state.photometa.save()
@@ -701,6 +706,10 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
     app.include_router(workorders_router)                             # D71: work orders, the notice list
     from .platformapi import router as platform_router
     app.include_router(platform_router)                               # geo-admin: the Platform admin (Add a city)
+    from .analysisreq import router as requests_router
+    from .showcase import router as showcase_router
+    app.include_router(requests_router)                               # D74: Zonal "Request analysis"
+    app.include_router(showcase_router)                               # D74: the landing page's numbers and drawing
     return app
 
 

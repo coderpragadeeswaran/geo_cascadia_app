@@ -13,8 +13,8 @@ export type LayerKey =
 export type MapTypeMode = 'map' | 'satellite'
 export type { Mode }
 export type Subject = 'buildings' | 'assets' | 'unmapped'
-export type Page = 'explore' | 'review' | 'hood' | 'trust' | 'jobs' | 'settings' | 'audit' | 'workorders' | 'field'   // D69: settings = Head office only; D70: audit; D71: work orders; D72: field = Field's own app
-export const PAGES: Page[] = ['explore', 'review', 'hood', 'trust', 'jobs', 'settings', 'audit', 'workorders', 'field']
+export type Page = 'explore' | 'review' | 'hood' | 'trust' | 'jobs' | 'settings' | 'audit' | 'workorders' | 'field' | 'requests'   // D69: settings = Head office only; D70: audit; D71: work orders; D72: field = Field's own app
+export const PAGES: Page[] = ['explore', 'review', 'hood', 'trust', 'jobs', 'settings', 'audit', 'workorders', 'field', 'requests']   // D74: requests
 /** D70: an object to open on the map once its area has loaded (a link on the Audit page) */
 export interface OpenRequest { area: string; kind: 'building' | 'asset' | 'unmapped'; id: string }
 

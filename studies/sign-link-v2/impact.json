@@ -1,0 +1,716 @@
+{
+ "method": "S1",
+ "params": {
+  "t_contain": 0.9,
+  "t_own": 1.0,
+  "d_max": 2,
+  "min_agree": 2
+ },
+ "areas": {
+  "rathinapuri_sanganoor_main_road_9520da": {
+   "skipped": "network call refused: https://overpass-api.de/api/interpreter"
+  },
+  "sanganur_road_086d14": {
+   "sign_crops": 410,
+   "links_changed": 73,
+   "read_links_changed": 29,
+   "buildings_name_or_use_changed": 16,
+   "now": {
+    "names_read_clearly": 28,
+    "use_from_sign": 4,
+    "use_known": 43,
+    "matched": 45,
+    "differs": 5,
+    "not_in_register": 2,
+    "review_items": 26
+   },
+   "keep_register": {
+    "names_read_clearly": 26,
+    "use_from_sign": 5,
+    "use_known": 44,
+    "matched": 45,
+    "differs": 5,
+    "not_in_register": 2,
+    "review_items": 26
+   },
+   "rebuild_register": {
+    "names_read_clearly": 26,
+    "use_from_sign": 5,
+    "use_known": 44,
+    "matched": 45,
+    "differs": 5,
+    "not_in_register": 2,
+    "review_items": 26
+   },
+   "register_seed_key": "Sanganur Road",
+   "planted": 7,
+   "examples": [
+    {
+     "crop": "5urVCrVJK2SZ7gwtCw2QnA_350.4_0_89.jpg",
+     "from": "w1251629719",
+     "to": "w1251629089",
+     "read": true,
+     "text": "SRI DAKSHATHA MEIAL MART"
+    },
+    {
+     "crop": "5urVCrVJK2SZ7gwtCw2QnA_350.4_0_90.jpg",
+     "from": "w1251629719",
+     "to": "w1251629089",
+     "read": true,
+     "text": "sri siva"
+    },
+    {
+     "crop": "5urVCrVJK2SZ7gwtCw2QnA_315.4_0_96.jpg",
+     "from": "w1251629089",
+     "to": "w1251629719",
+     "read": true,
+     "text": "SRI DAKSHATHA EIAL"
+    },
+    {
+     "crop": "5urVCrVJK2SZ7gwtCw2QnA_25.4_0_109.jpg",
+     "from": "w1251629374",
+     "to": "w1251629719",
+     "read": true,
+     "text": "ATHA MEIAL MART"
+    },
+    {
+     "crop": "5urVCrVJK2SZ7gwtCw2QnA_170.4_0_110.jpg",
+     "from": "w1251630932",
+     "to": "w1251630792",
+     "read": true,
+     "text": "VIN NET COBNER"
+    },
+    {
+     "crop": "5urVCrVJK2SZ7gwtCw2QnA_205.4_0_128.jpg",
+     "from": "w1251630792",
+     "to": "w1251630932",
+     "read": true,
+     "text": "டெய்லரிங்"
+    },
+    {
+     "crop": "5urVCrVJK2SZ7gwtCw2QnA_205.4_0_129.jpg",
+     "from": "w1251630792",
+     "to": "w1251630932",
+     "read": true,
+     "text": "எடய்லரிங்"
+    },
+    {
+     "crop": "5urVCrVJK2SZ7gwtCw2QnA_205.4_0_132.jpg",
+     "from": "w1251630792",
+     "to": "w1251630932",
+     "read": true,
+     "text": "CALACK"
+    },
+    {
+     "crop": "2RscUC9E_JsGA8BRwExFQA_170.4_0_169.jpg",
+     "from": "w1251630792",
+     "to": "w1251630932",
+     "read": true,
+     "text": "EVERON"
+    },
+    {
+     "crop": "xj_1gWFlS1mbO03tA8qXtw_170.4_22_221.jpg",
+     "from": "w1251630785",
+     "to": "w1251630693",
+     "read": true,
+     "text": "COTYOUAMISSONSISTN"
+    },
+    {
+     "crop": "xj_1gWFlS1mbO03tA8qXtw_170.4_22_225.jpg",
+     "from": "w1251630785",
+     "to": "w1251630693",
+     "read": true,
+     "text": "ONLLOUESTORY"
+    },
+    {
+     "crop": "xj_1gWFlS1mbO03tA8qXtw_135.4_0_230.jpg",
+     "from": "w1251631058",
+     "to": "w1251630792",
+     "read": true,
+     "text": "EVERON INES"
+    }
+   ]
+  },
+  "tiruppur_uthukuli_road": {
+   "sign_crops": 132,
+   "links_changed": 1,
+   "read_links_changed": 1,
+   "buildings_name_or_use_changed": 0,
+   "now": {
+    "names_read_clearly": 0,
+    "use_from_sign": 0,
+    "use_known": 1,
+    "matched": 1,
+    "differs": 0,
+    "not_in_register": 0,
+    "review_items": 13
+   },
+   "keep_register": {
+    "names_read_clearly": 0,
+    "use_from_sign": 0,
+    "use_known": 1,
+    "matched": 1,
+    "differs": 0,
+    "not_in_register": 0,
+    "review_items": 13
+   },
+   "rebuild_register": {
+    "names_read_clearly": 0,
+    "use_from_sign": 0,
+    "use_known": 1,
+    "matched": 1,
+    "differs": 0,
+    "not_in_register": 0,
+    "review_items": 13
+   },
+   "register_seed_key": "Unseen street: Uthukuli Road, Tiruppur",
+   "planted": 0,
+   "examples": [
+    {
+     "crop": "rvQsWjXlSkEG82CXmww6-A_161.7_0_88.jpg",
+     "from": null,
+     "to": "w344655428",
+     "read": true,
+     "text": "MADUTESUCUKE"
+    }
+   ]
+  },
+  "trichy_bharathidasan_salai": {
+   "sign_crops": 1267,
+   "links_changed": 94,
+   "read_links_changed": 34,
+   "buildings_name_or_use_changed": 9,
+   "now": {
+    "names_read_clearly": 31,
+    "use_from_sign": 11,
+    "use_known": 52,
+    "matched": 56,
+    "differs": 9,
+    "not_in_register": 1,
+    "review_items": 64
+   },
+   "keep_register": {
+    "names_read_clearly": 31,
+    "use_from_sign": 9,
+    "use_known": 50,
+    "matched": 56,
+    "differs": 9,
+    "not_in_register": 1,
+    "review_items": 64
+   },
+   "rebuild_register": {
+    "names_read_clearly": 31,
+    "use_from_sign": 9,
+    "use_known": 50,
+    "matched": 56,
+    "differs": 5,
+    "not_in_register": 5,
+    "review_items": 64
+   },
+   "register_seed_key": "Unseen street: Bharathidasan Salai, Tiruchirappalli #10",
+   "planted": 10,
+   "examples": [
+    {
+     "crop": "ZpfEYBnfs3RkMJAX7Dg5AQ_237.9_0_12.jpg",
+     "from": null,
+     "to": "w1231079324",
+     "read": true,
+     "text": "DHATCH"
+    },
+    {
+     "crop": "ZpfEYBnfs3RkMJAX7Dg5AQ_237.9_0_22.jpg",
+     "from": null,
+     "to": "w1231088366",
+     "read": true,
+     "text": "SPEED POST"
+    },
+    {
+     "crop": "QX1ONHcbJYhthDRROHDyjA_22.9_0_65.jpg",
+     "from": "w1229049694",
+     "to": "w1229050490",
+     "read": true,
+     "text": "OTKY"
+    },
+    {
+     "crop": "gXLeEKG8JTgNIvxnAUmuMw_40.4_0_271.jpg",
+     "from": null,
+     "to": "w1229050356",
+     "read": true,
+     "text": "ABIL"
+    },
+    {
+     "crop": "HPuOfGZHqVkE1aGceRhNlw_5.4_0_303.jpg",
+     "from": "w1229050222",
+     "to": "w1229050305",
+     "read": true,
+     "text": "OENTISTRLA"
+    },
+    {
+     "crop": "BstAdFhMd_MbwDVCiZhg7A_40.4_0_322.jpg",
+     "from": "w1229050222",
+     "to": "w1229050564",
+     "read": true,
+     "text": "DCSARJUN DEN"
+    },
+    {
+     "crop": "BstAdFhMd_MbwDVCiZhg7A_75.4_0_378.jpg",
+     "from": "w1229050564",
+     "to": "w1229050222",
+     "read": true,
+     "text": "DI SARJUN DEN"
+    },
+    {
+     "crop": "bBZycFYWdvL6M891Jl1mHg_40.4_0_402.jpg",
+     "from": "w1229050305",
+     "to": "w1231076803",
+     "read": true,
+     "text": "palegs"
+    },
+    {
+     "crop": "bBZycFYWdvL6M891Jl1mHg_220.4_0_411.jpg",
+     "from": "w1229050636",
+     "to": "w1229050480",
+     "read": true,
+     "text": "KSHI"
+    },
+    {
+     "crop": "bBZycFYWdvL6M891Jl1mHg_255.4_0_417.jpg",
+     "from": "w1229050480",
+     "to": "w1229050636",
+     "read": true,
+     "text": "PADMAKSHI"
+    },
+    {
+     "crop": "XYvf44YX-0WaV4yP5UAtkw_257.7_0_488.jpg",
+     "from": "w1229050150",
+     "to": "w1229050367",
+     "read": true,
+     "text": "Gulkes"
+    },
+    {
+     "crop": "02FD_vbl4LbZY0ZXl9eDBw_188.6_0_529.jpg",
+     "from": "w1229050557",
+     "to": "w1229050289",
+     "read": true,
+     "text": "SUEASH"
+    }
+   ]
+  },
+  "unnamed_road_between_bharathiar_road_and_923057": {
+   "skipped": "network call refused: https://overpass-api.de/api/interpreter"
+  },
+  "unnamed_road_near_5th_street_6eeca4": {
+   "skipped": "network call refused: https://overpass-api.de/api/interpreter"
+  },
+  "unnamed_road_off_4th_street_5772fa": {
+   "sign_crops": 53,
+   "links_changed": 6,
+   "read_links_changed": 1,
+   "buildings_name_or_use_changed": 1,
+   "now": {
+    "names_read_clearly": 1,
+    "use_from_sign": 1,
+    "use_known": 18,
+    "matched": 20,
+    "differs": 3,
+    "not_in_register": 2,
+    "review_items": 18
+   },
+   "keep_register": {
+    "names_read_clearly": 1,
+    "use_from_sign": 1,
+    "use_known": 18,
+    "matched": 20,
+    "differs": 3,
+    "not_in_register": 2,
+    "review_items": 18
+   },
+   "rebuild_register": {
+    "names_read_clearly": 1,
+    "use_from_sign": 1,
+    "use_known": 18,
+    "matched": 20,
+    "differs": 2,
+    "not_in_register": 3,
+    "review_items": 18
+   },
+   "register_seed_key": "3rd Street, Sridevi Nagar",
+   "planted": 5,
+   "examples": [
+    {
+     "crop": "FIrH9LF5PIKho64dltWwiA_173.4_0_15.jpg",
+     "from": "w1251629736",
+     "to": "w1251629996",
+     "read": true,
+     "text": "waios"
+    }
+   ]
+  },
+  "unnamed_road_off_kattabomman_street_295e9b": {
+   "skipped": "network call refused: https://overpass-api.de/api/interpreter"
+  },
+  "vadakku_masi_veethi_f17937": {
+   "sign_crops": 654,
+   "links_changed": 95,
+   "read_links_changed": 30,
+   "buildings_name_or_use_changed": 8,
+   "now": {
+    "names_read_clearly": 25,
+    "use_from_sign": 5,
+    "use_known": 45,
+    "matched": 41,
+    "differs": 4,
+    "not_in_register": 4,
+    "review_items": 25
+   },
+   "keep_register": {
+    "names_read_clearly": 27,
+    "use_from_sign": 6,
+    "use_known": 46,
+    "matched": 41,
+    "differs": 4,
+    "not_in_register": 4,
+    "review_items": 25
+   },
+   "rebuild_register": {
+    "names_read_clearly": 27,
+    "use_from_sign": 6,
+    "use_known": 46,
+    "matched": 41,
+    "differs": 4,
+    "not_in_register": 4,
+    "review_items": 25
+   },
+   "register_seed_key": "Vadakku Masi Veethi",
+   "planted": 8,
+   "examples": [
+    {
+     "crop": "W_LlOfI5d8Bl2kMo7gIehw_2.2_0_17.jpg",
+     "from": null,
+     "to": "ms_9.923287_78.115291",
+     "read": true,
+     "text": "GOWREE"
+    },
+    {
+     "crop": "te4YD1V5TFVCvIMpE7GoxA_2.2_0_37.jpg",
+     "from": "ms_9.923287_78.115291",
+     "to": "ms_9.923101_78.115392",
+     "read": true,
+     "text": "PIZINe"
+    },
+    {
+     "crop": "te4YD1V5TFVCvIMpE7GoxA_37.2_0_61.jpg",
+     "from": "ms_9.923101_78.115392",
+     "to": "ms_9.923287_78.115291",
+     "read": true,
+     "text": "aneing"
+    },
+    {
+     "crop": "ss0ZEUDa8ylBKjpUaplgIw_182.2_0_135.jpg",
+     "from": null,
+     "to": "ms_9.922644_78.115364",
+     "read": true,
+     "text": "AVEN ASSOCIATE"
+    },
+    {
+     "crop": "ss0ZEUDa8ylBKjpUaplgIw_2.2_0_148.jpg",
+     "from": "ms_9.923095_78.115570",
+     "to": "ms_9.923031_78.115749",
+     "read": true,
+     "text": "அம்மன் றாறடுவோர"
+    },
+    {
+     "crop": "ss0ZEUDa8ylBKjpUaplgIw_2.2_0_154.jpg",
+     "from": "ms_9.923095_78.115570",
+     "to": "ms_9.923031_78.115749",
+     "read": true,
+     "text": "CREATIVE"
+    },
+    {
+     "crop": "ss0ZEUDa8ylBKjpUaplgIw_2.2_22_158.jpg",
+     "from": "ms_9.923095_78.115570",
+     "to": "ms_9.923031_78.115749",
+     "read": true,
+     "text": "கம்மைன் றுவேர்"
+    },
+    {
+     "crop": "ss0ZEUDa8ylBKjpUaplgIw_2.2_22_164.jpg",
+     "from": "ms_9.923095_78.115570",
+     "to": "ms_9.923031_78.115749",
+     "read": true,
+     "text": "CREATIVE"
+    },
+    {
+     "crop": "6_RTdIkrx6fb8bYaM2Vo0Q_2.2_0_237.jpg",
+     "from": "ms_9.923128_78.115857",
+     "to": "ms_9.923031_78.115749",
+     "read": true,
+     "text": "கட்LLத்"
+    },
+    {
+     "crop": "6_RTdIkrx6fb8bYaM2Vo0Q_327.2_0_242.jpg",
+     "from": "ms_9.923095_78.115570",
+     "to": "ms_9.923031_78.115749",
+     "read": true,
+     "text": "கக்காட்கி"
+    },
+    {
+     "crop": "pM1uWU9CvPygO4B7V-Ax1Q_182.2_0_257.jpg",
+     "from": "ms_9.922759_78.116024",
+     "to": "ms_9.922744_78.116114",
+     "read": true,
+     "text": "ASHWINELECTRICCO"
+    },
+    {
+     "crop": "CAoSF0NJSE0wb2dLRUlDQWdJRHY5TVdHNmdF_32.5_0_498.jpg",
+     "from": "ms_9.923025_78.116608",
+     "to": "ms_9.923116_78.116457",
+     "read": true,
+     "text": "05anihbjuSyap8a"
+    }
+   ]
+  },
+  "ward29": {
+   "sign_crops": 2031,
+   "links_changed": 211,
+   "read_links_changed": 75,
+   "buildings_name_or_use_changed": 35,
+   "now": {
+    "names_read_clearly": 87,
+    "use_from_sign": 29,
+    "use_known": 205,
+    "matched": 297,
+    "differs": 54,
+    "not_in_register": 22,
+    "review_items": 221
+   },
+   "keep_register": {
+    "names_read_clearly": 86,
+    "use_from_sign": 28,
+    "use_known": 204,
+    "matched": 297,
+    "differs": 54,
+    "not_in_register": 22,
+    "review_items": 221
+   },
+   "rebuild_register": {
+    "names_read_clearly": 86,
+    "use_from_sign": 28,
+    "use_known": 204,
+    "matched": 297,
+    "differs": 54,
+    "not_in_register": 22,
+    "review_items": 221
+   },
+   "register_seed_key": "Ward 29, Coimbatore (re-run, Oct 2026) #42",
+   "planted": 78,
+   "examples": [
+    {
+     "crop": "FCg4p--N1WyfFeU1eHxQkQ_325.3_0_487.jpg",
+     "from": "w1252505516",
+     "to": "w1252505489",
+     "read": true,
+     "text": "RKURSI"
+    },
+    {
+     "crop": "CAoSF0NJSE0wb2dLRUlDQWdJRDRrLTMtMkFF_78.0_0_511.jpg",
+     "from": "w1252505710",
+     "to": "w1252505552",
+     "read": true,
+     "text": "PKPRINTERS"
+    },
+    {
+     "crop": "CAoSF0NJSE0wb2dLRUlDQWdJRDRrLTMtMkFF_148.0_0_521.jpg",
+     "from": "w1252503923",
+     "to": "w1252503924",
+     "read": true,
+     "text": "BEATN SHAKE"
+    },
+    {
+     "crop": "sdpB2-T0YTa51KRMOIrD7A_130.0_0_570.jpg",
+     "from": "w1252505710",
+     "to": "w1252505552",
+     "read": true,
+     "text": "RASJAUTO"
+    },
+    {
+     "crop": "sdpB2-T0YTa51KRMOIrD7A_95.0_0_578.jpg",
+     "from": "w1252505552",
+     "to": "w1252505710",
+     "read": true,
+     "text": "RAANAUTO"
+    },
+    {
+     "crop": "rvPUscxssnDMPiQh6JawAQ_72.4_0_823.jpg",
+     "from": null,
+     "to": "w1247744709",
+     "read": true,
+     "text": "HIMAA ARCH STRUCTURE"
+    },
+    {
+     "crop": "IoCdf7E_eIwnqmPDVCnNsw_71.4_0_1072.jpg",
+     "from": "w1251626330",
+     "to": "w1247745225",
+     "read": true,
+     "text": "ROYAL"
+    },
+    {
+     "crop": "IoCdf7E_eIwnqmPDVCnNsw_71.4_0_1073.jpg",
+     "from": "w1251626330",
+     "to": "w1247745225",
+     "read": true,
+     "text": "siva"
+    },
+    {
+     "crop": "IoCdf7E_eIwnqmPDVCnNsw_71.4_0_1075.jpg",
+     "from": "w1251626330",
+     "to": "w1247745225",
+     "read": true,
+     "text": "செல்வம் பேக்கரி"
+    },
+    {
+     "crop": "IoCdf7E_eIwnqmPDVCnNsw_71.4_0_1078.jpg",
+     "from": "w1251626330",
+     "to": "w1251626329",
+     "read": true,
+     "text": "டம் செனட"
+    },
+    {
+     "crop": "rG2A10dKNhxLGK42_mJsyg_165.6_0_1270.jpg",
+     "from": "w1247744887",
+     "to": "w1251630449",
+     "read": true,
+     "text": "crம்ஆர்ஜ வரரார"
+    },
+    {
+     "crop": "69pOHY1qpGa2IL6NXBH4IQ_100.5_0_1300.jpg",
+     "from": "w1247744887",
+     "to": "w1247744907",
+     "read": true,
+     "text": "MOTOF"
+    }
+   ]
+  },
+  "ward29_v1": {
+   "sign_crops": 2065,
+   "links_changed": 234,
+   "read_links_changed": 87,
+   "buildings_name_or_use_changed": 39,
+   "now": {
+    "names_read_clearly": 96,
+    "use_from_sign": 21,
+    "use_known": 242,
+    "matched": 304,
+    "differs": 50,
+    "not_in_register": 27,
+    "review_items": 218
+   },
+   "keep_register": {
+    "names_read_clearly": 87,
+    "use_from_sign": 19,
+    "use_known": 240,
+    "matched": 304,
+    "differs": 50,
+    "not_in_register": 27,
+    "review_items": 218
+   },
+   "rebuild_register": {
+    "names_read_clearly": 87,
+    "use_from_sign": 19,
+    "use_known": 240,
+    "matched": 304,
+    "differs": 50,
+    "not_in_register": 27,
+    "review_items": 218
+   },
+   "register_seed_key": "Ward 29, Coimbatore (v2)",
+   "planted": 78,
+   "examples": [
+    {
+     "crop": "FCg4p--N1WyfFeU1eHxQkQ_325.3_0_477.jpg",
+     "from": "w1252505516",
+     "to": "w1252505489",
+     "read": true,
+     "text": "RKURSI"
+    },
+    {
+     "crop": "CAoSF0NJSE0wb2dLRUlDQWdJRDRrLTMtMkFF_78.0_0_501.jpg",
+     "from": "w1252505710",
+     "to": "w1252505552",
+     "read": true,
+     "text": "PKPRINTERS"
+    },
+    {
+     "crop": "CAoSF0NJSE0wb2dLRUlDQWdJRDRrLTMtMkFF_148.0_0_511.jpg",
+     "from": "w1252503923",
+     "to": "w1252503924",
+     "read": true,
+     "text": "BEATN SHAKE"
+    },
+    {
+     "crop": "5iqyYS5gx4Wyq0Yd20-r4A_130.0_0_558.jpg",
+     "from": "w1252505710",
+     "to": "w1252505552",
+     "read": true,
+     "text": "OSRRJ"
+    },
+    {
+     "crop": "5iqyYS5gx4Wyq0Yd20-r4A_95.0_0_569.jpg",
+     "from": "w1252504180",
+     "to": "w1252505552",
+     "read": true,
+     "text": "RAAJ UTO"
+    },
+    {
+     "crop": "5iqyYS5gx4Wyq0Yd20-r4A_95.0_0_570.jpg",
+     "from": "w1252504180",
+     "to": "w1252505710",
+     "read": true,
+     "text": "jktsld"
+    },
+    {
+     "crop": "oqrFRd4SZwA9P01AX9o-Cw_257.4_0_741.jpg",
+     "from": null,
+     "to": "w1247742045",
+     "read": true,
+     "text": "KUTHLCO"
+    },
+    {
+     "crop": "oqrFRd4SZwA9P01AX9o-Cw_257.4_0_746.jpg",
+     "from": null,
+     "to": "w1247742045",
+     "read": true,
+     "text": "BADICHOR"
+    },
+    {
+     "crop": "rvPUscxssnDMPiQh6JawAQ_72.4_0_800.jpg",
+     "from": null,
+     "to": "w1247744709",
+     "read": true,
+     "text": "HIMAA ARCH STRUCTURE"
+    },
+    {
+     "crop": "vKX5wr9IeUDxJP5Z_-Laiw_267.2_0_872.jpg",
+     "from": "w1247744644",
+     "to": "w1247744675",
+     "read": true,
+     "text": "POWER TOOLS"
+    },
+    {
+     "crop": "QYtMcLT8oxjYdUjAABBflw_272.4_0_976.jpg",
+     "from": null,
+     "to": "w1247744797",
+     "read": true,
+     "text": "MIZU"
+    },
+    {
+     "crop": "QYtMcLT8oxjYdUjAABBflw_272.4_0_977.jpg",
+     "from": null,
+     "to": "w1247744721",
+     "read": true,
+     "text": "பம்கியக்க"
+    }
+   ]
+  }
+ }
+}

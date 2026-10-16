@@ -13,6 +13,7 @@ import { usePanel, useUi } from '@/store/ui'
 import { AccountMenu } from './AccountMenu'
 import { AskBar } from './AskBar'
 import { LayerPanel } from './LayerPanel'
+import { RequestButton } from './RequestAnalysis'
 import { WardFilter } from './WardCounts'
 
 export function TopBar() {
@@ -28,6 +29,7 @@ export function TopBar() {
       {!analyse && !drive ? <AskBar /> : <div className="flex-1" />}
       <nav className="flex shrink-0 items-center gap-1" aria-label="Map actions">
         <AnalyseButton />
+        <RequestButton />
         <OfflineBadge />
         <WorkerIndicator />
         <ThreeD />

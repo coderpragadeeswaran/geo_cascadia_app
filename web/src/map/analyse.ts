@@ -124,7 +124,7 @@ export const useAnalyse = create<AnalyseState>((set, get) => ({
           : err.status === 422 ? { kind: 'no_road', message: 'No road here. Point at a street with a blue line and click.' }
             : err.status === 0 ? { kind: 'offline', message: 'The server is not reachable.' }
               : err.status === 403 ? { kind: 'outside', message: err.message.replace(/^Not allowed:\s*/, '') }
-              : err.status >= 500 ? { kind: 'other', message: 'Couldn’t prepare this street — server error.' }
+              : err.status >= 500 ? { kind: 'other', message: 'Couldn’t prepare this street. Try again in a moment.' }
                 : { kind: 'other', message: err.message } })
     } finally {
       if (ctrl === mine) ctrl = null
@@ -150,8 +150,8 @@ export const useAnalyse = create<AnalyseState>((set, get) => ({
       set({ loading: false, error: { kind: offline ? 'offline' : 'other', message: offline
         ? 'Offline data mode: the database is unreachable, so new analyses can’t be queued (read-only).'
         : !(e instanceof ApiError) ? 'Could not queue the analysis'
-          : e.status === 0 ? 'The API is not reachable.'
-            : e.status >= 500 && e.status !== 503 ? 'Couldn’t queue this street — server error.' : e.message } })
+          : e.status === 0 ? 'The server isn’t answering. Try again in a moment.'
+            : e.status >= 500 && e.status !== 503 ? 'Couldn’t queue this street. Try again in a moment.' : e.message } })
     }
   },
   cancelJob: async () => {

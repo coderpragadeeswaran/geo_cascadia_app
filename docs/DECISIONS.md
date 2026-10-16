@@ -2602,6 +2602,27 @@ Details, the full list of traces removed, files and limits: explainer 07, D65 en
 
 Details, the full string list, numbers and limits: explainer 07, D66 entry.
 
+## 2026-10-14/15 — sign → building linking study (branch sign-link-v2, test copy)
+
+### D67. Sign linking study (S0–S4): S0 kept; S1 not applied (owner overrode the frozen rule)
+- Protocol fixed before any method ran (`geo-cascadia-signlink/PROTOCOL.md`; snapshot in `studies/sign-link-v2/`): 110
+  read signs (Ward 29 80 = dev 41 / test 39, savitha #073 in test; Trichy 30, held out); all 110 labels confirmed by the
+  owner by eye, 0 changed. Parameters chosen on dev only and frozen (S1 t_contain 0.9, S2 t_own 1.0, S3 d_max 2 m, S4
+  min_agree 2).
+- Test / Trichy right / wrong: S0 23 / 8 and 14 / 5; **S1 25 / 6 and 15 / 4**; S2 24 / 7 and 14 / 5; S3 23 / 8 and
+  12 / 7; S4 16 / 3 and 9 / 0 with 12 and 10 flagged. By the rule (more right AND no more wrong than S0 on both) S1
+  qualifies; the margin is small (on dev S1 was worse; over all 80 Ward 29 rows S1 = S0, 51 / 10).
+- If applied: Ward 29 211 / 2,031 links change (75 read signs), 480 in the 6 current areas whose outlines are cached;
+  names read clearly 87 → 86, use from a sign 29 → 28; register results and review items unchanged with the register
+  kept; rebuilding the register changes Trichy (differs 9 → 5, not in register 1 → 5) and Unnamed road off 4th Street.
+- **Decision (owner, 15 Oct):** S1 studied, not applied (within noise); S0 kept; S0 accuracy 74% (n=31 test, n=19
+  Trichy, owner-checked). The frozen rule said adopt S1 and was overridden. Savitha #073's link is correct; the visible
+  error there is the Best-photo box choice (a separate issue).
+- Nothing changed in any area, the database or the pipeline defaults. Street View photos of the study deleted (97
+  photos, 110 review images).
+
+Details: explainer 08, D67 entry.
+
 ## 2026-10-14 — Overture Maps reference and coverage (branch overture, test copy)
 
 ### D68. One "fresh run" rule; Overture buildings (coverage) and Overture Places (a real business reference)
@@ -2798,3 +2819,22 @@ Details, the string list, the role × page table, numbers, limits and files: exp
 - No finding number changed (Ward 29 373 · 22 · 54 · 11 · 168 · 221); regression A B D ALL PASSED (67).
 
 Details, numbers, limits and files: explainer 08, D73 entry.
+
+## 2026-10-16 — landing page, demo, Zonal requests, the ward border rule (branch landing, test copy)
+
+### D74. A landing page and a read-only demo; Zonal "Request analysis"; findings near a ward border wait for a person
+- Signed out, the app opens on a landing page (Ward 29's key numbers from the public `GET /public/showcase`, a drawing of
+  the ward from our own data — no Google map —, how it works, the data credits, EN / தமிழ் slot); Sign in is a panel.
+- "Try the demo" (Head office / Zonal North / Field North) signs in as the demo account in a session flagged `demo`: read
+  only on the server ("Demo mode — changes are not saved."), one audit row per session and nothing else, no Street View
+  photo or panorama, the server's photo checks cache-only.
+- A Head office password reset sets `must_change_password` (never for a demo account).
+- A zonal office requests the analysis of a street inside its zone (Requested → Approved / Declined → Done); approving
+  starts nothing; the street's name from the local OSM copy; refusals outside the zone / city in one sentence.
+- The border rule: within `placement.BORDER_M` = 15 m of another ward, or an approximate position → never routed
+  automatically; the zonal office picks the ward (one click, logged). Ward 29's area: 81 findings (58 + 23); WO-N-0011
+  waits for its ward; WO-N-0007 (gap60-001) keeps its person. No count changed.
+- Head office adds / renames zones; "Unassigned · N" badge; Compare's names wrap; "Not allowed:" prefix dropped in the app.
+- No finding number changed (373 · 22 · 54 · 11 · 168 · 221); regression A B D ALL PASSED (67).
+
+Details, numbers, limits and files: explainer 08, D74 entry.

@@ -1,0 +1,110 @@
+1|other|medium|no|rooftop hoarding (Sayit Silk) over the unmapped buildings on the left; no candidate outline in that direction; advert, maybe not the building's own shop
+2|cant_tell|medium|no|sign on the tin shed straight ahead; the shed front lies between 1 and 3 (unmapped?) with 2 behind; can't match
+3|1|medium|no|pharmacy (20% for all medicines) on the green building at the left, nearest outline in that direction is 1
+4|2|medium|no|Thangam pawn broker sign on the shopfront ahead-right; same building as #057 (w1236978269, the outline at the camera = 2 here)
+5|cant_tell|medium|no|FRIENDS sign on the building left of B1, 20-30 m; ray crosses 1 then 2; B1 itself seems to cover 3 and part of 1; can't place
+6|cant_tell|medium|yes|Sri Mutual Fund billboard on a frame above a building behind the trees; advert, not a shop sign; 3 / 5 unclear
+7|1|medium|no|small TOYOTA sign far left on the Ecco Cucina building; from #075's camera the same sign is on w1252505489, which is 1 here
+8|2|medium|yes|MATHS tuition poster on the left end of the steel shop front (~5-8 m); nearest outline in that direction is 2; a poster, probably not this building's business
+9|3|medium|no|RKURSI on the dark-fronted building right of the scaffolding, ~20 m north; that is 3 (the scaffolded building is 1/2 to the west)
+10|3|medium|no|CUDIS at the foot of the narrow beige 3-storey building B2 across the road; same building as CHRIS in #019 (w1252504509 = 3 here); PK STYLE building to its right is not a candidate
+11|2|medium|no|FEATHERS FURNISHING on the roof edge of the beige building at left (~15 m); 2 is the outline there (3 is nearer and smaller, to the right)
+12|1|medium|no|sign on the ground floor of the near red building (B1, user photosphere); 1 is the near outline on that side; ray only clips it
+13|1|medium|no|academy banner on the building left of the pet shop; the pet shop building (B3) is 2, the one left of it in the photo (further east) is 1
+14|2|medium|no|PK STYLE on the yellow building B4 across the road (~25 m); B4's columns fall on 2
+15|3|medium|no|car care sign at the right edge, on the shop row on the right side of the street ~15-20 m; 3 is the right-side building there; ray passes its corner
+16|cant_tell|high|yes|political poster on a fence / compound wall, not a business sign
+17|cant_tell|high|yes|torn poster on a compound wall, not a business sign
+18|cant_tell|medium|no|HINDUSTAN MOTORS on the front of the multi-storey building at left (above a tarp-covered shed, ~8 m); many small outlines (1,3,4,5,6) in front of the big outline 2; can't tell which outline is that building
+19|3|medium|no|CHRIS on the three-storey building B4 across the road; B4's columns fall on 3
+20|cant_tell|high|yes|DCB BANK advert on a traffic-police barricade in the road, not a building's sign
+21|cant_tell|high|yes|film / event posters on a compound wall, not a building's sign
+22|1|medium|no|JEYA MEDICALS on the ground floor of the left building B1 (~15 m); B1's columns fall on 1
+23|1|medium|no|eatery menu sign on the left building B1 at the lane; nearest outline that way is 1
+24|cant_tell|medium|no|small banner on the gate of the house at left (~10 m); that house does not seem to be among the candidates (1 is ~25 m away); unreadable
+25|2|medium|no|Yash Time Centre sign on the near-left building (3-6 m); the only outline that close in that direction is the tiny 2 (w1251626329); same building as #028
+26|2|medium|no|coconut-shop / eatery sign on B3 down the lane ~10 m; B3's columns fall on 2
+27|2|medium|no|Sree Guhapriya medical centre sign on the pink building at the right edge (~6-10 m) = 2 (w1247744765, also the pink building in #025)
+28|3|medium|no|Yash Time Centre sign on the building straight ahead-right (~5 m); the tiny outline 3 (w1251626329) at the camera is the only one that close (same camera as #025/#027)
+29|1|medium|no|ARUL MURUGAN food machines on the grey building ~15-20 m; same building as #030 (w1247744676 = 1); ray passes the boundary of 1 and 2
+30|1|high|no|ARUL MURUGAN on the grey building directly ahead-left; the only candidate, 1
+31|1|medium|no|small unreadable plate on the left end of the white building B2 (~20 m north); B2's left part is 1
+32|3|medium|no|PK STYLE on the yellow building across the road; same building as #014 (w1252505525 = 3 here)
+33|2|medium|no|Perumal pawn shop sign on the ground floor of the yellow building B1 (~8 m); B1 = 2
+34|cant_tell|medium|yes|advert posters on a wall down the lane (~15 m); ray passes 1, 3 and 4; advert, not this building's shop
+35|2|medium|no|small vertical sign on the upper floor of the near shop building B2 (3-6 m) = 2
+36|1|medium|no|STUDIO (Golden Studio) sign on the upper floor of the MMC building directly in front = 1 (the outline at the camera)
+37|1|high|no|ROOPANDES plate on the near house B1 (~8 m) = 1
+38|cant_tell|medium|no|small sign on the blue-roofed shed B4 across the junction (~20-25 m); 2 or 3
+39|cant_tell|medium|yes|tuition-centre board standing on the ground in front of the tin shed (same camera as #002); advert board; shed not matched to an outline
+40|1|medium|no|small sign at the upper-left corner of the pink building B1 = 1; the ray grazes 1's corner
+41|1|medium|no|Mart Bazaar sign on the red building B1 across the junction (~20-25 m) = 1 (only candidate there)
+42|cant_tell|medium|no|sign on the roof of the red building across the junction (same scene as #007); it may be 1, 2 or the large unnumbered outline
+43|cant_tell|medium|no|food company sign over the blue fence, looks ~30 m+; same business as #052, where the sign sits on w1247744710 (not a candidate here); 1 (w1247745321) is nearer than the sign looks
+44|3|medium|no|GEO VPL FINANCE on the upper floor of the near-left building B1 (~5 m); the nearest outline that way is 3 (1 is behind it)
+45|cant_tell|medium|yes|small poster low on a wall at the right edge (~8 m), between 1 and 2 with no outline at that distance; poster
+46|1|medium|no|Smart Bazaar red sign on the red building B1 right next to the camera = 1 (long outline beside the camera)
+47|3|medium|no|Sri Sakthi agency sign on the right part of the Optic City row building B1 (~10 m) = 3
+48|1|high|no|LITTLE PEARL PLAY SCHOOL on the building straight ahead (~10 m) = 1
+49|1|medium|no|Ganapathy pharmacy 20% sign on the green building at left (~12-15 m) = 1 (w1236978266, as in #003)
+50|3|medium|no|small plate on the balcony of the house straight ahead (~6-10 m) = 3
+51|2|medium|no|SBI ATM on the building B1 left of the narrow beige CUDIS / CHRIS building (w1252504509 = 3); B1 = 2 (w1252505120, 1 in #010)
+52|2|medium|no|food company sign on the building B2 behind the blue fence; its columns fall on 2 (1 is the open structure B1 to the left)
+53|2|medium|no|unreadable board on the wall of the factory building B3 on the right (~8 m) = the long outline 2
+54|1|medium|no|Kamadhenu enterprises sign on the ground floor of the yellow PK STYLE / Perumal building (w1252505525 = 1 here, as in #014/#032/#033)
+55|2|medium|no|URAM sign on the building B3 down the street beyond the steel shops (~25 m) = 2; 1 is the steel-shop building at the camera
+56|2|medium|no|small sign on the house B2 on the left side down the street; 2 is the long outline along that side that the ray crosses first; 1 lies behind it
+57|1|medium|no|DEVI COMMERCIAL COLLEGE on the upper floor of the Thangam building directly in front (~5 m) = 1 (w1236978269)
+58|1|medium|no|HAYGRIVA ACADEMY on the left part of the beige building ahead; the left part's outline is 1 (the balcony part with P.C. HALL in #050 is 5)
+59|cant_tell|high|yes|the box is a house's upper floor and balcony, not a sign (false detection)
+60|cant_tell|high|yes|poster on a compound wall, not a business sign
+61|other|medium|no|Apollo Pharmacy on the pink building across the junction (~25 m); no outline is mapped there within 40 m (no candidates)
+62|1|medium|no|PAINT STORE plate on the ground floor of the Shree Devi building B2 (~8 m) = 1
+63|2|medium|no|MONTHLY ROOMS sign on the upper floor of the left building B1 = 2
+64|3|medium|no|preschool board on the long single-storey building at left (~5 m) = 3
+65|2|medium|no|small poster on the lower left part of the beige Feathers Furnishing building (same camera as #011; w1247744754 = 2)
+66|1|medium|no|power-tools board on a post in front of the beige building's right corner (w1247744754 = 1 here); the small outline 2 is the shuttered row B4 to its right
+67|1|high|no|Bhushan Power & Steel sign on the single-storey shed B1 (~10 m) = 1
+68|3|medium|no|small board on the house B1 behind the gate (~8 m) = 3
+69|2|medium|no|SRI ABIRAAMI JEWELLERY on the shop row right beside the camera (same camera as #035; w1236978266 = 2)
+70|2|medium|no|HAPPY BIKES board on the low wall in front of the Happy Bikes blue shed B2 (whose own sign S4 is above it) = 2
+71|cant_tell|medium|no|small plaque on the blue sheet-metal shed B1 behind the car; 1 (near) vs 2 (behind) unclear
+72|4|medium|no|small framed sign on the yellow building B4 right of the CHRIS building (CHRIS = w1252504509 = 2); B4 = the PK STYLE yellow building w1252505525 = 4
+73|3|medium|no|SAVITHA DRY CLEANER sign on the white shop front with the long blue roof (B3) at the right edge, ~5-10 m; the outline in that direction at that distance is 3 (w1252504945), which starts beside the camera and runs back like the long blue roof; 2 lies ~25 m behind it. NOTE: this disagrees with the brief (the brief says the w1252504945 link is wrong) - owner please check
+74|cant_tell|high|yes|college / event poster on a wall in waste ground, not a business sign
+75|2|medium|no|TOYOTA plate on the Ecco Cucina / #OFFICE building B3 = 2 (w1252505489)
+76|1|medium|no|CHRIS on the beige 4-storey building at left = 1 (w1252504509, as in #019)
+77|other|medium|no|Kanna Caterers sign on the yellow house right next to the camera (~5 m); no candidate outline at that place (1 and 2 are 10-35 m away)
+78|2|medium|no|CHRIS on the 4-storey building B3 = 2 (w1252504509)
+79|3|medium|no|bank sign on the left part of the red building beside the camera (user photosphere, same camera as #012); that building = 3 (w1252505489, 1 in #012); photosphere position is less reliable
+80|2|medium|no|ECCO CUCINA name board on building B3 = 2 (w1252505489, same building as the TOYOTA plate in #075)
+81|cant_tell|medium|yes|cut-off advert sign on a pole at the far left edge, not a building's sign
+82|cant_tell|high|yes|Ramco Super Plaster advert board on a pole in the median, not a building's sign
+83|1|medium|no|Coloursmart (paint) sign on the building right of Bank of India (~15-20 m); 1 is the only candidate that way
+84|cant_tell|high|yes|Tiruchirappalli City Corporation entrance arch over a side road, not a building's sign
+85|other|medium|no|TANISHQ sign on top of a building across the road (~30 m); its ray hits no outline; 1 and 2 lie to either side
+86|cant_tell|high|yes|cement advert on a pole at the left edge, not a building's sign
+87|1|medium|no|VIVO sign on the left part of the shop block ahead (~15 m); 1 is the only candidate (V-shaped outline)
+88|3|medium|no|BISMI watch & mobile on the shop right of the blue-shutter tower building (tower = 1, ~45-60 deg); BISMI's columns fall on 3
+89|1|medium|no|sign on the small shop B3 right of New Car Land (~15 m); the outline at that bearing and distance is 1 (w1229050228)
+90|1|medium|no|vertical sign on the left part of the beige JB Shopping Complex building B2 (~20 m) = 1 (w1231076953)
+91|cant_tell|medium|no|NEW CAR LAND on the left shop building B1 (same view as #089); w1229050320 (1) and the nearer w1229050228 (3) both lie in its columns
+92|cant_tell|medium|no|JB SHOPPING COMPLEX lettering on the right half of the beige building, next to Kay Jay Tata (B3); 1 (small, w1231076904) vs 2 (w1231076803, which looks like the Kay Jay Tata building)
+93|cant_tell|high|yes|City Police barricade board in the road, not a building's sign
+94|1|medium|no|JSW Neosteel board on the shop across the road (~30 m) between B4 and B5; 1 (small) is the outline at that bearing and distance
+95|cant_tell|medium|yes|free-standing poster / standee in front of building B1; 3 and 4 behind; an advert standee
+96|1|medium|no|green trends on the corner building B1 across the road (same building as #097 = 1, w1229050357); 2 and 3 lie behind it
+97|1|medium|no|green trends on the corner building B2 across the road (same camera as #096); the near outline the ray meets first, 1 (w1229050357), is the corner building; 2 lies behind it
+98|cant_tell|high|yes|barricade board in the road at a gate, not a building's sign
+99|cant_tell|high|yes|advert poster on an auto-rickshaw, not a building's sign
+100|1|medium|no|small name board on the shop row B1 left of the MRF sign (~20 m); 1 is the only candidate and covers that row
+101|2|medium|no|...NE HOUSE (Rexine House) sign on the ground floor of the near-left building B1 (~8-10 m) = 2, the outline nearest the camera that way; 1 is behind it
+102|2|medium|no|Bajaj Chetak dealer banner on the ground floor of the white Achyuta building ahead-left (~10 m) = 2
+103|1|high|no|The Chennai Silks style sign on the big mall building B1 = 1 (only candidate)
+104|1|high|no|CHINESE WOK sign on the long commercial block B1 = 1 (only candidate)
+105|1|medium|no|green trends unisex salon sign on the corner building B1 at left = 1 (w1229050357, same building as #096/#097)
+106|1|medium|no|Dr SARJUN DENTISTRY on the near-left building B1 (~8 m) = 1 (w1229050222)
+107|1|high|no|MRF Exclusive tyre shop sign on the shop row B1 across the road = 1 (only candidate)
+108|cant_tell|medium|no|AMARON sign on the narrow building B2 between the vivo block (1) and the Sarjun building (B3 = w1229050222 = 4); the small outlines 3 / 4 are both near; can't separate
+109|1|high|no|MRF Exclusive / Phoenix Tyres sign on the shop row B1 = 1 (only candidate)
+110|1|high|no|Phoenix Tyres Exclusive sign on the shop row at the left edge = 1 (only candidate)

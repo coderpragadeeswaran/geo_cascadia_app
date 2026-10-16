@@ -309,7 +309,8 @@ def test_area_zone_change_and_users(online, test_passwords):
     m = mark(online)
     assert head.patch(f"/org/users/{uid}", json={"active": False, "password": pw + "x"}).status_code == 200
     row = one(online, m, "settings.user_change")
-    assert row["details"]["changed"] == ["switched off", "new password"] and pw not in json.dumps(row, default=str)
+    # D74: a password Head office sets for someone else is temporary (the change is said in the row)
+    assert row["details"]["changed"] == ["switched off", "new password (to change at the next sign-in)"] and pw not in json.dumps(row, default=str)
 
 
 # ------------------------------------------------------------------------------------------------ append-only, chain

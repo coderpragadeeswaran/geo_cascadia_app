@@ -214,8 +214,9 @@ export function AlignedBars({ rows, fmtV = (v) => fmt.format(v) }: { rows: { key
   return (
     <div className="space-y-1">
       {rows.map((r) => (
-        <div key={r.key} className="grid grid-cols-[150px_minmax(0,1fr)_84px] items-center gap-2" title={r.note ? `${r.label}: ${r.note}` : r.label}>
-          <span className="t-small truncate">{r.label}</span>
+        <div key={r.key} className="grid grid-cols-[minmax(0,200px)_minmax(60px,1fr)_84px] items-center gap-2" title={r.note ? `${r.label}: ${r.note}` : r.label}>
+          {/* D74: long area names wrap to two lines instead of being cut to a few letters */}
+          <span className="t-small line-clamp-2 leading-[1.25] [overflow-wrap:anywhere]">{r.label}</span>
           <span className="relative h-3">{r.value != null && <span className="absolute inset-y-0 left-0" style={{ width: `${Math.max(0.8, (r.value / max) * 100)}%`, background: r.tone ?? 'var(--ns-sodium)', borderRadius: 2 }} />}</span>
           <span className="t-data text-right">{r.value == null ? '—' : fmtV(r.value)}</span>
         </div>

@@ -1,0 +1,3364 @@
+{
+ "seed": 20261014,
+ "protocol": "PROTOCOL.md",
+ "areas": {
+  "ward29": {
+   "population_read_signs": 652,
+   "cells": {
+    "above|one": 10,
+    "above|several": 1,
+    "attached|one": 115,
+    "attached|several": 2,
+    "corner|one": 38,
+    "corner|several": 2,
+    "detached|one": 462,
+    "detached|several": 14
+   },
+   "alloc": {
+    "above|one": 6,
+    "above|several": 1,
+    "attached|one": 6,
+    "attached|several": 2,
+    "corner|one": 6,
+    "corner|several": 2,
+    "detached|one": 30,
+    "detached|several": 6
+   },
+   "items": [
+    {
+     "crop": "BwgQCjtGZDNVRK3Zm-YQiw_263.7_0_637.jpg",
+     "why": "random",
+     "split": "dev",
+     "slug": "ward29",
+     "text": "Sayit",
+     "read": true,
+     "above": true,
+     "corner": false,
+     "attached": false,
+     "n_cameras": 0,
+     "cameras": "one",
+     "primary": "above",
+     "pano_id": "BwgQCjtGZDNVRK3Zm-YQiw",
+     "heading": 263.7,
+     "pitch": 0,
+     "fov": 90,
+     "box": [
+      84.0,
+      102.1,
+      194.3,
+      210.9
+     ],
+     "candidates": []
+    },
+    {
+     "crop": "GOiZVodgwefU4GZdAS8KzQ_91.3_0_5386.jpg",
+     "why": "random",
+     "split": "test",
+     "slug": "ward29",
+     "text": "BLESSING INDIA",
+     "read": true,
+     "above": true,
+     "corner": false,
+     "attached": false,
+     "n_cameras": 1,
+     "cameras": "one",
+     "primary": "above",
+     "pano_id": "GOiZVodgwefU4GZdAS8KzQ",
+     "heading": 91.3,
+     "pitch": 0,
+     "fov": 90,
+     "box": [
+      77.6,
+      162.5,
+      429.3,
+      255.1
+     ],
+     "candidates": [
+      "w1236978266",
+      "w1236978341",
+      "w1236978721"
+     ]
+    },
+    {
+     "crop": "GOiZVodgwefU4GZdAS8KzQ_91.3_22_5391.jpg",
+     "why": "random",
+     "split": "dev",
+     "slug": "ward29",
+     "text": "FORALEMEDICINES",
+     "read": true,
+     "above": true,
+     "corner": false,
+     "attached": false,
+     "n_cameras": 1,
+     "cameras": "one",
+     "primary": "above",
+     "pano_id": "GOiZVodgwefU4GZdAS8KzQ",
+     "heading": 91.3,
+     "pitch": 22,
+     "fov": 90,
+     "box": [
+      0.0,
+      128.7,
+      206.3,
+      291.7
+     ],
+     "candidates": [
+      "w1236978266",
+      "w1236978714",
+      "w1236978341",
+      "w1236978721"
+     ]
+    },
+    {
+     "crop": "oqrFRd4SZwA9P01AX9o-Cw_42.4_0_786.jpg",
+     "why": "random",
+     "split": "test",
+     "slug": "ward29",
+     "text": "hangam",
+     "read": true,
+     "above": true,
+     "corner": false,
+     "attached": false,
+     "n_cameras": 1,
+     "cameras": "one",
+     "primary": "above",
+     "pano_id": "oqrFRd4SZwA9P01AX9o-Cw",
+     "heading": 42.4,
+     "pitch": 0,
+     "fov": 90,
+     "box": [
+      337.7,
+      90.1,
+      640.0,
+      295.6
+     ],
+     "candidates": [
+      "w1236977945",
+      "w1236978269",
+      "w1236978207"
+     ]
+    },
+    {
+     "crop": "URl_I3NgtzYxComCUjPrtA_289.2_0_298.jpg",
+     "why": "random",
+     "split": "dev",
+     "slug": "ward29",
+     "text": "FRIENDS",
+     "read": true,
+     "above": true,
+     "corner": false,
+     "attached": false,
+     "n_cameras": 1,
+     "cameras": "one",
+     "primary": "above",
+     "pano_id": "URl_I3NgtzYxComCUjPrtA",
+     "heading": 289.2,
+     "pitch": 0,
+     "fov": 90,
+     "box": [
+      24.8,
+      184.3,
+      172.5,
+      248.1
+     ],
+     "candidates": [
+      "w1252504103",
+      "w1252504079",
+      "w1252503776"
+     ]
+    },
+    {
+     "crop": "ATr2edTfvbcgawZUmRL1oA_162.6_0_5257.jpg",
+     "why": "random",
+     "split": "test",
+     "slug": "ward29",
+     "text": "SEIMUTUAL FOND",
+     "read": true,
+     "above": true,
+     "corner": false,
+     "attached": false,
+     "n_cameras": 1,
+     "cameras": "one",
+     "primary": "above",
+     "pano_id": "ATr2edTfvbcgawZUmRL1oA",
+     "heading": 162.6,
+     "pitch": 0,
+     "fov": 90,
+     "box": [
+      458.5,
+      90.9,
+      617.9,
+      234.5
+     ],
+     "candidates": [
+      "w1251629725",
+      "w1236978524",
+      "w1236978349",
+      "w1236978714",
+      "w1236978422"
+     ]
+    },
+    {
+     "crop": "Nc3w0YmVbIjAFOFYDLr3dQ_288.8_0_1672.jpg",
+     "why": "random",
+     "split": "dev",
+     "slug": "ward29",
+     "text": "TOYOTA",
+     "read": true,
+     "above": true,
+     "corner": false,
+     "attached": false,
+     "n_cameras": 2,
+     "cameras": "several",
+     "primary": "above",
+     "pano_id": "Nc3w0YmVbIjAFOFYDLr3dQ",
+     "heading": 288.8,
+     "pitch": 0,
+     "fov": 90,
+     "box": [
+      39.5,
+      193.2,
+      86.7,
+      213.7
+     ],
+     "candidates": [
+      "w1252505489",
+      "w1252504900"
+     ]
+    },
+    {
+     "crop": "BwgQCjtGZDNVRK3Zm-YQiw_48.7_0_666.jpg",
+     "why": "random",
+     "split": "dev",
+     "slug": "ward29",
+     "text": "MATHS",
+     "read": true,
+     "above": false,
+     "corner": false,
+     "attached": true,
+     "n_cameras": 1,
+     "cameras": "one",
+     "primary": "attached",
+     "pano_id": "BwgQCjtGZDNVRK3Zm-YQiw",
+     "heading": 48.7,
+     "pitch": 0,
+     "fov": 90,
+     "box": [
+      109.8,
+      294.0,
+      189.8,
+      345.3
+     ],
+     "candidates": [
+      "w1236978266",
+      "w1236978721",
+      "w1236978547"
+     ]
+    },
+    {
+     "crop": "FCg4p--N1WyfFeU1eHxQkQ_325.3_0_487.jpg",
+     "why": "random",
+     "split": "test",
+     "slug": "ward29",
+     "text": "RKURSI",
+     "read": true,
+     "above": false,
+     "corner": false,
+     "attached": true,
+     "n_cameras": 1,
+     "cameras": "one",
+     "primary": "attached",
+     "pano_id": "FCg4p--N1WyfFeU1eHxQkQ",
+     "heading": 325.3,
+     "pitch": 0,
+     "fov": 90,
+     "box": [
+      514.1,
+      157.0,
+      640.0,
+      224.2
+     ],
+     "candidates": [
+      "w1252505516",
+      "w1252505489",
+      "w1252504900"
+     ]
+    },
+    {
+     "crop": "ewkQnNgqdg6N8X5SJQ66Bg_110.3_22_344.jpg",
+     "why": "random",
+     "split": "dev",
+     "slug": "ward29",
+     "text": "CUDIS",
+     "read": true,
+     "above": false,
+     "corner": false,
+     "attached": true,
+     "n_cameras": 1,
+     "cameras": "one",
+     "primary": "attached",
+     "pano_id": "ewkQnNgqdg6N8X5SJQ66Bg",
+     "heading": 110.3,
+     "pitch": 22,
+     "fov": 90,
+     "box": [
+      196.3,
+      388.1,
+      320.8,
+      413.3
+     ],
+     "candidates": [
+      "w1252505120",
+      "w1252505273",
+      "w1252504509"
+     ]
+    },
+    {
+     "crop": "k6ur492nJEbDG5e36-eiKw_139.6_22_1428.jpg",
+     "why": "random",
+     "split": "test",
+     "slug": "ward29",
+     "text": "FEATHERSFURNISHING",
+     "read": true,
+     "above": false,
+     "corner": false,
+     "attached": true,
+     "n_cameras": 1,
+     "cameras": "one",
+     "primary": "attached",
+     "pano_id": "k6ur492nJEbDG5e36-eiKw",
+     "heading": 139.6,
+     "pitch": 22,
+     "fov": 90,
+     "box": [
+      148.6,
+      248.2,
+      276.7,
+      302.9
+     ],
+     "candidates": [
+      "w1247744938",
+      "w1247744754",
+      "w1247744677"
+     ]
+    },
+    {
+     "crop": "CAoSF0NJSE0wb2dLRUlDQWdJRDRrLTMtMkFF_328.0_0_561.jpg",
+     "why": "random",
+     "split": "dev",
+     "slug": "ward29",
+     "text": "MONIYRENERO",
+     "read": true,
+     "above": false,
+     "corner": false,
+     "attached": true,
+     "n_cameras": 1,
+     "cameras": "one",
+     "primary": "attached",
+     "pano_id": "CAoSF0NJSE0wb2dLRUlDQWdJRDRrLTMtMkFF",
+     "heading": 328.0,
+     "pitch": 0,
+     "fov": 90,
+     "box": [
+      157.2,
+      294.4,
+      251.3,
+      327.1
+     ],
+     "candidates": [
+      "w1252505489",
+      "w1252505418",
+      "w1252506166",
+      "w1252504900"
+     ]
+    },
+    {
+     "crop": "A0nSno0TtYpdQmPH0iDnmQ_133.5_0_1495.jpg",
+     "why": "random",
+     "split": "test",
+     "slug": "ward29",
+     "text": "COLLSON MUSSE",
+     "read": true,
+     "above": false,
+     "corner": false,
+     "attached": true,
+     "n_cameras": 1,
+     "cameras": "one",
+     "primary": "attached",
+     "pano_id": "A0nSno0TtYpdQmPH0iDnmQ",
+     "heading": 133.5,
+     "pitch": 0,
+     "fov": 90,
+     "box": [
+      0.0,
+      59.2,
+      177.8,
+      117.3
+     ],
+     "candidates": [
+      "w1251630440",
+      "w1251630445"
+     ]
+    },
+    {
+     "crop": "ewkQnNgqdg6N8X5SJQ66Bg_110.3_0_337.jpg",
+     "why": "spotcheck_20",
+     "split": "dev",
+     "slug": "ward29",
+     "text": "PK STYLE",
+     "read": false,
+     "above": false,
+     "corner": false,
+     "attached": true,
+     "n_cameras": 1,
+     "cameras": "one",
+     "primary": "attached",
+     "pano_id": "ewkQnNgqdg6N8X5SJQ66Bg",
+     "heading": 110.3,
+     "pitch": 0,
+     "fov": 90,
+     "box": [
+      466.4,
+      288.3,
+      527.1,
+      305.4
+     ],
+     "candidates": [
+      "w1252504509",
+      "w1252505525"
+     ]
+    },
+    {
+     "crop": "ecRYF53quLSjH3KfiDCzHQ_353.1_0_5028.jpg",
+     "why": "spotcheck_20",
+     "split": "test",
+     "slug": "ward29",
+     "text": "car care",
+     "read": true,
+     "above": false,
+     "corner": false,
+     "attached": true,
+     "n_cameras": 1,
+     "cameras": "one",
+     "primary": "attached",
+     "pano_id": "ecRYF53quLSjH3KfiDCzHQ",
+     "heading": 353.1,
+     "pitch": 0,
+     "fov": 90,
+     "box": [
+      584.0,
+      250.9,
+      639.3,
+      342.4
+     ],
+     "candidates": [
+      "w1236978730",
+      "w1236978629",
+      "w1236978847"
+     ]
+    },
+    {
+     "crop": "lch5TOidz10xNPW269p7pg_40.4_0_713.jpg",
+     "why": "spotcheck_20",
+     "split": "dev",
+     "slug": "ward29",
+     "text": null,
+     "read": false,
+     "above": false,
+     "corner": false,
+     "attached": true,
+     "n_cameras": 0,
+     "cameras": "one",
+     "primary": "attached",
+     "pano_id": "lch5TOidz10xNPW269p7pg",
+     "heading": 40.4,
+     "pitch": 0,
+     "fov": 90,
+     "box": [
+      390.0,
+      347.9,
+      494.4,
+      471.2
+     ],
+     "candidates": [
+      "w1236978547",
+      "w1236978583",
+      "w1236978041",
+      "w1236978682"
+     ]
+    },
+    {
+     "crop": "IBSma4U1cJCOGJYlM5W-lg_36.9_0_3926.jpg",
+     "why": "spotcheck_20",
+     "split": "test",
+     "slug": "ward29",
+     "text": null,
+     "read": false,
+     "above": false,
+     "corner": false,
+     "attached": true,
+     "n_cameras": 0,
+     "cameras": "one",
+     "primary": "attached",
+     "pano_id": "IBSma4U1cJCOGJYlM5W-lg",
+     "heading": 36.9,
+     "pitch": 0,
+     "fov": 90,
+     "box": [
+      435.1,
+      357.9,
+      486.5,
+      430.9
+     ],
+     "candidates": [
+      "w1251630398",
+      "w1247745299",
+      "w1247745246"
+     ]
+    },
+    {
+     "crop": "p7Pzkqh502XaovNQUeskGA_127.6_0_5273.jpg",
+     "why": "random",
+     "split": "dev",
+     "slug": "ward29",
+     "text": "HINDUSTAN",
+     "read": true,
+     "above": false,
+     "corner": false,
+     "attached": true,
+     "n_cameras": 2,
+     "cameras": "several",
+     "primary": "attached",
+     "pano_id": "p7Pzkqh502XaovNQUeskGA",
+     "heading": 127.6,
+     "pitch": 0,
+     "fov": 90,
+     "box": [
+      42.3,
+      182.7,
+      323.1,
+      304.8
+     ],
+     "candidates": [
+      "w1236978349",
+      "w1251629725",
+      "w1236978225",
+      "w1236978096",
+      "w1236977974",
+      "w1236978422"
+     ]
+    },
+    {
+     "crop": "ewkQnNgqdg6N8X5SJQ66Bg_75.3_0_366.jpg",
+     "why": "random",
+     "split": "test",
+     "slug": "ward29",
+     "text": "CHRIS",
+     "read": true,
+     "above": false,
+     "corner": false,
+     "attached": true,
+     "n_cameras": 2,
+     "cameras": "several",
+     "primary": "attached",
+     "pano_id": "ewkQnNgqdg6N8X5SJQ66Bg",
+     "heading": 75.3,
+     "pitch": 0,
+     "fov": 90,
+     "box": [
+      400.1,
+      257.0,
+      545.8,
+      286.9
+     ],
+     "candidates": [
+      "w1252505120",
+      "w1252505273",
+      "w1252504509"
+     ]
+    },
+    {
+     "crop": "lvrJqO99UYmw3NreKyHNcg_314.4_0_1629.jpg",
+     "why": "spotcheck_20",
+     "split": "dev",
+     "slug": "ward29",
+     "text": "BANK",
+     "read": true,
+     "above": false,
+     "corner": false,
+     "attached": true,
+     "n_cameras": 2,
+     "cameras": "several",
+     "primary": "attached",
+     "pano_id": "lvrJqO99UYmw3NreKyHNcg",
+     "heading": 314.4,
+     "pitch": 0,
+     "fov": 90,
+     "box": [
+      119.4,
+      372.6,
+      252.5,
+      438.4
+     ],
+     "candidates": [
+      "w1252504900",
+      "w1252505713"
+     ]
+    },
+    {
+     "crop": "Q8wUcLRM4PWj0vz9liyxrw_83.6_0_1149.jpg",
+     "why": "random",
+     "split": "dev",
+     "slug": "ward29",
+     "text": "HILARICAS",
+     "read": true,
+     "above": false,
+     "corner": true,
+     "attached": false,
+     "n_cameras": 1,
+     "cameras": "one",
+     "primary": "corner",
+     "pano_id": "Q8wUcLRM4PWj0vz9liyxrw",
+     "heading": 83.6,
+     "pitch": 0,
+     "fov": 90,
+     "box": [
+      516.5,
+      316.8,
+      633.1,
+      397.2
+     ],
+     "candidates": [
+      "w1247744676",
+      "w1247744710"
+     ]
+    },
+    {
+     "crop": "URl_I3NgtzYxComCUjPrtA_324.2_0_316.jpg",
+     "why": "spotcheck_20",
+     "split": "test",
+     "slug": "ward29",
+     "text": "JEYA",
+     "read": true,
+     "above": false,
+     "corner": true,
+     "attached": false,
+     "n_cameras": 0,
+     "cameras": "one",
+     "primary": "corner",
+     "pano_id": "URl_I3NgtzYxComCUjPrtA",
+     "heading": 324.2,
+     "pitch": 0,
+     "fov": 90,
+     "box": [
+      120.9,
+      295.1,
+      249.8,
+      333.2
+     ],
+     "candidates": [
+      "w1252503776",
+      "w1252503778",
+      "w1252503777"
+     ]
+    },
+    {
+     "crop": "ewkQnNgqdg6N8X5SJQ66Bg_290.3_0_380.jpg",
+     "why": "random",
+     "split": "dev",
+     "slug": "ward29",
+     "text": "amchis",
+     "read": true,
+     "above": false,
+     "corner": true,
+     "attached": false,
+     "n_cameras": 1,
+     "cameras": "one",
+     "primary": "corner",
+     "pano_id": "ewkQnNgqdg6N8X5SJQ66Bg",
+     "heading": 290.3,
+     "pitch": 0,
+     "fov": 90,
+     "box": [
+      57.8,
+      310.4,
+      141.9,
+      376.7
+     ],
+     "candidates": [
+      "w1252503776",
+      "w1252505230",
+      "w1252503777"
+     ]
+    },
+    {
+     "crop": "pK-pRzxKeu4Vw8ilm27fpA_202.5_0_2280.jpg",
+     "why": "spotcheck_20",
+     "split": "test",
+     "slug": "ward29",
+     "text": null,
+     "read": false,
+     "above": false,
+     "corner": true,
+     "attached": false,
+     "n_cameras": 0,
+     "cameras": "one",
+     "primary": "corner",
+     "pano_id": "pK-pRzxKeu4Vw8ilm27fpA",
+     "heading": 202.5,
+     "pitch": 0,
+     "fov": 90,
+     "box": [
+      36.0,
+      394.5,
+      91.3,
+      432.4
+     ],
+     "candidates": [
+      "w1247745024",
+      "w1247745298",
+      "w1247745069"
+     ]
+    },
+    {
+     "crop": "IoCdf7E_eIwnqmPDVCnNsw_141.4_0_1083.jpg",
+     "why": "random",
+     "split": "dev",
+     "slug": "ward29",
+     "text": "சென்டர்",
+     "read": true,
+     "above": false,
+     "corner": true,
+     "attached": false,
+     "n_cameras": 1,
+     "cameras": "one",
+     "primary": "corner",
+     "pano_id": "IoCdf7E_eIwnqmPDVCnNsw",
+     "heading": 141.4,
+     "pitch": 0,
+     "fov": 90,
+     "box": [
+      0.0,
+      119.9,
+      199.3,
+      276.7
+     ],
+     "candidates": [
+      "w1251626332",
+      "w1251626329",
+      "w1247744765",
+      "w1247744676"
+     ]
+    },
+    {
+     "crop": "ewkQnNgqdg6N8X5SJQ66Bg_290.3_0_384.jpg",
+     "why": "random",
+     "split": "test",
+     "slug": "ward29",
+     "text": "தேங்காய்",
+     "read": true,
+     "above": false,
+     "corner": true,
+     "attached": false,
+     "n_cameras": 1,
+     "cameras": "one",
+     "primary": "corner",
+     "pano_id": "ewkQnNgqdg6N8X5SJQ66Bg",
+     "heading": 290.3,
+     "pitch": 0,
+     "fov": 90,
+     "box": [
+      366.8,
+      232.0,
+      482.7,
+      310.2
+     ],
+     "candidates": [
+      "w1252505918",
+      "w1252503777"
+     ]
+    },
+    {
+     "crop": "IoCdf7E_eIwnqmPDVCnNsw_106.4_0_1059.jpg",
+     "why": "random",
+     "split": "dev",
+     "slug": "ward29",
+     "text": "SHEE GUHA",
+     "read": true,
+     "above": false,
+     "corner": true,
+     "attached": false,
+     "n_cameras": 1,
+     "cameras": "one",
+     "primary": "corner",
+     "pano_id": "IoCdf7E_eIwnqmPDVCnNsw",
+     "heading": 106.4,
+     "pitch": 0,
+     "fov": 90,
+     "box": [
+      597.9,
+      191.0,
+      639.9,
+      242.1
+     ],
+     "candidates": [
+      "w1251626329",
+      "w1247744765",
+      "w1247744676",
+      "w1247744732"
+     ]
+    },
+    {
+     "crop": "IoCdf7E_eIwnqmPDVCnNsw_71.4_0_1078.jpg",
+     "why": "random",
+     "split": "test",
+     "slug": "ward29",
+     "text": "டம் செனட",
+     "read": true,
+     "above": false,
+     "corner": true,
+     "attached": false,
+     "n_cameras": 1,
+     "cameras": "one",
+     "primary": "corner",
+     "pano_id": "IoCdf7E_eIwnqmPDVCnNsw",
+     "heading": 71.4,
+     "pitch": 0,
+     "fov": 90,
+     "box": [
+      326.4,
+      127.3,
+      640.0,
+      271.9
+     ],
+     "candidates": [
+      "w1251626330",
+      "w1251626332",
+      "w1251626329"
+     ]
+    },
+    {
+     "crop": "i8XETsWtyrXeNxjqb6AKaw_268.8_0_3120.jpg",
+     "why": "random",
+     "split": "dev",
+     "slug": "ward29",
+     "text": "ARUL MURUGAN",
+     "read": true,
+     "above": false,
+     "corner": true,
+     "attached": false,
+     "n_cameras": 2,
+     "cameras": "several",
+     "primary": "corner",
+     "pano_id": "i8XETsWtyrXeNxjqb6AKaw",
+     "heading": 268.8,
+     "pitch": 0,
+     "fov": 90,
+     "box": [
+      425.1,
+      252.8,
+      537.5,
+      349.5
+     ],
+     "candidates": [
+      "w1247744676",
+      "w1247744765",
+      "w1251626329"
+     ]
+    },
+    {
+     "crop": "ZKdTrV1Sqp3FnRDzNDU-4g_197.0_0_3146.jpg",
+     "why": "random",
+     "split": "test",
+     "slug": "ward29",
+     "text": "ARULMURUGAN",
+     "read": true,
+     "above": false,
+     "corner": true,
+     "attached": false,
+     "n_cameras": 2,
+     "cameras": "several",
+     "primary": "corner",
+     "pano_id": "ZKdTrV1Sqp3FnRDzNDU-4g",
+     "heading": 197.0,
+     "pitch": 0,
+     "fov": 90,
+     "box": [
+      250.7,
+      193.7,
+      458.5,
+      299.0
+     ],
+     "candidates": [
+      "w1247744676"
+     ]
+    },
+    {
+     "crop": "vWqQ5Z0hkF8zhX3L0Zac6Q_344.8_0_4542.jpg",
+     "why": "spotcheck_20",
+     "split": "dev",
+     "slug": "ward29",
+     "text": null,
+     "read": false,
+     "above": false,
+     "corner": false,
+     "attached": false,
+     "n_cameras": 0,
+     "cameras": "one",
+     "primary": "detached",
+     "pano_id": "vWqQ5Z0hkF8zhX3L0Zac6Q",
+     "heading": 344.8,
+     "pitch": 0,
+     "fov": 90,
+     "box": [
+      406.1,
+      297.5,
+      442.9,
+      323.5
+     ],
+     "candidates": [
+      "w1236978059"
+     ]
+    },
+    {
+     "crop": "URl_I3NgtzYxComCUjPrtA_109.2_0_264.jpg",
+     "why": "random",
+     "split": "test",
+     "slug": "ward29",
+     "text": "PKSTYLE",
+     "read": true,
+     "above": false,
+     "corner": false,
+     "attached": false,
+     "n_cameras": 1,
+     "cameras": "one",
+     "primary": "detached",
+     "pano_id": "URl_I3NgtzYxComCUjPrtA",
+     "heading": 109.2,
+     "pitch": 0,
+     "fov": 90,
+     "box": [
+      106.4,
+      292.2,
+      168.7,
+      311.0
+     ],
+     "candidates": [
+      "w1252504509",
+      "w1252505686",
+      "w1252505525"
+     ]
+    },
+    {
+     "crop": "QK7mugv9O_XBxYnbFw72iw_110.2_22_1974.jpg",
+     "why": "random",
+     "split": "dev",
+     "slug": "ward29",
+     "text": "பெயுயாள் கபகஸ்",
+     "read": true,
+     "above": false,
+     "corner": false,
+     "attached": false,
+     "n_cameras": 1,
+     "cameras": "one",
+     "primary": "detached",
+     "pano_id": "QK7mugv9O_XBxYnbFw72iw",
+     "heading": 110.2,
+     "pitch": 22,
+     "fov": 90,
+     "box": [
+      136.9,
+      416.9,
+      278.9,
+      446.0
+     ],
+     "candidates": [
+      "w1252505686",
+      "w1252505525"
+     ]
+    },
+    {
+     "crop": "Nc3w0YmVbIjAFOFYDLr3dQ_108.8_0_1719.jpg",
+     "why": "spotcheck_20",
+     "split": "test",
+     "slug": "ward29",
+     "text": null,
+     "read": false,
+     "above": false,
+     "corner": false,
+     "attached": false,
+     "n_cameras": 0,
+     "cameras": "one",
+     "primary": "detached",
+     "pano_id": "Nc3w0YmVbIjAFOFYDLr3dQ",
+     "heading": 108.8,
+     "pitch": 0,
+     "fov": 90,
+     "box": [
+      451.8,
+      255.2,
+      533.2,
+      391.4
+     ],
+     "candidates": [
+      "w1252504929",
+      "w1252503921",
+      "w1252503924",
+      "w1252503922"
+     ]
+    },
+    {
+     "crop": "AhiMb-vg3gvIt4ZxFsRxNQ_99.1_0_5343.jpg",
+     "why": "random",
+     "split": "dev",
+     "slug": "ward29",
+     "text": "GULIT",
+     "read": true,
+     "above": false,
+     "corner": false,
+     "attached": false,
+     "n_cameras": 1,
+     "cameras": "one",
+     "primary": "detached",
+     "pano_id": "AhiMb-vg3gvIt4ZxFsRxNQ",
+     "heading": 99.1,
+     "pitch": 0,
+     "fov": 90,
+     "box": [
+      336.2,
+      86.1,
+      378.4,
+      178.9
+     ],
+     "candidates": [
+      "w1236978714",
+      "w1236978266"
+     ]
+    },
+    {
+     "crop": "2u-xgpLy8WqnYlme6ereeA_75.4_22_743.jpg",
+     "why": "random",
+     "split": "test",
+     "slug": "ward29",
+     "text": "STUOT",
+     "read": true,
+     "above": false,
+     "corner": false,
+     "attached": false,
+     "n_cameras": 1,
+     "cameras": "one",
+     "primary": "detached",
+     "pano_id": "2u-xgpLy8WqnYlme6ereeA",
+     "heading": 75.4,
+     "pitch": 22,
+     "fov": 90,
+     "box": [
+      587.6,
+      195.0,
+      640.0,
+      282.9
+     ],
+     "candidates": [
+      "w1236978442",
+      "w1236978820",
+      "w1236978269"
+     ]
+    },
+    {
+     "crop": "ts0tR0Qljj8OEpS5Z5bmLw_112.8_0_3378.jpg",
+     "why": "random",
+     "split": "dev",
+     "slug": "ward29",
+     "text": "ROOPANDES",
+     "read": true,
+     "above": false,
+     "corner": false,
+     "attached": false,
+     "n_cameras": 1,
+     "cameras": "one",
+     "primary": "detached",
+     "pano_id": "ts0tR0Qljj8OEpS5Z5bmLw",
+     "heading": 112.8,
+     "pitch": 0,
+     "fov": 90,
+     "box": [
+      358.7,
+      271.5,
+      399.8,
+      308.7
+     ],
+     "candidates": [
+      "w1247745215",
+      "w1247744968"
+     ]
+    },
+    {
+     "crop": "FZ5v6bYaXdvrnvTXuK_H2g_295.9_0_2914.jpg",
+     "why": "spotcheck_20",
+     "split": "test",
+     "slug": "ward29",
+     "text": null,
+     "read": false,
+     "above": false,
+     "corner": false,
+     "attached": false,
+     "n_cameras": 0,
+     "cameras": "one",
+     "primary": "detached",
+     "pano_id": "FZ5v6bYaXdvrnvTXuK_H2g",
+     "heading": 295.9,
+     "pitch": 0,
+     "fov": 90,
+     "box": [
+      492.7,
+      290.5,
+      543.6,
+      312.8
+     ],
+     "candidates": [
+      "w1247744958",
+      "w1247745207",
+      "w1247745160"
+     ]
+    },
+    {
+     "crop": "GOiZVodgwefU4GZdAS8KzQ_91.3_0_5385.jpg",
+     "why": "random",
+     "split": "dev",
+     "slug": "ward29",
+     "text": "QUETLA",
+     "read": true,
+     "above": false,
+     "corner": false,
+     "attached": false,
+     "n_cameras": 1,
+     "cameras": "one",
+     "primary": "detached",
+     "pano_id": "GOiZVodgwefU4GZdAS8KzQ",
+     "heading": 91.3,
+     "pitch": 0,
+     "fov": 90,
+     "box": [
+      180.2,
+      358.4,
+      407.7,
+      450.0
+     ],
+     "candidates": [
+      "w1236978266",
+      "w1236978341",
+      "w1236978721"
+     ]
+    },
+    {
+     "crop": "1nk0KX_F0FJ8uHITkPrjgA_170.9_0_3450.jpg",
+     "why": "random",
+     "split": "test",
+     "slug": "ward29",
+     "text": "HOMINTOOES",
+     "read": true,
+     "above": false,
+     "corner": false,
+     "attached": false,
+     "n_cameras": 1,
+     "cameras": "one",
+     "primary": "detached",
+     "pano_id": "1nk0KX_F0FJ8uHITkPrjgA",
+     "heading": 170.9,
+     "pitch": 0,
+     "fov": 90,
+     "box": [
+      0.6,
+      166.6,
+      41.8,
+      200.3
+     ],
+     "candidates": [
+      "w1247745284"
+     ]
+    },
+    {
+     "crop": "lvrJqO99UYmw3NreKyHNcg_314.4_0_1635.jpg",
+     "why": "random",
+     "split": "dev",
+     "slug": "ward29",
+     "text": "ள்மார்ட் பஜார்",
+     "read": true,
+     "above": false,
+     "corner": false,
+     "attached": false,
+     "n_cameras": 1,
+     "cameras": "one",
+     "primary": "detached",
+     "pano_id": "lvrJqO99UYmw3NreKyHNcg",
+     "heading": 314.4,
+     "pitch": 0,
+     "fov": 90,
+     "box": [
+      0.0,
+      275.8,
+      186.7,
+      315.0
+     ],
+     "candidates": [
+      "w1252504900"
+     ]
+    },
+    {
+     "crop": "Nc3w0YmVbIjAFOFYDLr3dQ_288.8_0_1669.jpg",
+     "why": "random",
+     "split": "test",
+     "slug": "ward29",
+     "text": "GvomIe",
+     "read": true,
+     "above": false,
+     "corner": false,
+     "attached": false,
+     "n_cameras": 1,
+     "cameras": "one",
+     "primary": "detached",
+     "pano_id": "Nc3w0YmVbIjAFOFYDLr3dQ",
+     "heading": 288.8,
+     "pitch": 0,
+     "fov": 90,
+     "box": [
+      440.2,
+      82.0,
+      514.8,
+      137.1
+     ],
+     "candidates": [
+      "w1252506166",
+      "w1252504900"
+     ]
+    },
+    {
+     "crop": "62AfW9bAiaORfEa4SvpFlw_299.0_0_3020.jpg",
+     "why": "random",
+     "split": "dev",
+     "slug": "ward29",
+     "text": "Fm Donnefaoos",
+     "read": true,
+     "above": false,
+     "corner": false,
+     "attached": false,
+     "n_cameras": 1,
+     "cameras": "one",
+     "primary": "detached",
+     "pano_id": "62AfW9bAiaORfEa4SvpFlw",
+     "heading": 299.0,
+     "pitch": 0,
+     "fov": 90,
+     "box": [
+      343.2,
+      273.6,
+      468.2,
+      302.6
+     ],
+     "candidates": [
+      "w1247745321"
+     ]
+    },
+    {
+     "crop": "XFJoT5x71OmCQc7v_0Hgvw_82.7_22_860.jpg",
+     "why": "random",
+     "split": "test",
+     "slug": "ward29",
+     "text": "GEO VPL FINANCE",
+     "read": true,
+     "above": false,
+     "corner": false,
+     "attached": false,
+     "n_cameras": 1,
+     "cameras": "one",
+     "primary": "detached",
+     "pano_id": "XFJoT5x71OmCQc7v_0Hgvw",
+     "heading": 82.7,
+     "pitch": 22,
+     "fov": 90,
+     "box": [
+      0.0,
+      247.1,
+      313.9,
+      351.3
+     ],
+     "candidates": [
+      "w1247744709",
+      "w1247744755",
+      "w1247744787"
+     ]
+    },
+    {
+     "crop": "AhiMb-vg3gvIt4ZxFsRxNQ_134.1_0_5373.jpg",
+     "why": "spotcheck_20",
+     "split": "dev",
+     "slug": "ward29",
+     "text": null,
+     "read": false,
+     "above": false,
+     "corner": false,
+     "attached": false,
+     "n_cameras": 0,
+     "cameras": "one",
+     "primary": "detached",
+     "pano_id": "AhiMb-vg3gvIt4ZxFsRxNQ",
+     "heading": 134.1,
+     "pitch": 0,
+     "fov": 90,
+     "box": [
+      590.3,
+      349.9,
+      615.9,
+      379.7
+     ],
+     "candidates": [
+      "w1236978266",
+      "w1236978721"
+     ]
+    },
+    {
+     "crop": "sdpB2-T0YTa51KRMOIrD7A_310.0_22_612.jpg",
+     "why": "random",
+     "split": "test",
+     "slug": "ward29",
+     "text": "sivom",
+     "read": true,
+     "above": false,
+     "corner": false,
+     "attached": false,
+     "n_cameras": 1,
+     "cameras": "one",
+     "primary": "detached",
+     "pano_id": "sdpB2-T0YTa51KRMOIrD7A",
+     "heading": 310.0,
+     "pitch": 22,
+     "fov": 90,
+     "box": [
+      306.2,
+      318.8,
+      557.2,
+      435.1
+     ],
+     "candidates": [
+      "w1252504900",
+      "w1252505713"
+     ]
+    },
+    {
+     "crop": "NA4YwnoOAy9P2EysQg62Eg_169.4_0_1616.jpg",
+     "why": "random",
+     "split": "dev",
+     "slug": "ward29",
+     "text": "தசகதிகஸ்",
+     "read": true,
+     "above": false,
+     "corner": false,
+     "attached": false,
+     "n_cameras": 1,
+     "cameras": "one",
+     "primary": "detached",
+     "pano_id": "NA4YwnoOAy9P2EysQg62Eg",
+     "heading": 169.4,
+     "pitch": 0,
+     "fov": 90,
+     "box": [
+      343.8,
+      200.6,
+      455.1,
+      278.5
+     ],
+     "candidates": [
+      "w1252504711",
+      "w1252504889",
+      "w1252504180",
+      "w1252504177"
+     ]
+    },
+    {
+     "crop": "JQC4TFoeWUAFpnnA25g5UQ_348.9_0_4771.jpg",
+     "why": "random",
+     "split": "test",
+     "slug": "ward29",
+     "text": "PLAYSCHOOL",
+     "read": true,
+     "above": false,
+     "corner": false,
+     "attached": false,
+     "n_cameras": 1,
+     "cameras": "one",
+     "primary": "detached",
+     "pano_id": "JQC4TFoeWUAFpnnA25g5UQ",
+     "heading": 348.9,
+     "pitch": 0,
+     "fov": 90,
+     "box": [
+      329.8,
+      229.3,
+      640.0,
+      285.3
+     ],
+     "candidates": [
+      "w1236977910",
+      "w1236978739",
+      "w1236978459"
+     ]
+    },
+    {
+     "crop": "GOiZVodgwefU4GZdAS8KzQ_56.3_0_5399.jpg",
+     "why": "random",
+     "split": "dev",
+     "slug": "ward29",
+     "text": "anf seorng unimant",
+     "read": true,
+     "above": false,
+     "corner": false,
+     "attached": false,
+     "n_cameras": 1,
+     "cameras": "one",
+     "primary": "detached",
+     "pano_id": "GOiZVodgwefU4GZdAS8KzQ",
+     "heading": 56.3,
+     "pitch": 0,
+     "fov": 90,
+     "box": [
+      162.7,
+      0.0,
+      385.3,
+      160.3
+     ],
+     "candidates": [
+      "w1236978266",
+      "w1236978714",
+      "w1236978341",
+      "w1236978721"
+     ]
+    },
+    {
+     "crop": "xpOD9P3BdLTT8-hTxADhSw_348.9_22_4847.jpg",
+     "why": "random",
+     "split": "test",
+     "slug": "ward29",
+     "text": "POHA",
+     "read": true,
+     "above": false,
+     "corner": false,
+     "attached": false,
+     "n_cameras": 0,
+     "cameras": "one",
+     "primary": "detached",
+     "pano_id": "xpOD9P3BdLTT8-hTxADhSw",
+     "heading": 348.9,
+     "pitch": 22,
+     "fov": 90,
+     "box": [
+      418.2,
+      347.9,
+      468.1,
+      383.0
+     ],
+     "candidates": [
+      "w1236978833",
+      "w1236978437",
+      "w1236978617",
+      "w1236978052"
+     ]
+    },
+    {
+     "crop": "ewkQnNgqdg6N8X5SJQ66Bg_110.3_22_340.jpg",
+     "why": "random",
+     "split": "dev",
+     "slug": "ward29",
+     "text": "SBI ame",
+     "read": true,
+     "above": false,
+     "corner": false,
+     "attached": false,
+     "n_cameras": 1,
+     "cameras": "one",
+     "primary": "detached",
+     "pano_id": "ewkQnNgqdg6N8X5SJQ66Bg",
+     "heading": 110.3,
+     "pitch": 22,
+     "fov": 90,
+     "box": [
+      96.7,
+      398.7,
+      182.2,
+      427.4
+     ],
+     "candidates": [
+      "w1252504729",
+      "w1252505120",
+      "w1252504509"
+     ]
+    },
+    {
+     "crop": "zBeZfi6Vug2AYnT2m3LdlQ_252.2_0_3039.jpg",
+     "why": "random",
+     "split": "test",
+     "slug": "ward29",
+     "text": "Im ciine fads",
+     "read": true,
+     "above": false,
+     "corner": false,
+     "attached": false,
+     "n_cameras": 1,
+     "cameras": "one",
+     "primary": "detached",
+     "pano_id": "zBeZfi6Vug2AYnT2m3LdlQ",
+     "heading": 252.2,
+     "pitch": 0,
+     "fov": 90,
+     "box": [
+      404.2,
+      234.4,
+      640.0,
+      289.1
+     ],
+     "candidates": [
+      "w1247745321",
+      "w1247744710"
+     ]
+    },
+    {
+     "crop": "VAOVx4imBlZr_3BxuqNnig_75.2_0_2029.jpg",
+     "why": "spotcheck_20",
+     "split": "dev",
+     "slug": "ward29",
+     "text": null,
+     "read": false,
+     "above": false,
+     "corner": false,
+     "attached": false,
+     "n_cameras": 0,
+     "cameras": "one",
+     "primary": "detached",
+     "pano_id": "VAOVx4imBlZr_3BxuqNnig",
+     "heading": 75.2,
+     "pitch": 0,
+     "fov": 90,
+     "box": [
+      593.4,
+      316.7,
+      640.0,
+      353.1
+     ],
+     "candidates": [
+      "w1252505336",
+      "w1251626539"
+     ]
+    },
+    {
+     "crop": "QK7mugv9O_XBxYnbFw72iw_75.2_0_1982.jpg",
+     "why": "random",
+     "split": "test",
+     "slug": "ward29",
+     "text": "கூமைதெைவனரவினலை",
+     "read": true,
+     "above": false,
+     "corner": false,
+     "attached": false,
+     "n_cameras": 1,
+     "cameras": "one",
+     "primary": "detached",
+     "pano_id": "QK7mugv9O_XBxYnbFw72iw",
+     "heading": 75.2,
+     "pitch": 0,
+     "fov": 90,
+     "box": [
+      491.6,
+      290.2,
+      639.4,
+      320.5
+     ],
+     "candidates": [
+      "w1252505525",
+      "w1252505336"
+     ]
+    },
+    {
+     "crop": "BwgQCjtGZDNVRK3Zm-YQiw_118.7_0_684.jpg",
+     "why": "random",
+     "split": "dev",
+     "slug": "ward29",
+     "text": "URAM",
+     "read": true,
+     "above": false,
+     "corner": false,
+     "attached": false,
+     "n_cameras": 1,
+     "cameras": "one",
+     "primary": "detached",
+     "pano_id": "BwgQCjtGZDNVRK3Zm-YQiw",
+     "heading": 118.7,
+     "pitch": 0,
+     "fov": 90,
+     "box": [
+      522.3,
+      225.3,
+      583.9,
+      270.7
+     ],
+     "candidates": [
+      "w1236978547",
+      "w1236978442"
+     ]
+    },
+    {
+     "crop": "di-NoL6VKKko2p4ImVI_YQ_260.4_0_2940.jpg",
+     "why": "spotcheck_20",
+     "split": "test",
+     "slug": "ward29",
+     "text": "UUNTY NOOMS",
+     "read": true,
+     "above": false,
+     "corner": false,
+     "attached": false,
+     "n_cameras": 1,
+     "cameras": "one",
+     "primary": "detached",
+     "pano_id": "di-NoL6VKKko2p4ImVI_YQ",
+     "heading": 260.4,
+     "pitch": 0,
+     "fov": 90,
+     "box": [
+      98.2,
+      285.0,
+      159.4,
+      312.7
+     ],
+     "candidates": [
+      "w1247745193",
+      "w1247744958"
+     ]
+    },
+    {
+     "crop": "oqrFRd4SZwA9P01AX9o-Cw_77.4_0_778.jpg",
+     "why": "random",
+     "split": "dev",
+     "slug": "ward29",
+     "text": "DEVI COMMERIAL COLLEGE",
+     "read": true,
+     "above": false,
+     "corner": false,
+     "attached": false,
+     "n_cameras": 1,
+     "cameras": "one",
+     "primary": "detached",
+     "pano_id": "oqrFRd4SZwA9P01AX9o-Cw",
+     "heading": 77.4,
+     "pitch": 0,
+     "fov": 90,
+     "box": [
+      379.9,
+      36.1,
+      580.1,
+      139.3
+     ],
+     "candidates": [
+      "w1236978269",
+      "w1236978655",
+      "w1236978820",
+      "w1236978838"
+     ]
+    },
+    {
+     "crop": "xpOD9P3BdLTT8-hTxADhSw_348.9_22_4846.jpg",
+     "why": "spotcheck_20",
+     "split": "test",
+     "slug": "ward29",
+     "text": "HAYORIVA ACADEMY",
+     "read": true,
+     "above": false,
+     "corner": false,
+     "attached": false,
+     "n_cameras": 1,
+     "cameras": "one",
+     "primary": "detached",
+     "pano_id": "xpOD9P3BdLTT8-hTxADhSw",
+     "heading": 348.9,
+     "pitch": 22,
+     "fov": 90,
+     "box": [
+      76.6,
+      329.9,
+      167.3,
+      383.6
+     ],
+     "candidates": [
+      "w1236978445",
+      "w1236978111",
+      "w1236978323",
+      "w1236978205",
+      "w1236978617"
+     ]
+    },
+    {
+     "crop": "ynfge1OekyLI96ebXMQVjw_265.9_22_3182.jpg",
+     "why": "random",
+     "split": "dev",
+     "slug": "ward29",
+     "text": "CATT",
+     "read": true,
+     "above": false,
+     "corner": false,
+     "attached": false,
+     "n_cameras": 0,
+     "cameras": "one",
+     "primary": "detached",
+     "pano_id": "ynfge1OekyLI96ebXMQVjw",
+     "heading": 265.9,
+     "pitch": 22,
+     "fov": 90,
+     "box": [
+      339.6,
+      306.3,
+      640.0,
+      400.6
+     ],
+     "candidates": [
+      "w1247744977",
+      "w1247745165",
+      "w1247745339",
+      "w1247745054"
+     ]
+    },
+    {
+     "crop": "8_f8O60QrWnU6I7e6zXDKA_260.8_0_4132.jpg",
+     "why": "spotcheck_20",
+     "split": "test",
+     "slug": "ward29",
+     "text": null,
+     "read": false,
+     "above": false,
+     "corner": false,
+     "attached": false,
+     "n_cameras": 0,
+     "cameras": "one",
+     "primary": "detached",
+     "pano_id": "8_f8O60QrWnU6I7e6zXDKA",
+     "heading": 260.8,
+     "pitch": 0,
+     "fov": 90,
+     "box": [
+      532.5,
+      396.1,
+      638.4,
+      456.7
+     ],
+     "candidates": [
+      "w1247745200"
+     ]
+    },
+    {
+     "crop": "lvrJqO99UYmw3NreKyHNcg_314.4_0_1636.jpg",
+     "why": "random",
+     "split": "dev",
+     "slug": "ward29",
+     "text": "ApolioPiiarm",
+     "read": true,
+     "above": false,
+     "corner": false,
+     "attached": false,
+     "n_cameras": 1,
+     "cameras": "one",
+     "primary": "detached",
+     "pano_id": "lvrJqO99UYmw3NreKyHNcg",
+     "heading": 314.4,
+     "pitch": 0,
+     "fov": 90,
+     "box": [
+      488.2,
+      272.3,
+      640.0,
+      308.0
+     ],
+     "candidates": []
+    },
+    {
+     "crop": "V43Y1M50EtFjwXefGykCwg_174.6_0_1396.jpg",
+     "why": "random",
+     "split": "test",
+     "slug": "ward29",
+     "text": "PAINT",
+     "read": true,
+     "above": false,
+     "corner": false,
+     "attached": false,
+     "n_cameras": 1,
+     "cameras": "one",
+     "primary": "detached",
+     "pano_id": "V43Y1M50EtFjwXefGykCwg",
+     "heading": 174.6,
+     "pitch": 0,
+     "fov": 90,
+     "box": [
+      295.9,
+      300.3,
+      373.1,
+      323.1
+     ],
+     "candidates": [
+      "w1247744754",
+      "w1247744677"
+     ]
+    },
+    {
+     "crop": "J7KedfQcUwzHQb3E13az9g_109.9_0_1808.jpg",
+     "why": "random",
+     "split": "dev",
+     "slug": "ward29",
+     "text": "NOOME",
+     "read": true,
+     "above": false,
+     "corner": false,
+     "attached": false,
+     "n_cameras": 1,
+     "cameras": "one",
+     "primary": "detached",
+     "pano_id": "J7KedfQcUwzHQb3E13az9g",
+     "heading": 109.9,
+     "pitch": 0,
+     "fov": 90,
+     "box": [
+      67.6,
+      145.3,
+      108.6,
+      171.2
+     ],
+     "candidates": [
+      "w1252503920",
+      "w1252503923",
+      "w1252503922",
+      "w1252504912"
+     ]
+    },
+    {
+     "crop": "0-ryZO4Dkut8JjOUAz64FQ_250.5_0_3846.jpg",
+     "why": "random",
+     "split": "test",
+     "slug": "ward29",
+     "text": "preschool",
+     "read": true,
+     "above": false,
+     "corner": false,
+     "attached": false,
+     "n_cameras": 1,
+     "cameras": "one",
+     "primary": "detached",
+     "pano_id": "0-ryZO4Dkut8JjOUAz64FQ",
+     "heading": 250.5,
+     "pitch": 0,
+     "fov": 90,
+     "box": [
+      0.0,
+      271.2,
+      56.1,
+      359.8
+     ],
+     "candidates": [
+      "w1247745211",
+      "w1247744974",
+      "w1247745351",
+      "w1247745091",
+      "w1247745072"
+     ]
+    },
+    {
+     "crop": "k6ur492nJEbDG5e36-eiKw_139.6_0_1419.jpg",
+     "why": "spotcheck_20",
+     "split": "dev",
+     "slug": "ward29",
+     "text": null,
+     "read": false,
+     "above": false,
+     "corner": false,
+     "attached": false,
+     "n_cameras": 0,
+     "cameras": "one",
+     "primary": "detached",
+     "pano_id": "k6ur492nJEbDG5e36-eiKw",
+     "heading": 139.6,
+     "pitch": 0,
+     "fov": 90,
+     "box": [
+      57.4,
+      284.3,
+      80.9,
+      326.7
+     ],
+     "candidates": [
+      "w1247744938",
+      "w1247744754",
+      "w1247744677"
+     ]
+    },
+    {
+     "crop": "k6ur492nJEbDG5e36-eiKw_139.6_0_1408.jpg",
+     "why": "random",
+     "split": "test",
+     "slug": "ward29",
+     "text": "SHASP PORER MOS",
+     "read": true,
+     "above": false,
+     "corner": false,
+     "attached": false,
+     "n_cameras": 1,
+     "cameras": "one",
+     "primary": "detached",
+     "pano_id": "k6ur492nJEbDG5e36-eiKw",
+     "heading": 139.6,
+     "pitch": 0,
+     "fov": 90,
+     "box": [
+      215.5,
+      278.0,
+      263.0,
+      339.7
+     ],
+     "candidates": [
+      "w1247744754",
+      "w1247744677"
+     ]
+    },
+    {
+     "crop": "CUpx1uoYH4TN03a32Q7AIw_292.8_0_3387.jpg",
+     "why": "random",
+     "split": "dev",
+     "slug": "ward29",
+     "text": "Bhushan Power  Steel Lid",
+     "read": true,
+     "above": false,
+     "corner": false,
+     "attached": false,
+     "n_cameras": 1,
+     "cameras": "one",
+     "primary": "detached",
+     "pano_id": "CUpx1uoYH4TN03a32Q7AIw",
+     "heading": 292.8,
+     "pitch": 0,
+     "fov": 90,
+     "box": [
+      233.4,
+      255.6,
+      340.9,
+      307.9
+     ],
+     "candidates": [
+      "w1247745170"
+     ]
+    },
+    {
+     "crop": "_HrmtqitNv5vCXyNOOi2zg_196.4_0_3523.jpg",
+     "why": "random",
+     "split": "test",
+     "slug": "ward29",
+     "text": "SCUC",
+     "read": true,
+     "above": false,
+     "corner": false,
+     "attached": false,
+     "n_cameras": 1,
+     "cameras": "one",
+     "primary": "detached",
+     "pano_id": "_HrmtqitNv5vCXyNOOi2zg",
+     "heading": 196.4,
+     "pitch": 0,
+     "fov": 90,
+     "box": [
+      252.3,
+      249.2,
+      321.4,
+      292.5
+     ],
+     "candidates": [
+      "w1247745345",
+      "w1247742069",
+      "w1247742073"
+     ]
+    },
+    {
+     "crop": "AhiMb-vg3gvIt4ZxFsRxNQ_99.1_22_5348.jpg",
+     "why": "random",
+     "split": "dev",
+     "slug": "ward29",
+     "text": "அபிராமி",
+     "read": true,
+     "above": false,
+     "corner": false,
+     "attached": false,
+     "n_cameras": 1,
+     "cameras": "one",
+     "primary": "detached",
+     "pano_id": "AhiMb-vg3gvIt4ZxFsRxNQ",
+     "heading": 99.1,
+     "pitch": 22,
+     "fov": 90,
+     "box": [
+      384.1,
+      287.9,
+      640.0,
+      452.7
+     ],
+     "candidates": [
+      "w1236978341",
+      "w1236978266"
+     ]
+    },
+    {
+     "crop": "-Dy0LM2ZKGA94rlBDQ2X9A_129.8_0_4621.jpg",
+     "why": "spotcheck_20",
+     "split": "test",
+     "slug": "ward29",
+     "text": "HAPPY BIKES",
+     "read": true,
+     "above": false,
+     "corner": false,
+     "attached": false,
+     "n_cameras": 1,
+     "cameras": "one",
+     "primary": "detached",
+     "pano_id": "-Dy0LM2ZKGA94rlBDQ2X9A",
+     "heading": 129.8,
+     "pitch": 0,
+     "fov": 90,
+     "box": [
+      432.9,
+      353.0,
+      574.9,
+      449.7
+     ],
+     "candidates": [
+      "w1236977954",
+      "w1236978271",
+      "w1236978276"
+     ]
+    },
+    {
+     "crop": "fZ0TfbWAzQYvlaLwjWLAXw_264.0_0_2955.jpg",
+     "why": "spotcheck_20",
+     "split": "dev",
+     "slug": "ward29",
+     "text": null,
+     "read": false,
+     "above": false,
+     "corner": false,
+     "attached": false,
+     "n_cameras": 0,
+     "cameras": "one",
+     "primary": "detached",
+     "pano_id": "fZ0TfbWAzQYvlaLwjWLAXw",
+     "heading": 264.0,
+     "pitch": 0,
+     "fov": 90,
+     "box": [
+      62.5,
+      315.7,
+      91.8,
+      333.1
+     ],
+     "candidates": [
+      "w1247745207",
+      "w1247745171",
+      "w1247745160"
+     ]
+    },
+    {
+     "crop": "nj56mvZUWN7d_2_qSlSNEg_110.2_22_1888.jpg",
+     "why": "spotcheck_20",
+     "split": "test",
+     "slug": "ward29",
+     "text": null,
+     "read": false,
+     "above": false,
+     "corner": false,
+     "attached": false,
+     "n_cameras": 0,
+     "cameras": "one",
+     "primary": "detached",
+     "pano_id": "nj56mvZUWN7d_2_qSlSNEg",
+     "heading": 110.2,
+     "pitch": 22,
+     "fov": 90,
+     "box": [
+      545.2,
+      391.9,
+      597.6,
+      439.2
+     ],
+     "candidates": [
+      "w1252505120",
+      "w1252504509",
+      "w1252505336",
+      "w1252505525"
+     ]
+    },
+    {
+     "crop": "OLbIiTTs_0bBWaK3HMPB0w_352.8_0_2495.jpg",
+     "why": "savitha",
+     "split": "test",
+     "slug": "ward29",
+     "text": "SAVITHA",
+     "read": true,
+     "above": false,
+     "corner": false,
+     "attached": false,
+     "n_cameras": 1,
+     "cameras": "one",
+     "primary": "detached",
+     "pano_id": "OLbIiTTs_0bBWaK3HMPB0w",
+     "heading": 352.8,
+     "pitch": 0,
+     "fov": 90,
+     "box": [
+      530.5,
+      245.4,
+      640.0,
+      297.2
+     ],
+     "candidates": [
+      "w1252505470",
+      "w1252505900",
+      "w1252504945"
+     ]
+    },
+    {
+     "crop": "ATr2edTfvbcgawZUmRL1oA_127.6_0_5254.jpg",
+     "why": "random",
+     "split": "dev",
+     "slug": "ward29",
+     "text": "Hindusthan",
+     "read": true,
+     "above": false,
+     "corner": false,
+     "attached": false,
+     "n_cameras": 2,
+     "cameras": "several",
+     "primary": "detached",
+     "pano_id": "ATr2edTfvbcgawZUmRL1oA",
+     "heading": 127.6,
+     "pitch": 0,
+     "fov": 90,
+     "box": [
+      28.2,
+      296.3,
+      274.7,
+      469.0
+     ],
+     "candidates": [
+      "w1251629725"
+     ]
+    },
+    {
+     "crop": "J7KedfQcUwzHQb3E13az9g_289.9_0_1767.jpg",
+     "why": "random",
+     "split": "test",
+     "slug": "ward29",
+     "text": "TOYOTA",
+     "read": true,
+     "above": false,
+     "corner": false,
+     "attached": false,
+     "n_cameras": 2,
+     "cameras": "several",
+     "primary": "detached",
+     "pano_id": "J7KedfQcUwzHQb3E13az9g",
+     "heading": 289.9,
+     "pitch": 0,
+     "fov": 90,
+     "box": [
+      489.2,
+      176.6,
+      553.1,
+      201.7
+     ],
+     "candidates": [
+      "w1252505516",
+      "w1252505489"
+     ]
+    },
+    {
+     "crop": "nj56mvZUWN7d_2_qSlSNEg_145.2_0_1911.jpg",
+     "why": "random",
+     "split": "dev",
+     "slug": "ward29",
+     "text": "CHRIS",
+     "read": true,
+     "above": false,
+     "corner": false,
+     "attached": false,
+     "n_cameras": 2,
+     "cameras": "several",
+     "primary": "detached",
+     "pano_id": "nj56mvZUWN7d_2_qSlSNEg",
+     "heading": 145.2,
+     "pitch": 0,
+     "fov": 90,
+     "box": [
+      242.7,
+      209.2,
+      307.1,
+      265.8
+     ],
+     "candidates": [
+      "w1252504509",
+      "w1252505686",
+      "w1252505336",
+      "w1252505525"
+     ]
+    },
+    {
+     "crop": "i1iGlF9_b2jFbAaJq9LX5w_203.9_0_4795.jpg",
+     "why": "spotcheck_20",
+     "split": "test",
+     "slug": "ward29",
+     "text": "Kanna",
+     "read": true,
+     "above": false,
+     "corner": false,
+     "attached": false,
+     "n_cameras": 2,
+     "cameras": "several",
+     "primary": "detached",
+     "pano_id": "i1iGlF9_b2jFbAaJq9LX5w",
+     "heading": 203.9,
+     "pitch": 0,
+     "fov": 90,
+     "box": [
+      489.0,
+      141.2,
+      639.6,
+      286.6
+     ],
+     "candidates": [
+      "w1236978464",
+      "w1236977972",
+      "w1236977910"
+     ]
+    },
+    {
+     "crop": "nj56mvZUWN7d_2_qSlSNEg_110.2_22_1886.jpg",
+     "why": "random",
+     "split": "dev",
+     "slug": "ward29",
+     "text": "CHRIS",
+     "read": true,
+     "above": false,
+     "corner": false,
+     "attached": false,
+     "n_cameras": 2,
+     "cameras": "several",
+     "primary": "detached",
+     "pano_id": "nj56mvZUWN7d_2_qSlSNEg",
+     "heading": 110.2,
+     "pitch": 22,
+     "fov": 90,
+     "box": [
+      440.3,
+      329.1,
+      521.2,
+      380.8
+     ],
+     "candidates": [
+      "w1252505120",
+      "w1252504509",
+      "w1252505686",
+      "w1252505336",
+      "w1252505525"
+     ]
+    },
+    {
+     "crop": "CAoSF0NJSE0wb2dLRUlDQWdJRDRrLTMtMkFF_293.0_0_531.jpg",
+     "why": "random",
+     "split": "test",
+     "slug": "ward29",
+     "text": "Bank",
+     "read": true,
+     "above": false,
+     "corner": false,
+     "attached": false,
+     "n_cameras": 2,
+     "cameras": "several",
+     "primary": "detached",
+     "pano_id": "CAoSF0NJSE0wb2dLRUlDQWdJRDRrLTMtMkFF",
+     "heading": 293.0,
+     "pitch": 0,
+     "fov": 90,
+     "box": [
+      52.9,
+      243.3,
+      121.2,
+      297.0
+     ],
+     "candidates": [
+      "w1252505516",
+      "w1252505225",
+      "w1252505489"
+     ]
+    },
+    {
+     "crop": "J7KedfQcUwzHQb3E13az9g_289.9_0_1775.jpg",
+     "why": "random",
+     "split": "dev",
+     "slug": "ward29",
+     "text": "ECCOCUCINA",
+     "read": true,
+     "above": false,
+     "corner": false,
+     "attached": false,
+     "n_cameras": 2,
+     "cameras": "several",
+     "primary": "detached",
+     "pano_id": "J7KedfQcUwzHQb3E13az9g",
+     "heading": 289.9,
+     "pitch": 0,
+     "fov": 90,
+     "box": [
+      507.8,
+      226.9,
+      639.4,
+      252.3
+     ],
+     "candidates": [
+      "w1252505516",
+      "w1252505489",
+      "w1252506166"
+     ]
+    }
+   ],
+   "reserve": [
+    {
+     "crop": "62AfW9bAiaORfEa4SvpFlw_49.0_0_3006.jpg",
+     "cell": [
+      "above",
+      "one"
+     ]
+    },
+    {
+     "crop": "CAoSFkNJSE0wb2dLRUlDQWdJRDRrLTJtWnc._172.2_0_2418.jpg",
+     "cell": [
+      "above",
+      "one"
+     ]
+    },
+    {
+     "crop": "GOiZVodgwefU4GZdAS8KzQ_91.3_0_5383.jpg",
+     "cell": [
+      "above",
+      "one"
+     ]
+    },
+    {
+     "crop": "4Svz8LCaCZ8xn9Rjr3nTxw_339.0_0_3527.jpg",
+     "cell": [
+      "attached",
+      "one"
+     ]
+    },
+    {
+     "crop": "BwgQCjtGZDNVRK3Zm-YQiw_48.7_0_671.jpg",
+     "cell": [
+      "attached",
+      "one"
+     ]
+    },
+    {
+     "crop": "Q9oPquxg_lxr-GYDS1vyBw_19.8_0_4676.jpg",
+     "cell": [
+      "attached",
+      "one"
+     ]
+    },
+    {
+     "crop": "IoCdf7E_eIwnqmPDVCnNsw_141.4_0_1089.jpg",
+     "cell": [
+      "corner",
+      "one"
+     ]
+    },
+    {
+     "crop": "IoCdf7E_eIwnqmPDVCnNsw_71.4_0_1072.jpg",
+     "cell": [
+      "corner",
+      "one"
+     ]
+    },
+    {
+     "crop": "i8XETsWtyrXeNxjqb6AKaw_233.8_22_3106.jpg",
+     "cell": [
+      "corner",
+      "one"
+     ]
+    },
+    {
+     "crop": "2NR_Xq-ax_gSDNq9R6QGmA_296.5_0_5186.jpg",
+     "cell": [
+      "detached",
+      "one"
+     ]
+    },
+    {
+     "crop": "nY_rBiGj524YrNPHWex14Q_52.2_0_980.jpg",
+     "cell": [
+      "detached",
+      "one"
+     ]
+    },
+    {
+     "crop": "oqrFRd4SZwA9P01AX9o-Cw_77.4_22_784.jpg",
+     "cell": [
+      "detached",
+      "one"
+     ]
+    },
+    {
+     "crop": "nY_rBiGj524YrNPHWex14Q_267.2_0_949.jpg",
+     "cell": [
+      "detached",
+      "several"
+     ]
+    },
+    {
+     "crop": "nj56mvZUWN7d_2_qSlSNEg_110.2_0_1875.jpg",
+     "cell": [
+      "detached",
+      "several"
+     ]
+    },
+    {
+     "crop": "1Gh8UaSgXG-ovfJp-OAwbA_276.6_0_1039.jpg",
+     "cell": [
+      "detached",
+      "several"
+     ]
+    }
+   ]
+  },
+  "trichy_bharathidasan_salai": {
+   "population_read_signs": 462,
+   "cells": {
+    "above|one": 6,
+    "above|several": 1,
+    "attached|one": 45,
+    "attached|several": 4,
+    "detached|one": 352,
+    "detached|several": 54
+   },
+   "alloc": {
+    "above|one": 6,
+    "above|several": 1,
+    "attached|one": 6,
+    "attached|several": 4,
+    "detached|one": 7,
+    "detached|several": 6
+   },
+   "items": [
+    {
+     "crop": "P8u1TM2ol0-LFPR_nBTQ5w_42.7_0_492.jpg",
+     "why": "random",
+     "split": "trichy",
+     "slug": "trichy_bharathidasan_salai",
+     "text": "SUPER",
+     "read": true,
+     "above": true,
+     "corner": false,
+     "attached": false,
+     "n_cameras": 1,
+     "cameras": "one",
+     "primary": "above",
+     "pano_id": "P8u1TM2ol0-LFPR_nBTQ5w",
+     "heading": 42.7,
+     "pitch": 0,
+     "fov": 90,
+     "box": [
+      0.2,
+      128.9,
+      37.9,
+      206.3
+     ],
+     "candidates": [
+      "w1231077054",
+      "w1231076904"
+     ]
+    },
+    {
+     "crop": "4K3m3jeTxxNTukZS0ifl2Q_22.9_0_145.jpg",
+     "why": "random",
+     "split": "trichy",
+     "slug": "trichy_bharathidasan_salai",
+     "text": "looking walls",
+     "read": true,
+     "above": true,
+     "corner": false,
+     "attached": false,
+     "n_cameras": 1,
+     "cameras": "one",
+     "primary": "above",
+     "pano_id": "4K3m3jeTxxNTukZS0ifl2Q",
+     "heading": 22.9,
+     "pitch": 0,
+     "fov": 90,
+     "box": [
+      173.5,
+      0.0,
+      264.2,
+      133.5
+     ],
+     "candidates": [
+      "w1229049694"
+     ]
+    },
+    {
+     "crop": "5fEM2gkznYRcPtlQvmbynw_55.6_0_2362.jpg",
+     "why": "random",
+     "split": "trichy",
+     "slug": "trichy_bharathidasan_salai",
+     "text": "Cojorsmart",
+     "read": true,
+     "above": true,
+     "corner": false,
+     "attached": false,
+     "n_cameras": 1,
+     "cameras": "one",
+     "primary": "above",
+     "pano_id": "5fEM2gkznYRcPtlQvmbynw",
+     "heading": 55.6,
+     "pitch": 0,
+     "fov": 90,
+     "box": [
+      547.5,
+      147.1,
+      617.2,
+      218.2
+     ],
+     "candidates": [
+      "w1229050490"
+     ]
+    },
+    {
+     "crop": "oAOD3FXwJb9k1BYFyQo3SQ_35.0_0_1616.jpg",
+     "why": "random",
+     "split": "trichy",
+     "slug": "trichy_bharathidasan_salai",
+     "text": "தருச்கிற்ப்பனள்வி மாருந்ாடசி",
+     "read": true,
+     "above": true,
+     "corner": false,
+     "attached": false,
+     "n_cameras": 1,
+     "cameras": "one",
+     "primary": "above",
+     "pano_id": "oAOD3FXwJb9k1BYFyQo3SQ",
+     "heading": 35.0,
+     "pitch": 0,
+     "fov": 90,
+     "box": [
+      48.6,
+      148.9,
+      450.6,
+      215.5
+     ],
+     "candidates": [
+      "w456125055",
+      "w1229050070"
+     ]
+    },
+    {
+     "crop": "P8u1TM2ol0-LFPR_nBTQ5w_77.7_0_498.jpg",
+     "why": "random",
+     "split": "trichy",
+     "slug": "trichy_bharathidasan_salai",
+     "text": "TANISHQ",
+     "read": true,
+     "above": true,
+     "corner": false,
+     "attached": false,
+     "n_cameras": 1,
+     "cameras": "one",
+     "primary": "above",
+     "pano_id": "P8u1TM2ol0-LFPR_nBTQ5w",
+     "heading": 77.7,
+     "pitch": 0,
+     "fov": 90,
+     "box": [
+      420.7,
+      141.9,
+      465.4,
+      192.4
+     ],
+     "candidates": [
+      "w1231076803",
+      "w1229050305"
+     ]
+    },
+    {
+     "crop": "bloRzh9yaxEPRaYlvDK56g_0.8_0_1159.jpg",
+     "why": "random",
+     "split": "trichy",
+     "slug": "trichy_bharathidasan_salai",
+     "text": "streccan",
+     "read": true,
+     "above": true,
+     "corner": false,
+     "attached": false,
+     "n_cameras": 1,
+     "cameras": "one",
+     "primary": "above",
+     "pano_id": "bloRzh9yaxEPRaYlvDK56g",
+     "heading": 0.8,
+     "pitch": 0,
+     "fov": 90,
+     "box": [
+      0.0,
+      183.4,
+      51.8,
+      248.0
+     ],
+     "candidates": [
+      "w1227735400"
+     ]
+    },
+    {
+     "crop": "yYyg1p7wahy4i7aua_cGIw_6.8_0_2147.jpg",
+     "why": "random",
+     "split": "trichy",
+     "slug": "trichy_bharathidasan_salai",
+     "text": "vivo",
+     "read": true,
+     "above": true,
+     "corner": false,
+     "attached": false,
+     "n_cameras": 2,
+     "cameras": "several",
+     "primary": "above",
+     "pano_id": "yYyg1p7wahy4i7aua_cGIw",
+     "heading": 6.8,
+     "pitch": 0,
+     "fov": 90,
+     "box": [
+      120.8,
+      162.6,
+      174.5,
+      216.3
+     ],
+     "candidates": [
+      "w1229050305"
+     ]
+    },
+    {
+     "crop": "yEupTvgLJ6Juz-tMulrfLg_38.3_22_1316.jpg",
+     "why": "random",
+     "split": "trichy",
+     "slug": "trichy_bharathidasan_salai",
+     "text": "BISM",
+     "read": true,
+     "above": false,
+     "corner": false,
+     "attached": true,
+     "n_cameras": 1,
+     "cameras": "one",
+     "primary": "attached",
+     "pano_id": "yEupTvgLJ6Juz-tMulrfLg",
+     "heading": 38.3,
+     "pitch": 22,
+     "fov": 90,
+     "box": [
+      485.5,
+      315.9,
+      640.0,
+      415.4
+     ],
+     "candidates": [
+      "w1229050693",
+      "w1231079639",
+      "w1229050085"
+     ]
+    },
+    {
+     "crop": "YjRaWCcOStxXvzTpfk1bEg_182.9_0_612.jpg",
+     "why": "random",
+     "split": "trichy",
+     "slug": "trichy_bharathidasan_salai",
+     "text": "SHWORKS",
+     "read": true,
+     "above": false,
+     "corner": false,
+     "attached": true,
+     "n_cameras": 1,
+     "cameras": "one",
+     "primary": "attached",
+     "pano_id": "YjRaWCcOStxXvzTpfk1bEg",
+     "heading": 182.9,
+     "pitch": 0,
+     "fov": 90,
+     "box": [
+      290.5,
+      263.4,
+      364.4,
+      304.8
+     ],
+     "candidates": [
+      "w1229050228",
+      "w1229050084",
+      "w1229050487"
+     ]
+    },
+    {
+     "crop": "iYPgzKFZzOhNirdBxx19rQ_5.7_0_2084.jpg",
+     "why": "random",
+     "split": "trichy",
+     "slug": "trichy_bharathidasan_salai",
+     "text": "REMSY",
+     "read": true,
+     "above": false,
+     "corner": false,
+     "attached": true,
+     "n_cameras": 1,
+     "cameras": "one",
+     "primary": "attached",
+     "pano_id": "iYPgzKFZzOhNirdBxx19rQ",
+     "heading": 5.7,
+     "pitch": 0,
+     "fov": 90,
+     "box": [
+      129.9,
+      182.4,
+      185.5,
+      261.2
+     ],
+     "candidates": [
+      "w1231076953",
+      "w1231076904",
+      "w1231076803"
+     ]
+    },
+    {
+     "crop": "YjRaWCcOStxXvzTpfk1bEg_182.9_0_607.jpg",
+     "why": "random",
+     "split": "trichy",
+     "slug": "trichy_bharathidasan_salai",
+     "text": "NEWCARLAND",
+     "read": true,
+     "above": false,
+     "corner": false,
+     "attached": true,
+     "n_cameras": 1,
+     "cameras": "one",
+     "primary": "attached",
+     "pano_id": "YjRaWCcOStxXvzTpfk1bEg",
+     "heading": 182.9,
+     "pitch": 0,
+     "fov": 90,
+     "box": [
+      0.0,
+      251.2,
+      235.6,
+      304.7
+     ],
+     "candidates": [
+      "w1229050320",
+      "w1229050062",
+      "w1229050228"
+     ]
+    },
+    {
+     "crop": "iYPgzKFZzOhNirdBxx19rQ_5.7_0_2088.jpg",
+     "why": "random",
+     "split": "trichy",
+     "slug": "trichy_bharathidasan_salai",
+     "text": "J8 SHOPPING COMPLEX",
+     "read": true,
+     "above": false,
+     "corner": false,
+     "attached": true,
+     "n_cameras": 1,
+     "cameras": "one",
+     "primary": "attached",
+     "pano_id": "iYPgzKFZzOhNirdBxx19rQ",
+     "heading": 5.7,
+     "pitch": 0,
+     "fov": 90,
+     "box": [
+      245.2,
+      233.0,
+      379.2,
+      280.8
+     ],
+     "candidates": [
+      "w1231076904",
+      "w1231076803"
+     ]
+    },
+    {
+     "crop": "l-o0HCsyMp1BpXvAdSni6Q_0.9_0_1368.jpg",
+     "why": "random",
+     "split": "trichy",
+     "slug": "trichy_bharathidasan_salai",
+     "text": "CRVPOLICE",
+     "read": true,
+     "above": false,
+     "corner": false,
+     "attached": true,
+     "n_cameras": 1,
+     "cameras": "one",
+     "primary": "attached",
+     "pano_id": "l-o0HCsyMp1BpXvAdSni6Q",
+     "heading": 0.9,
+     "pitch": 0,
+     "fov": 90,
+     "box": [
+      227.4,
+      389.4,
+      275.2,
+      426.5
+     ],
+     "candidates": [
+      "w1229050693",
+      "w1229050085"
+     ]
+    },
+    {
+     "crop": "gXLeEKG8JTgNIvxnAUmuMw_40.4_0_267.jpg",
+     "why": "random",
+     "split": "trichy",
+     "slug": "trichy_bharathidasan_salai",
+     "text": "SWNeostee",
+     "read": true,
+     "above": false,
+     "corner": false,
+     "attached": true,
+     "n_cameras": 2,
+     "cameras": "several",
+     "primary": "attached",
+     "pano_id": "gXLeEKG8JTgNIvxnAUmuMw",
+     "heading": 40.4,
+     "pitch": 0,
+     "fov": 90,
+     "box": [
+      508.2,
+      316.4,
+      576.9,
+      348.8
+     ],
+     "candidates": [
+      "w1229050583",
+      "w1229050526",
+      "w1229049699"
+     ]
+    },
+    {
+     "crop": "171uup4DBwVJPbKL6yv-GQ_225.0_0_1890.jpg",
+     "why": "random",
+     "split": "trichy",
+     "slug": "trichy_bharathidasan_salai",
+     "text": "LESIK",
+     "read": true,
+     "above": false,
+     "corner": false,
+     "attached": true,
+     "n_cameras": 2,
+     "cameras": "several",
+     "primary": "attached",
+     "pano_id": "171uup4DBwVJPbKL6yv-GQ",
+     "heading": 225.0,
+     "pitch": 0,
+     "fov": 90,
+     "box": [
+      158.6,
+      284.1,
+      193.1,
+      369.4
+     ],
+     "candidates": [
+      "w1231076940",
+      "w1231076794",
+      "w1229050329",
+      "w1229050320"
+     ]
+    },
+    {
+     "crop": "NysumpZXYKdW97VmvnI9rg_217.1_0_1528.jpg",
+     "why": "random",
+     "split": "trichy",
+     "slug": "trichy_bharathidasan_salai",
+     "text": "greentrends",
+     "read": true,
+     "above": false,
+     "corner": false,
+     "attached": true,
+     "n_cameras": 3,
+     "cameras": "several",
+     "primary": "attached",
+     "pano_id": "NysumpZXYKdW97VmvnI9rg",
+     "heading": 217.1,
+     "pitch": 0,
+     "fov": 90,
+     "box": [
+      189.2,
+      251.8,
+      245.0,
+      269.6
+     ],
+     "candidates": [
+      "w1229050357",
+      "w1229050094",
+      "w1229050539"
+     ]
+    },
+    {
+     "crop": "NysumpZXYKdW97VmvnI9rg_182.1_0_1535.jpg",
+     "why": "random",
+     "split": "trichy",
+     "slug": "trichy_bharathidasan_salai",
+     "text": "greentrends",
+     "read": true,
+     "above": false,
+     "corner": false,
+     "attached": true,
+     "n_cameras": 3,
+     "cameras": "several",
+     "primary": "attached",
+     "pano_id": "NysumpZXYKdW97VmvnI9rg",
+     "heading": 182.1,
+     "pitch": 0,
+     "fov": 90,
+     "box": [
+      392.3,
+      246.9,
+      450.7,
+      273.4
+     ],
+     "candidates": [
+      "w1229050357",
+      "w1229050094"
+     ]
+    },
+    {
+     "crop": "dYueWkqB2cVHaWHyu70GeQ_215.6_0_856.jpg",
+     "why": "random",
+     "split": "trichy",
+     "slug": "trichy_bharathidasan_salai",
+     "text": "CAPRSH",
+     "read": true,
+     "above": false,
+     "corner": false,
+     "attached": false,
+     "n_cameras": 1,
+     "cameras": "one",
+     "primary": "detached",
+     "pano_id": "dYueWkqB2cVHaWHyu70GeQ",
+     "heading": 215.6,
+     "pitch": 0,
+     "fov": 90,
+     "box": [
+      113.6,
+      373.8,
+      196.9,
+      441.9
+     ],
+     "candidates": [
+      "w1229049682"
+     ]
+    },
+    {
+     "crop": "Ow8vSVLSX3JMUXjMDVj6qA_21.9_0_2242.jpg",
+     "why": "random",
+     "split": "trichy",
+     "slug": "trichy_bharathidasan_salai",
+     "text": "CASH BACK",
+     "read": true,
+     "above": false,
+     "corner": false,
+     "attached": false,
+     "n_cameras": 1,
+     "cameras": "one",
+     "primary": "detached",
+     "pano_id": "Ow8vSVLSX3JMUXjMDVj6qA",
+     "heading": 21.9,
+     "pitch": 0,
+     "fov": 90,
+     "box": [
+      547.3,
+      440.9,
+      638.3,
+      557.2
+     ],
+     "candidates": [
+      "w1229049699"
+     ]
+    },
+    {
+     "crop": "etV0wr8E-EBWIimz96kNxw_92.9_0_187.jpg",
+     "why": "random",
+     "split": "trichy",
+     "slug": "trichy_bharathidasan_salai",
+     "text": "Ganal",
+     "read": true,
+     "above": false,
+     "corner": false,
+     "attached": false,
+     "n_cameras": 1,
+     "cameras": "one",
+     "primary": "detached",
+     "pano_id": "etV0wr8E-EBWIimz96kNxw",
+     "heading": 92.9,
+     "pitch": 0,
+     "fov": 90,
+     "box": [
+      347.0,
+      298.8,
+      382.6,
+      310.0
+     ],
+     "candidates": [
+      "w1229049694"
+     ]
+    },
+    {
+     "crop": "kWFTP0NKvG_zjGKskGtzrQ_181.7_0_1289.jpg",
+     "why": "random",
+     "split": "trichy",
+     "slug": "trichy_bharathidasan_salai",
+     "text": "NEHOUSE",
+     "read": true,
+     "above": false,
+     "corner": false,
+     "attached": false,
+     "n_cameras": 1,
+     "cameras": "one",
+     "primary": "detached",
+     "pano_id": "kWFTP0NKvG_zjGKskGtzrQ",
+     "heading": 181.7,
+     "pitch": 0,
+     "fov": 90,
+     "box": [
+      72.4,
+      171.5,
+      279.5,
+      256.3
+     ],
+     "candidates": [
+      "w1229050085",
+      "w1229050693"
+     ]
+    },
+    {
+     "crop": "LgTWF9YdzDgBMUH-9kwcdg_216.1_0_1033.jpg",
+     "why": "random",
+     "split": "trichy",
+     "slug": "trichy_bharathidasan_salai",
+     "text": "SALES",
+     "read": true,
+     "above": false,
+     "corner": false,
+     "attached": false,
+     "n_cameras": 1,
+     "cameras": "one",
+     "primary": "detached",
+     "pano_id": "LgTWF9YdzDgBMUH-9kwcdg",
+     "heading": 216.1,
+     "pitch": 0,
+     "fov": 90,
+     "box": [
+      36.1,
+      184.3,
+      332.5,
+      276.7
+     ],
+     "candidates": [
+      "w1229050573",
+      "w1229050106"
+     ]
+    },
+    {
+     "crop": "0oA1ohxVF5w6k5_v0b-BTg_182.7_0_671.jpg",
+     "why": "random",
+     "split": "trichy",
+     "slug": "trichy_bharathidasan_salai",
+     "text": "பல்ஸ்The",
+     "read": true,
+     "above": false,
+     "corner": false,
+     "attached": false,
+     "n_cameras": 1,
+     "cameras": "one",
+     "primary": "detached",
+     "pano_id": "0oA1ohxVF5w6k5_v0b-BTg",
+     "heading": 182.7,
+     "pitch": 0,
+     "fov": 90,
+     "box": [
+      397.2,
+      176.0,
+      640.0,
+      270.2
+     ],
+     "candidates": [
+      "w456124855"
+     ]
+    },
+    {
+     "crop": "EMy3Ci9Iuio65mSNoYr7PA_77.7_0_1835.jpg",
+     "why": "random",
+     "split": "trichy",
+     "slug": "trichy_bharathidasan_salai",
+     "text": "CHINESE",
+     "read": true,
+     "above": false,
+     "corner": false,
+     "attached": false,
+     "n_cameras": 1,
+     "cameras": "one",
+     "primary": "detached",
+     "pano_id": "EMy3Ci9Iuio65mSNoYr7PA",
+     "heading": 77.7,
+     "pitch": 0,
+     "fov": 90,
+     "box": [
+      273.3,
+      284.6,
+      332.7,
+      308.1
+     ],
+     "candidates": [
+      "w1229050520"
+     ]
+    },
+    {
+     "crop": "A3EH-50O-qmhUv2OPwkaFA_251.5_0_950.jpg",
+     "why": "random",
+     "split": "trichy",
+     "slug": "trichy_bharathidasan_salai",
+     "text": "greentrends",
+     "read": true,
+     "above": false,
+     "corner": false,
+     "attached": false,
+     "n_cameras": 3,
+     "cameras": "several",
+     "primary": "detached",
+     "pano_id": "A3EH-50O-qmhUv2OPwkaFA",
+     "heading": 251.5,
+     "pitch": 0,
+     "fov": 90,
+     "box": [
+      21.3,
+      138.7,
+      199.5,
+      202.7
+     ],
+     "candidates": [
+      "w1229050357",
+      "w1229050094",
+      "w1231079354",
+      "w1229050539"
+     ]
+    },
+    {
+     "crop": "yYyg1p7wahy4i7aua_cGIw_76.8_0_2170.jpg",
+     "why": "random",
+     "split": "trichy",
+     "slug": "trichy_bharathidasan_salai",
+     "text": "DrSARJUN DENTISTRY",
+     "read": true,
+     "above": false,
+     "corner": false,
+     "attached": false,
+     "n_cameras": 2,
+     "cameras": "several",
+     "primary": "detached",
+     "pano_id": "yYyg1p7wahy4i7aua_cGIw",
+     "heading": 76.8,
+     "pitch": 0,
+     "fov": 90,
+     "box": [
+      154.7,
+      181.0,
+      389.1,
+      256.4
+     ],
+     "candidates": [
+      "w1229050222",
+      "w1229050564"
+     ]
+    },
+    {
+     "crop": "4K3m3jeTxxNTukZS0ifl2Q_22.9_0_148.jpg",
+     "why": "random",
+     "split": "trichy",
+     "slug": "trichy_bharathidasan_salai",
+     "text": "OMRF",
+     "read": true,
+     "above": false,
+     "corner": false,
+     "attached": false,
+     "n_cameras": 2,
+     "cameras": "several",
+     "primary": "detached",
+     "pano_id": "4K3m3jeTxxNTukZS0ifl2Q",
+     "heading": 22.9,
+     "pitch": 0,
+     "fov": 90,
+     "box": [
+      356.3,
+      241.4,
+      553.3,
+      283.3
+     ],
+     "candidates": [
+      "w1229049694"
+     ]
+    },
+    {
+     "crop": "BstAdFhMd_MbwDVCiZhg7A_40.4_22_334.jpg",
+     "why": "random",
+     "split": "trichy",
+     "slug": "trichy_bharathidasan_salai",
+     "text": "AMARON",
+     "read": true,
+     "above": false,
+     "corner": false,
+     "attached": false,
+     "n_cameras": 2,
+     "cameras": "several",
+     "primary": "detached",
+     "pano_id": "BstAdFhMd_MbwDVCiZhg7A",
+     "heading": 40.4,
+     "pitch": 22,
+     "fov": 90,
+     "box": [
+      368.8,
+      410.4,
+      438.2,
+      436.3
+     ],
+     "candidates": [
+      "w1229050305",
+      "w1231076799",
+      "w1229050462",
+      "w1229050222"
+     ]
+    },
+    {
+     "crop": "YgKSf3xG77CInw3pBq2PiA_91.0_0_2325.jpg",
+     "why": "random",
+     "split": "trichy",
+     "slug": "trichy_bharathidasan_salai",
+     "text": "Exclusive",
+     "read": true,
+     "above": false,
+     "corner": false,
+     "attached": false,
+     "n_cameras": 2,
+     "cameras": "several",
+     "primary": "detached",
+     "pano_id": "YgKSf3xG77CInw3pBq2PiA",
+     "heading": 91.0,
+     "pitch": 0,
+     "fov": 90,
+     "box": [
+      192.1,
+      148.2,
+      304.5,
+      233.4
+     ],
+     "candidates": [
+      "w1229049694"
+     ]
+    },
+    {
+     "crop": "4K3m3jeTxxNTukZS0ifl2Q_92.9_0_157.jpg",
+     "why": "random",
+     "split": "trichy",
+     "slug": "trichy_bharathidasan_salai",
+     "text": "Exclusive",
+     "read": true,
+     "above": false,
+     "corner": false,
+     "attached": false,
+     "n_cameras": 2,
+     "cameras": "several",
+     "primary": "detached",
+     "pano_id": "4K3m3jeTxxNTukZS0ifl2Q",
+     "heading": 92.9,
+     "pitch": 0,
+     "fov": 90,
+     "box": [
+      0.1,
+      224.0,
+      98.0,
+      270.8
+     ],
+     "candidates": [
+      "w1229049694"
+     ]
+    }
+   ],
+   "reserve": [
+    {
+     "crop": "wFlxsQrj1W9JqJDsG2ewHA_215.8_0_705.jpg",
+     "cell": [
+      "attached",
+      "one"
+     ]
+    },
+    {
+     "crop": "bBZycFYWdvL6M891Jl1mHg_220.4_0_407.jpg",
+     "cell": [
+      "attached",
+      "one"
+     ]
+    },
+    {
+     "crop": "XYvf44YX-0WaV4yP5UAtkw_222.7_22_463.jpg",
+     "cell": [
+      "attached",
+      "one"
+     ]
+    },
+    {
+     "crop": "gXLeEKG8JTgNIvxnAUmuMw_40.4_0_271.jpg",
+     "cell": [
+      "detached",
+      "one"
+     ]
+    },
+    {
+     "crop": "hjV-3vjwmCma2w-9yotB3A_86.6_0_240.jpg",
+     "cell": [
+      "detached",
+      "one"
+     ]
+    },
+    {
+     "crop": "YgKSf3xG77CInw3pBq2PiA_21.0_0_2308.jpg",
+     "cell": [
+      "detached",
+      "one"
+     ]
+    },
+    {
+     "crop": "uwC_yyFGGKShGCNQ9sDZHQ_215.8_0_832.jpg",
+     "cell": [
+      "detached",
+      "several"
+     ]
+    },
+    {
+     "crop": "BstAdFhMd_MbwDVCiZhg7A_220.4_0_389.jpg",
+     "cell": [
+      "detached",
+      "several"
+     ]
+    },
+    {
+     "crop": "A3EH-50O-qmhUv2OPwkaFA_216.5_0_913.jpg",
+     "cell": [
+      "detached",
+      "several"
+     ]
+    }
+   ]
+  }
+ }
+}

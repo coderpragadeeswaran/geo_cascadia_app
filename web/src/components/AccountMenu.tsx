@@ -13,6 +13,10 @@ export function AccountMenu({ compact = false, className }: { compact?: boolean;
   const qc = useQueryClient()
   const [busy, setBusy] = useState(false)
   if (!u) return null
+  // D74: a demo session: a "Demo" badge and "Exit demo" instead of the account menu (it is no one's own account)
+  if (u.demo) return <DemoBadge compact={compact} className={className} busy={busy}
+    onExit={async () => { setBusy(true); try { await signOut(qc) } finally { setBusy(false) } }}
+    name={u.role === 'head' ? 'Head office' : u.role === 'zonal' ? `${u.zone_name ?? ''} zone` : `Field · ${u.zone_name ?? ''}`} />
   const rows: [string, string | null | undefined][] = [
     ['Role', u.role_label + (u.title ? ` · ${u.title}` : '')],
     ['Department', u.role === 'field' ? u.department_name : null],
@@ -54,5 +58,17 @@ export function AccountMenu({ compact = false, className }: { compact?: boolean;
         </div>
       </PopoverContent>
     </Popover>
+  )
+}
+
+/** D74: shown in every top bar of a demo session (Explore, the pages, the Field app) */
+function DemoBadge({ compact, className, busy, onExit, name }: { compact: boolean; className?: string; busy: boolean; onExit: () => void; name: string }) {
+  return (
+    <div className={cn('flex shrink-0 items-center gap-2', className)} data-demo-badge>
+      <span className="t-micro rounded-[var(--ns-r-hair)] px-2 py-1" title={`Demo: ${name}, read only. Nothing you do is saved.`}
+        style={{ color: 'var(--ns-bg0)', background: 'var(--ns-sodium)', letterSpacing: '0.12em' }}>Demo</span>
+      {!compact && <span className="t-small ink2 hidden max-w-[190px] truncate xl:inline">{name} · read only</span>}
+      <button className="btn btn-line h-9 px-3" disabled={busy} onClick={onExit}><LogOut /> Exit demo</button>
+    </div>
   )
 }

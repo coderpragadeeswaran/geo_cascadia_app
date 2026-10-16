@@ -21,6 +21,7 @@ import { Minimap } from './Minimap'
 import { PanoPins } from './PanoPins'
 import { Panel } from './Panel'
 import { TopBar } from './TopBar'
+import { RequestCard, RequestController } from './RequestAnalysis'
 
 export function Explore() {
   const page = useUi((s) => s.page)
@@ -47,6 +48,8 @@ export function Explore() {
   return (
     <>
       <OpenRequested />
+      <RequestController />
+      <RequestCard />
       {/* the flashlight guides the pick; once a street is picked, the whole snapped street must be visible */}
       {analyse && !picked && <Flashlight right={right} />}
       {analyse && <CoverageMask picked={picked} />}

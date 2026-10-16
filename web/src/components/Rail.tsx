@@ -1,9 +1,10 @@
 /** The slim left rail (docs/DESIGN.md "App structure"): the map is home (Explore + Analyse are modes of the map); the rail
  *  reaches Review, Under the Hood, Trust and Jobs. Active item = sodium bar. Night / Daylight toggle at the bottom. */
-import { Activity, CircleHelp, ClipboardList, Inbox, ListChecks, Map as MapIcon, Moon, ScrollText, Settings2, ShieldCheck, Sun } from 'lucide-react'
+import { Activity, CircleHelp, ClipboardList, Inbox, ListChecks, Map as MapIcon, MapPinPlus, Moon, ScrollText, Settings2, ShieldCheck, Sun } from 'lucide-react'
 import { useMap } from '@vis.gl/react-google-maps'
 import { useCan, useMe } from '@/api/auth'
 import { useActiveJobs, useReviewRows } from '@/api/queries'
+import { useRequests } from '@/api/requests'
 import { useTour } from '@/components/Tour'
 import { Tip } from '@/components/ui/tooltip'
 import { switchMode } from '@/map/bands'
@@ -13,6 +14,7 @@ const ITEMS: { k: Page; label: string; short: string; Icon: typeof MapIcon; hint
   { k: 'explore', label: 'Explore', short: 'Explore', Icon: MapIcon, hint: 'The map: findings, questions, analyse a street' },
   { k: 'review', label: 'Review', short: 'Review', Icon: Inbox, hint: 'Items waiting for a person to check (A / R / E)' },
   { k: 'workorders', label: 'Work orders', short: 'Orders', Icon: ClipboardList, hint: 'Field checks by department, and the Revenue notice list' },
+  { k: 'requests', label: 'Analysis requests', short: 'Requests', Icon: MapPinPlus, hint: 'Zonal offices ask Head office to analyse a street in their zone' },
   { k: 'hood', label: 'Under the hood', short: 'Hood', Icon: Activity, hint: 'How the pipeline turned photos into findings' },
   { k: 'trust', label: 'Trust', short: 'Trust', Icon: ShieldCheck, hint: 'Measured accuracy, limits and what we dropped' },
   { k: 'jobs', label: 'Jobs', short: 'Jobs', Icon: ListChecks, hint: 'Analyses: pre-computed runs and new streets' },
@@ -30,6 +32,8 @@ export function Rail() {
   const { data: review } = useReviewRows(area)
   const { data: jobs } = useActiveJobs()
   const pending = review?.filter((r) => r.status === 'pending').length ?? 0
+  const reqs = useRequests().data
+  const waiting = can.decide_requests ? reqs?.waiting ?? 0 : 0                    // D74: Head office: requests to decide
   const running = jobs?.jobs.length ?? 0
   return (
     <nav className="surface relative z-50 flex flex-col items-center gap-0.5 py-3" style={{ borderRight: '1px solid var(--ns-line)' }} aria-label="Sections">
@@ -41,7 +45,7 @@ export function Rail() {
       </button>
       {ITEMS.filter(({ k }) => k === 'explore' || can[k as keyof typeof can]).map(({ k, label, short, Icon, hint }) => {
         const on = page === k
-        const badge = k === 'review' && pending ? (pending > 999 ? '999+' : String(pending)) : null
+        const badge = k === 'review' && pending ? (pending > 999 ? '999+' : String(pending)) : k === 'requests' && waiting ? String(waiting) : null
         return (
           <Tip key={k} side="right" label={<><b className="font-semibold">{label}</b><br /><span className="ink2">{hint}</span></>}>
             <button onClick={() => go(k)} aria-current={on ? 'page' : undefined} aria-label={label}

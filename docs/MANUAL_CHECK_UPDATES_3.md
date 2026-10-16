@@ -1,8 +1,7 @@
 # Manual check — updates after the 11 Oct review (test copy)
 
-Covers everything logged in `docs/explainer/08_updates_3.md` on branch **geo-admin** (from polish1), plus D67 (docs only,
-branch `sign-link-v2`):
-- **D67** — sign-link study (no app change, docs only; its entry is on branch `sign-link-v2`)
+Covers everything logged in `docs/explainer/08_updates_3.md` on branch **landing** (from geo-admin; D67's docs now on it too):
+- **D67** — sign-link study (no app change, docs only; since D74 also on branch `landing`)
 - **D68** — Overture coverage score + "fresh run" fix (Overture Places matching later removed)
 - **D69** — sign-in and roles: Head office / Zonal office / Field
 - **D70** — audit log, "Show test activity", top-bar fix (+ the log's own "audit rows marked as test" row, added with D71)
@@ -13,6 +12,8 @@ branch `sign-link-v2`):
 - **D73** — exact city / zone / ward geography (Coimbatore and Trichy wards, Gazette zones), automatic placement and
   routing, the fixed page top bar, the Zonal empty-map fix, strong passwords, the Platform admin's "Add a city" (section K;
   rows in 0, A, E, F, I, J changed for it, marked "changed by D73")
+- **D74** — the landing page, "Try the demo" (read only), the reset → own password, Zonal "Request analysis", the ward
+  border rule, zones in Settings, polish (section L; rows in 0 and A changed for it, marked "changed by D74")
 
 Fill the **Result** column: `OK`, or `PROBLEM: <what you saw>`. Paste the filled file back.
 
@@ -21,8 +22,9 @@ Fill the **Result** column: `OK`, or `PROBLEM: <what you saw>`. Paste the filled
 ## 0. Before you start
 
 1. In `C:\projects - Copy\geo-cascadia-app`, check the branch:
-   `git branch --show-current` → must say **geo-admin** (changed by D73). It contains D68 + D69 (roles) + D70 (audit) +
-   D71 (work orders) + D72 (polish1) + D73 (geo-admin). If an API or `npm run dev` from an earlier session is still
+   `git branch --show-current` → must say **landing** (changed by D74). It contains D67 (docs) + D68 + D69 (roles) + D70
+   (audit) + D71 (work orders) + D72 (polish1) + D73 (geo-admin) + D74 (landing). D74 needs migration 019 (already
+   applied on the test project, with the border data). If an API or `npm run dev` from an earlier session is still
    running, stop it first (Ctrl+C in its terminal), so the app runs the new code: D73 needs the database migration 018
    (already applied on the test project, with the boundaries, placements and demo data loaded) and the new API.
 2. Start the app (two terminals):
@@ -56,6 +58,9 @@ Fill the **Result** column: `OK`, or `PROBLEM: <what you saw>`. Paste the filled
   (not billed to the app). The D72 screenshots used 20 Maps JS map loads (≈ $0.14 list) and no Street View photo,
   Places or Geocoding request. Section K (D73) adds about 10 map loads ≈ $0.07 list and no Street View photo; the D73
   reproduction and screenshots used 24 Maps JS map loads (≈ $0.17 list), 0 Street View, Places or Geocoding.
+  Section L (D74) adds about 8 map loads ≈ $0.06 list and **no** Street View photo (the demo loads none; the landing page
+  loads no Google map at all). The D74 screenshots used 18 Maps JS map loads (≈ $0.13 list), 0 Street View, Places or
+  Geocoding requests.
 - **OpenStreetMap / OpenCity (free public servers):** K19 ("Add a city") asks them for one city; nothing is billed.
 - **Amazon Nova:** $0. Nothing in this check calls the cloud model (no new analysis is started).
 - **EC2:** $0. Everything runs on the laptop; the AWS server is not used.
@@ -66,7 +71,7 @@ Fill the **Result** column: `OK`, or `PROBLEM: <what you saw>`. Paste the filled
 
 | # | Do | Expected | Result |
 |---|---|---|---|
-| A1 | Open the app signed out | Sign-in page in the dark Night Survey style; nothing else visible | |
+| A1 | Open the app signed out (changed by D74) | The landing page (L1); **Sign in** at the top right opens the sign-in panel | |
 | A2 | Sign in with a **wrong password** for `north.zonal`, 3 times | "That user name and password don't match." each time; no crash (after 5 wrong tries in 15 min: "Too many failed sign-ins. Try again in N minutes.") | |
 | A3 | Sign in as **coimbatore.commissioner** (changed by D72) | Top right: a **CC** badge + **Coimbatore Commissioner (demo)**; click it: a panel with the name, `coimbatore.commissioner`, Role "Head office · Commissioner", Zone "Whole corporation", Corporation "Coimbatore City Municipal Corporation", **Sign out** | |
 | A4 | As coimbatore.commissioner, look at the rail (changed by D72) | Explore, Review, Orders, Hood, Trust, **Jobs**, **Settings**, **Audit**; at the bottom Tour and Daylight only (no initials / sign-out item) | |
@@ -294,6 +299,62 @@ log like any action. K19 adds a real corporation: do it only for a city that is 
 | K22 | Sign in as **salem.commissioner** (its temporary password from the local file) | "**Choose your own password**": temporary password, new password twice, the rule; nothing else opens until it is saved (the map of Salem then shows no outline: Analyse stays off there) | |
 | K23 | Open `data\boundaries\README.md` and `data\boundaries\coimbatore\README.md` | Source, URL, date and licence ("Public Domain per OpenCity, source Esri India Living Atlas; licence to be confirmed"); the five checks with Coimbatore all pass, Madurai's overlap of 141 m² | |
 | K24 | Ward 29 → What stands out → Download report → **Excel** | A sheet "**By zone and ward**": North / all wards 373 …, North / Ward 29 373 …, North / Ward 30 0 … | |
+
+---
+
+## L. Landing page, demo, Zonal requests, the border rule, zones, polish (D74)
+
+Normal Chrome window (1366 × 768) unless a row says phone (DevTools → toggle device → 390 × 844). Steps marked (changes
+data) create or change records; they are written to the audit log like any action. Sign in through **Sign in** at the top
+right of the landing page.
+
+| # | Do | Expected | Result |
+|---|---|---|---|
+| L1 | Open `http://localhost:5173` signed out | A landing page, not the sign-in form: GEO·CASCADIA, "Street View → verified building, streetlight and sign records for city corporations", six numbers **373 · 22 · 54 · 11 · 168 · 221**, a drawing of Ward 29 (dashed sodium outline, coloured buildings, indigo dark stretches) with a key, "How it works" in six steps, the Data credits (Google, OpenStreetMap, Overture, OpenCity) and "registers are synthetic" | |
+| L2 | Compare L1's numbers with `http://localhost:8000/public/showcase` | The same six values (they come from the API) | |
+| L3 | Top bar → **தமிழ்** | "Tamil coming soon" for a moment; the page stays in English | |
+| L4 | Top bar → the sun / moon button | Daylight / Night; the page stays readable | |
+| L5 | Top right → **Sign in** | A panel over the drawing (top right) with User name, Password, Sign in; × or Esc closes it. Sign in as coimbatore.commissioner works as before | |
+| L6 | Phone (390 × 844): the landing page, scroll to the bottom | Drawing on top, numbers in 3 columns, full-width buttons, the six steps as a list, credits; nothing cut off, no sideways scroll | |
+| L7 | Signed out → **Try the demo** | A panel "Try the demo": "The real app on Ward 29, read only: nothing you do is saved, and no Street View photo is loaded." and three choices: Head office · Zonal office · North · Field · North | |
+| L8 | Choose **Head office** | The app opens on Explore (Ward 29, Coimbatore) with an orange **DEMO** badge, "Head office · read only" and **Exit demo** at the top right (no account menu); the rail as for Head office | |
+| L9 | In the Head office demo: Settings → any **Switch off** | Message "**Demo mode — changes are not saved.**" (no number like 403); nothing changes | |
+| L10 | Head office demo: Review → any item; Explore → open a building | The photo box says "Street View photos aren’t loaded in the demo. Sign in to see the evidence photo."; no **Live 360°** button | |
+| L11 | Head office demo: **Analyse** → click a street | "Demo mode — changes are not saved." in the Analyse card; no street is looked up on Google | |
+| L12 | **Exit demo** | Back on the landing page | |
+| L13 | Try the demo → **Zonal office · North** → **Request analysis** → click Ganapathy - Avarampalayam Road → **Send to Head office** | The card shows the street and "Ward 29 · North zone"; Send says "Demo mode — changes are not saved." | |
+| L14 | Phone: Try the demo → **Field · North** → open "8th Street, Ganapathy" | "My work" with the DEMO badge and **Exit demo** in the header; step 1 shows the no-photo message instead of the photo | |
+| L15 | As coimbatore.commissioner → Audit → Action = **Demo session** | One row per demo you started ("coimbatore.commissioner started a demo session (read only, Head office view)", "north.zonal … Zonal office (North) view" …); **no** "refused" rows for L9–L13 and no sign-out rows from the demo | |
+| L16 | (changes data) As coimbatore.commissioner → Settings → Users → **Reset password** of a user you made (not a demo account), e.g. a new Field user from J13 | A popover with the password rule; a weak one is refused in red; a strong one → "New password set for …; they choose their own password the next time they sign in." | |
+| L17 | Sign in as that user with the reset password | "**Choose your own password**" before anything else; after saving, the app opens normally | |
+| L18 | Settings → **Reset password** of North Bill Collector 1 (demo) (just open it, Cancel) | It says it is a demo account and is never asked to change its password | |
+| L19 | Sign in as **north.zonal** → top bar **Request analysis** | Instruction "Click the street you want analysed. It must be inside your zone."; crosshair cursor | |
+| L20 | Click a street outside North zone (e.g. near Gandhipuram, south of the zone outline) | "**This street is outside North zone. Its own zone office, or Head office, can ask for it.**" | |
+| L21 | (changes data) Click Sakthi Main Road (inside Ward 29), add a note, **Send to Head office** | "Sent to Head office · AR-000N"; Esc / × closes; rail → **Analysis requests** lists it as **Requested** | |
+| L22 | Sign in as **coimbatore.commissioner** | The rail item **Requests** carries a badge with the number waiting (1 after L21) | |
+| L23 | Rail → **Analysis requests** | Tiles All / Waiting / Approved / Declined / Done; L21's request with the note, "Requested by North Zone AC (demo)"; also AR-0001 and AR-0005 (Ganapathy - Avarampalayam Road, approved during the build) | |
+| L24 | (changes data) On L21's request: **Approve** | Status Approved; buttons **Open in Analyse** and **Mark done**; the badge goes away; Jobs shows no new analysis | |
+| L25 | **Open in Analyse** | Explore in Analyse mode, centred on that street; nothing is started until you click and confirm as usual (don't, to spend nothing) | |
+| L26 | (changes data) Back on Analysis requests → **Mark done** | Status Done, "done by Coimbatore Commissioner (demo)"; as north.zonal the request shows Done | |
+| L27 | Audit → Action = "Analysis request" / "Analysis request: decision" / "Analysis request: done" | Plain rows for L21, L24, L26 | |
+| L28 | As **trichy.commissioner** → Analysis requests | None of Coimbatore's requests | |
+| L29 | As **north.zonal** → Orders → tile **No person** → **WO-N-0011** | Ward "Ward 30 · placed there; a person confirms it (below)"; Routing "**Needs a person.** On the Ward 29 / Ward 30 border — confirm ward: it lies within 15 m of the ward border…"; Next step box "On the Ward 29 / Ward 30 border — confirm ward" with buttons **Ward 29** and **Ward 30** | |
+| L30 | (changes data) Click **Ward 30** | The box goes; Ward "Ward 30 · confirmed by North Zone AC (demo), …"; Routing "Needs a person. Nobody in North zone covers Ward 30 for Engineering – Electrical…" (nobody covers it); timeline "ward confirmed"; Audit row "north.zonal confirmed Ward 30 for: …" | |
+| L31 | Orders → **WO-N-0007** (gap60-001, Sathy Main Road) | Still Assigned to North Electrical 1 (demo): an order that already had a person keeps it | |
+| L32 | As coimbatore.commissioner → Explore → **What stands out** → By zone and ward | The ward rows unchanged (**Ward 29 · North 373 · 22 · 54 · 10**, **Ward 30 · North 0 · 0 · 0 · 1**) and the line "**81 findings need a person to confirm their ward**: 58 lie close to another ward and 23 have an approximate position (read from a sign)…" | |
+| L33 | Settings → **Zones** | North / East / South / West / Central zone with their number of areas, a pencil each, "Unassigned … kept", **Add a zone** | |
+| L34 | (changes data, optional) Add "Test zone", rename it, then put it back by renaming to something you will recognise | "Added Test zone zone…", "Renamed: … zone."; adding "North" again → "There is already a zone called North."; Audit rows "added the zone …", "renamed a zone to … (was …)" | |
+| L35 | Settings → **Areas and zones** | No "Unassigned · N" badge while every area has a zone; move one area to "Unassigned" (changes data) → the badge "Unassigned · 1" and "no zone yet" on its row; move it back | |
+| L36 | Settings, Night and Daylight: read the whole page | No file name, no `.json`, no "bcrypt", no zone id like `ccmc_north` | |
+| L37 | As north.zonal: rail, then `#/hood` and `#/trust` | No Hood / Trust on the rail; both addresses: "This page is for Head office." + Back to the map | |
+| L38 | Tour (?) as north.zonal, then as coimbatore.commissioner | "1 of 5" and "1 of 8" | |
+| L39 | Under the Hood → **Compare all 7** → scroll to the bars | Area names readable on up to two lines (e.g. "Unnamed road between Bharathiar Road and Sankara…"), nothing spilling out of a box | |
+| L40 | Under the Hood, Ward 29, every section | No text outside its box or over a bar | |
+| L41 | Open any drop-down on Settings, Orders, Audit and Analysis requests, in Night and in Daylight | The list readable in both | |
+| L42 | Ward 29 → Download report → **PDF** | 20 pages; page 1 "At a glance" leads with 373 · 22 · 54 · 11 · 221 · 131 and the "373 checked · about 770 visible…" line; "By zone and ward" on page 5 | |
+| L43 | `git show landing:docs/explainer/08_updates_3.md` → the D67 entry, and `studies\sign-link-v2\` | D67 is on this branch (first entry), the study folder exists | |
+| L44 | Open `docs\explainer\09_plain_words_updates.md` | Plain words, a Ward 29 example per part, the data source and who owns an error; "Still to do" A / B / C | |
+| L45 | `git status` / `git ls-files just.txt` | `just.txt` is gone and never committed; `.gitignore` lists `.env*`, `*.local.json`, `just.txt` | |
 
 ---
 

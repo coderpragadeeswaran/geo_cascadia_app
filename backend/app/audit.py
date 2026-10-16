@@ -35,6 +35,13 @@ SECRET_KEY = re.compile(r"pass|token|secret|cookie|session|owner|api_?key|author
 ACTIONS = {
     ("POST", "/auth/login"): ("auth.login", None, None),
     ("POST", "/auth/logout"): ("auth.logout", None, None),
+    ("POST", "/auth/demo"): ("auth.demo", None, None),               # D74: a demo session's one row
+    ("POST", "/requests"): ("request.create", "analysis_request", None),
+    ("POST", "/requests/{rid}/decide"): ("request.decide", "analysis_request", "rid"),
+    ("POST", "/requests/{rid}/done"): ("request.done", "analysis_request", "rid"),
+    ("POST", "/org/zones"): ("settings.zone_add", "zone", None),
+    ("PATCH", "/org/zones/{zone_id}"): ("settings.zone_rename", "zone", "zone_id"),
+    ("POST", "/workorders/{wid}/ward"): ("workorder.ward", "work_order", "wid"),
     ("POST", "/audit/open"): ("object.open", None, None),            # object from the body (the handler notes it)
     ("PATCH", "/review/{item_id}"): ("review.decide", "review_item", "item_id"),
     ("POST", "/review/{item_id}/undo"): ("review.undo", "review_item", "item_id"),
@@ -96,6 +103,9 @@ VERB = {
     "access": "tried to",
     "settings.user_wards": "set the wards of the user", "auth.password": "changed their password",
     "platform.list": "listed the corporations", "platform.add_city": "added the city",
+    "auth.demo": "started a demo session (read only)", "request.create": "requested an analysis of",
+    "request.done": "marked done the analysis request for", "settings.zone_add": "added a zone",
+    "settings.zone_rename": "renamed a zone", "workorder.ward": "confirmed the ward of",
 }
 ACTION_LABEL = {
     "auth.login": "Sign-in", "auth.logout": "Sign-out", "auth.session_expired": "Session expired",
@@ -116,6 +126,9 @@ ACTION_LABEL = {
     "workorder.notices_export": "Notices: download",
     "settings.user_wards": "Settings: a Field user's wards", "auth.password": "Password change",
     "platform.list": "Platform: list corporations", "platform.add_city": "Platform: add a city",
+    "auth.demo": "Demo session", "request.create": "Analysis request", "request.decide": "Analysis request: decision",
+    "request.done": "Analysis request: done", "settings.zone_add": "Settings: zone added",
+    "settings.zone_rename": "Settings: zone renamed", "workorder.ward": "Work order: ward confirmed",
 }
 DECISION = {"approve": "approved", "reject": "rejected", "appeal": "sent back"}
 # what a refused request was trying to do (route -> plain words); anything else is named by its method + route
@@ -434,6 +447,8 @@ def build_event(scope, code):
     p = extra.pop("who", None) or st.get("principal")
     if p is not None and getattr(p, "role", None) == "offline":
         return None                                              # database down: nobody is signed in, nothing to write
+    if getattr(p, "demo", False) and (spec or (None,))[0] != "auth.demo":
+        return None                                              # D74: a demo session is logged once, when it starts
     if spec is None:
         if code != 403 or p is None:
             return None
@@ -573,6 +588,17 @@ def sentence(r):
         target = f"{d['zone_name']} zone" if d.get("zone_name") else target
     elif a == "audit.mark_test":
         verb = f"marked {d.get('rows_marked', '?')} audit rows as test (trigger paused for one statement)"
+        target = ""
+    elif a == "auth.demo":
+        verb = f"started a demo session (read only, {d['view']} view)" if d.get("view") else VERB[a]
+    elif a == "request.decide":
+        verb = {"approved": "approved the analysis request for", "declined": "declined the analysis request for"}.get(
+            d.get("decision"), "decided on the analysis request for")
+    elif a == "workorder.ward":
+        verb = f"confirmed {d['ward']} for" if d.get("ward") else VERB[a]
+    elif a in ("settings.zone_add", "settings.zone_rename") and d.get("zone_name"):
+        verb = (f"renamed a zone to {d['zone_name']}" + (f" (was {d['from_name']})" if d.get("from_name") else "")
+                if a == "settings.zone_rename" else f"added the zone {d['zone_name']}")
         target = ""
     elif a == "settings.user_change":
         verb = f"changed the user ({', '.join(d.get('changed') or []) or 'no change'})"

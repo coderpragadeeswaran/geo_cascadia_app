@@ -7,7 +7,8 @@ from typing import List, Optional
 from fastapi import APIRouter, HTTPException, Request, Response
 from pydantic import BaseModel, Field
 
-from . import audit, auth
+from . import audit, auth, autoroute
+from .placement import BORDER_M
 
 router = APIRouter()
 USERNAME = re.compile(r"^[a-z0-9][a-z0-9._-]{1,39}$")
@@ -90,6 +91,45 @@ def _audit_who(request, pool, user_id, inactive=False):
     audit.note(request, who=auth.principal_from(r, request.app.state.org), **({"account": "switched off"} if inactive else {}))
 
 
+class DemoIn(BaseModel):
+    role: str = Field(max_length=10, description="head | zonal | field")
+
+
+DEMO_VIEW = {"head": "Head office", "zonal": "Zonal office (North)", "field": "Field (North)"}
+
+
+@router.post("/auth/demo", tags=["auth"])
+def demo(body: DemoIn, request: Request, response: Response):
+    """D74: "Try the demo" on the landing page: a READ-ONLY session as the demo account of that role, on Ward 29 (Head
+    office: Coimbatore; Zonal office and Field: North zone). Every change answers "Demo mode — changes are not saved.";
+    nothing the session does is written to the audit log except this one "demo session" row; no Street View photo is
+    asked for. 2 hours; at most auth.DEMO_MAX demo sessions per address in 15 minutes."""
+    pool = _pool(request)
+    app = request.app
+    if body.role not in auth.DEMO_ACCOUNTS:
+        raise HTTPException(422, "Choose a demo: Head office, Zonal office or Field.")
+    key = f"ip:{request.client.host if request.client else '?'}"
+    wait = app.state.demolimit.wait_s(key)
+    if wait > 0:
+        audit.skip(request)
+        raise HTTPException(429, detail=f"Too many demo sessions from this address. Try again in {max(1, round(wait / 60))} "
+                                        f"minute{'' if round(wait / 60) <= 1 else 's'}.")
+    with pool.connection() as c:
+        row = c.execute("select id, active, must_change_password from users where username = %s",
+                        (auth.DEMO_ACCOUNTS[body.role],)).fetchone()
+    if not row or not row[1] or row[2]:
+        audit.skip(request)
+        raise HTTPException(503, "The demo isn't available right now. Try again later.")
+    app.state.demolimit.fail(key)
+    token = app.state.sessions.create(pool, row[0], app.state.org, demo=True)
+    response.set_cookie(auth.COOKIE, token, max_age=auth.DEMO_HOURS * 3600, httponly=True, samesite="lax",
+                        secure=request.url.scheme == "https", path="/")
+    app.state.org.ensure(pool)
+    p = app.state.sessions.lookup(pool, app.state.org, token)
+    audit.note(request, who=p, view=DEMO_VIEW[body.role], demo=True)
+    return {"offline": False, "signed_in": True, "user": p.public(), "can": can(p), "demo": True}
+
+
 @router.post("/auth/logout", tags=["auth"])
 def logout(request: Request, response: Response):
     token = request.cookies.get(auth.COOKIE)
@@ -112,7 +152,7 @@ def me(request: Request):
     if p.role == "offline":
         return {"offline": True, "signed_in": False, "user": None, "can": can(p)}
     return {"offline": False, "signed_in": True, "user": p.public(), "can": can(p),
-            "expires_at": p.expires_at}
+            "expires_at": p.expires_at, "demo": p.demo}
 
 
 def can(p):
@@ -131,7 +171,9 @@ def can(p):
             "route_workorders": r == "head", "assign_workorders": r == "zonal",
             # geo-admin: a zonal office opens Settings for its own Field staff (wards, department); the Platform admin
             # has only its own page (corporations, Add a city)
-            "field_staff": r in ("head", "zonal"), "platform": r == "platform"} | (
+            "field_staff": r in ("head", "zonal"), "platform": r == "platform",
+            # D74: Zonal "Request analysis" (its zone) -> Head office approves / declines, marks done
+            "requests": r in ("head", "zonal"), "request_analysis": r == "zonal", "decide_requests": r == "head"} | (
             {"settings": True} if r == "zonal" else {})
 
 
@@ -196,6 +238,67 @@ def frame(request: Request):
         out.update({"kind": "corporation", "zone_name": None, "box": out["city_box"] or ext, "zone_outline": None,
                     "areas": len(mine), "empty": not mine})
     return out
+
+
+class ZoneIn(BaseModel):
+    name: str = Field(min_length=1, max_length=40)
+
+
+def _zone_name(name):
+    n = " ".join((name or "").split())
+    if not n or len(n) > 40:
+        raise HTTPException(422, "A zone name has 1 to 40 characters.")
+    if n.lower().endswith(" zone"):
+        n = n[:-5].strip()                                  # "East zone" -> "East" (the app adds "zone")
+    if n.lower() == "unassigned":
+        raise HTTPException(422, "“Unassigned” is kept for areas with no zone yet. Choose another name.")
+    return n
+
+
+@router.post("/org/zones", tags=["org"], status_code=201)
+def add_zone(body: ZoneIn, request: Request):
+    """D74: Head office adds a zone to its corporation (no outline: areas are assigned to it by hand in Settings)"""
+    p = auth.need_principal(request)
+    pool = _pool(request)
+    o = request.app.state.org
+    o.load(pool)
+    name = _zone_name(body.name)
+    mine = [z for z in o.zones.values() if z["corporation_id"] == p.corporation_id]
+    if any(z["name"].lower() == name.lower() for z in mine):
+        raise HTTPException(409, f"There is already a zone called {name}.")
+    base = re.sub(r"[^a-z0-9]+", "_", name.lower()).strip("_") or "zone"
+    zid, k = f"{p.corporation_id}_{base}", 2
+    while zid in o.zones:
+        zid, k = f"{p.corporation_id}_{base}_{k}", k + 1
+    with pool.connection() as c:
+        ordv = c.execute("select coalesce(max(ord), 0) + 1 from zones where corporation_id = %s and name <> 'Unassigned'",
+                         (p.corporation_id,)).fetchone()[0]
+        c.execute("insert into zones (id, corporation_id, name, ord) values (%s, %s, %s, %s)", (zid, p.corporation_id, name, ordv))
+    o.load(pool)
+    audit.note(request, object_id=zid, zone_name=name)
+    return {"offline": False, "id": zid, "name": name}
+
+
+@router.patch("/org/zones/{zone_id}", tags=["org"])
+def rename_zone(zone_id: str, body: ZoneIn, request: Request):
+    """D74: Head office renames a zone of its corporation ("Unassigned" keeps its name). Work orders keep their numbers."""
+    p = auth.need_principal(request)
+    pool = _pool(request)
+    o = request.app.state.org
+    o.load(pool)
+    z = o.zones.get(zone_id)
+    if not z or z["corporation_id"] != p.corporation_id:
+        raise HTTPException(404, "That zone is not in your corporation.")
+    if z["name"] == "Unassigned":
+        raise HTTPException(422, "“Unassigned” is kept for areas with no zone yet; it can't be renamed.")
+    name = _zone_name(body.name)
+    if any(x["name"].lower() == name.lower() and x["id"] != zone_id for x in o.zones.values() if x["corporation_id"] == p.corporation_id):
+        raise HTTPException(409, f"There is already a zone called {name}.")
+    with pool.connection() as c:
+        c.execute("update zones set name = %s where id = %s", (name, zone_id))
+    o.load(pool)
+    audit.note(request, zone_name=name, from_name=z["name"])
+    return {"offline": False, "id": zone_id, "name": name}
 
 
 class AreaZoneIn(BaseModel):
@@ -278,6 +381,7 @@ def users(request: Request):
             "zone_name": p.zone_name if p.role == "zonal" else None, "password_rule": auth.PASSWORD_RULE,
             "departments": [{"id": d, "name": auth.DEPARTMENT_NAME[d]} for d in DEPARTMENTS],
             "users": [{**dict(zip(USER_COLS.split(", "), r)), "role_label": auth.ROLE_LABEL[r[4]],
+                       "demo_account": r[1] in auth.DEMO_ACCOUNTS.values(),          # D74: "Try the demo" signs in as it
                        "zone_name": (o.zones.get(r[5]) or {}).get("name"),
                        "department_name": auth.DEPARTMENT_NAME.get(r[7]), "wards": wards.get(r[0], [])} for r in rows]}
 
@@ -352,11 +456,14 @@ def update_user(user_id: int, body: UserPatch, request: Request):
             raise HTTPException(422, bad)
     with pool.connection() as c:
         row = c.execute("select role, corporation_id, username, zone_id from users where id = %s", (user_id,)).fetchone()
+        # D74: a password Head office sets for someone else is temporary: they choose their own at the next sign-in
+        # (demo accounts are never flagged: the demo signs in as them)
+        flag = bool(body.password) and bool(row) and user_id != p.id and row[2] not in auth.DEMO_ACCOUNTS.values()
         if row:
             changed = ([("switched off" if body.active is False else "switched on")] if body.active is not None else []) + \
                       ([f"zone {(o.zones.get(body.zone_id) or {}).get('name', body.zone_id)}"] if body.zone_id is not None else []) + \
                       ([f"department {auth.DEPARTMENT_NAME.get(body.department, body.department)}"] if body.department is not None else []) + \
-                      (["new password"] if body.password else [])
+                      (["new password" + (" (to change at the next sign-in)" if flag else "")] if body.password else [])
             audit.note(request, target_user=row[2], changed=changed)          # D70: what changed, never the password
         if not row or row[1] != p.corporation_id:
             raise HTTPException(404, "That user is not in your corporation.")
@@ -375,13 +482,14 @@ def update_user(user_id: int, body: UserPatch, request: Request):
         if body.active is not None:
             c.execute("update users set active = %s where id = %s", (body.active, user_id))
         if body.password:
-            c.execute("update users set password_hash = %s where id = %s", (auth.hash_password(body.password), user_id))
+            c.execute("update users set password_hash = %s, must_change_password = %s where id = %s",
+                      (auth.hash_password(body.password), flag, user_id))
         if body.zone_id is not None and body.zone_id != row[3]:          # geo-admin: wards belong to a zone
             c.execute("delete from user_wards where user_id = %s and ward_id not in (select id from wards where zone_id = %s)",
                       (user_id, body.zone_id))
         c.execute("delete from sessions where user_id = %s", (user_id,))
     request.app.state.sessions.forget(user_id=user_id)
-    return {"offline": False, "id": user_id}
+    return {"offline": False, "id": user_id, "must_change_password": flag if body.password else None}
 
 
 # ------------------------------------------------------------------------------------------------ geo-admin: wards
@@ -483,16 +591,23 @@ def area_wards(slug: str, request: Request):
 
 def ward_counts(c, o, slug, p=None):
     rows = c.execute("""select p.object_type, p.object_id, p.ward_id, w.number, p.zone_id, p.rule, p.share,
+                               p.border_ward_id, bw.number, p.approximate,
                                case p.object_type
                                  when 'building' then (select b.match_status from buildings b join areas a on a.id = b.area_id
                                                        where a.slug = p.area_slug and b.id = p.object_id)
                                  when 'asset' then (select s.register_status from assets s join areas a on a.id = s.area_id
                                                     where a.slug = p.area_slug and s.id = p.object_id) end
-                        from placements p left join wards w on w.id = p.ward_id where p.area_slug = %s""", (slug,)).fetchall()
+                        from placements p left join wards w on w.id = p.ward_id left join wards bw on bw.id = p.border_ward_id
+                        where p.area_slug = %s""", (slug,)).fetchall()
     az = c.execute("select zone_id, rule, share from area_zones where area_slug = %s", (slug,)).fetchone()
     objects, by_ward, by_zone, rules = {}, {}, {}, {}
-    for t, oid, wid, num, zid, rule, share, status in rows:
-        objects[f"{t}:{oid}"] = {"ward": wid, "number": num, "rule": rule, **({"share": round(share, 3)} if share is not None else {})}
+    confirm = {"border": 0, "approximate": 0, "text": f"within {BORDER_M:g} m of another ward, or an approximate position"}
+    for t, oid, wid, num, zid, rule, share, bwid, bnum, approx, status in rows:
+        conf = autoroute.confirm_of(wid, num, bwid, bnum, approx)            # D74: the ward border rule
+        if conf:
+            confirm[conf["kind"]] += 1
+        objects[f"{t}:{oid}"] = {"ward": wid, "number": num, "rule": rule, **({"share": round(share, 3)} if share is not None else {}),
+                                 **({"confirm": conf["text"]} if conf else {})}
         rules[rule] = rules.get(rule, 0) + 1
         for key, bucket, label in ((wid, by_ward, f"Ward {num}" if num else "No ward"),
                                    (zid, by_zone, (o.zones.get(zid) or {}).get("name") or "No zone")):
@@ -512,7 +627,7 @@ def ward_counts(c, o, slug, p=None):
             else:
                 d["businesses"] += 1
     order = lambda d: (d["id"] is None, d.get("number") or 0, d["name"])   # noqa: E731
-    return {"offline": False, "area": slug, "objects": objects, "rules": rules,
+    return {"offline": False, "area": slug, "objects": objects, "rules": rules, "confirm_ward": confirm,
             "by_ward": sorted(by_ward.values(), key=order), "by_zone": sorted(by_zone.values(), key=order),
             "area_zone": ({"zone_id": az[0], "zone_name": (o.zones.get(az[0]) or {}).get("name"), "rule": az[1],
                            "share": min(1.0, az[2]) if az[2] is not None else None} if az else None)}
