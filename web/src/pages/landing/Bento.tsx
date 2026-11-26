@@ -8,10 +8,11 @@ import { type Key, useT } from './strings'
 export function Bento() {
   const t = useT()
   return (
-    <section className="py-16 md:py-24" style={{ borderTop: '1px solid var(--ns-line)', background: 'var(--ns-bg1)' }} aria-labelledby="lp-caps">
+    <section id="features" className="py-16 md:py-24" style={{ borderTop: '1px solid var(--ns-line)', background: 'var(--ns-bg1)' }} aria-labelledby="lp-caps">
       <div className="lp-wrap">
-        <p className="t-micro" style={{ color: 'var(--ns-sodium)' }}>{t('c.eyebrow')}</p>
+        <p className="lp-eyebrow">{t('c.eyebrow')}</p>
         <h2 id="lp-caps" className="lp-h2 mt-3">{t('c.title')}</h2>
+        <p className="lp-lead mt-4 max-w-[640px]">{t('c.sub')}</p>
         <div className="mt-10 grid gap-4 md:grid-cols-2 lg:grid-cols-3">
           <Tile k="app" Icon={Smartphone} className="md:col-span-2" art={<AppArt />} />
           <Tile k="gis" Icon={Layers} art={<GisArt />} />
@@ -35,7 +36,7 @@ function Tile({ k, Icon, art, className = '' }: { k: string; Icon: typeof Camera
         <Icon className="mt-[3px] size-5 shrink-0" style={{ color: 'var(--ns-sodium)' }} aria-hidden />
         <span className="min-w-0">
           <span className="block text-[19px] font-[620] leading-snug" style={{ fontStretch: '88%', color: 'var(--ns-ink)' }}>{t(`c.${k}.t` as Key)}</span>
-          <span className="t-small ink2 mt-1.5 block">{t(`c.${k}.d` as Key)}</span>
+          <span className="lp-body ink2 mt-1.5 block">{t(`c.${k}.d` as Key)}</span>
         </span>
       </span>
     </button>

@@ -1,14 +1,19 @@
-/** D77: the hero. Left: the product promise for any corporation. Behind: our own street and building lines drawing in
- *  (GET /public/showcase drawing — no Google tiles). Right: ONE device with three role tabs (Commissioner · Zonal Officer
- *  · Field Officer): each the role's REAL screen (captured by tools/capture_landing_shots.mjs from the demo accounts),
- *  its job in one line, three things it can do and "Try as <role>" (a read-only demo, refused writes on the API).
+/** D77 → D78: the hero. Left: the product promise for any corporation. Behind: our own street and building lines drawing
+ *  in (GET /public/showcase drawing — no Google tiles). Right: ONE device with three role tabs (Commissioner · Zonal
+ *  Officer · Field Officer). D78: each tab shows a large mini-screen built in code with the role's one key moment from
+ *  real data (MiniScreens.tsx) instead of a tiny screenshot; "See the real screen" opens the real screenshot (captured
+ *  by tools/capture_landing_shots.mjs) in a zoomable lightbox. Then its job, three things it can do and "Try as <role>"
+ *  (a read-only demo, refused writes on the API; a failure says so with "Try again").
  *  The tabs advance every 6 s until the visitor hovers, focuses, taps or swipes; then they stay where the visitor put
- *  them. No auto-advance with reduced motion. Arrow keys / Home / End move between tabs. */
-import { ArrowRight, Check, Loader2 } from 'lucide-react'
+ *  them. No auto-advance with reduced motion. Arrow keys / Home / End move between tabs; a swipe on the frame too. */
+import { ArrowRight, Check, Expand, Loader2 } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { DemoRole } from '@/api/auth'
 import { useUi } from '@/store/ui'
-import { projector, type Showcase, useReducedMotion, useTryDemo } from './data'
+import { projector, type Showcase, type Story, useReducedMotion, useTryDemo } from './data'
+import { DemoFailNote } from './DemoFailNote'
+import { Lightbox } from './Lightbox'
+import { MiniField, MiniHead, MiniZonal } from './MiniScreens'
 import { type Key, useT } from './strings'
 
 const ROLES: DemoRole[] = ['head', 'zonal', 'field']
@@ -17,7 +22,7 @@ const STEP_MS = 6000
 const SHOT = { head: { w: 1366, h: 768 }, zonal: { w: 1366, h: 768 }, field: { w: 585, h: 1266 } } as const
 const shotUrl = (role: DemoRole, mode: string) => `/landing/${role}-${mode === 'daylight' ? 'day' : 'night'}.webp`
 
-export function Hero({ sc }: { sc?: Showcase }) {
+export function Hero({ sc, st }: { sc?: Showcase; st?: Story }) {
   const t = useT()
   return (
     <section className="relative isolate" aria-labelledby="lp-title">
@@ -28,12 +33,15 @@ export function Hero({ sc }: { sc?: Showcase }) {
           <h1 id="lp-title" className="lp-h1 mt-4">
             {t('hero.title1')}<span className="block" style={{ color: 'var(--ns-sodium)' }}>{t('hero.title2')}</span>
           </h1>
-          <p className="t-body ink2 mt-5 max-w-[520px] md:text-[19px] md:leading-[1.5]">{t('hero.sub')}</p>
-          <p className="t-small ink3 mt-7 hidden items-center gap-2 lg:flex">
+          <p className="lp-lead mt-5 max-w-[520px]">{t('hero.sub')}</p>
+          <p className="t-small ink2 mt-7 hidden items-center gap-2 lg:flex">
             <ArrowRight className="size-4 shrink-0" style={{ color: 'var(--ns-sodium)' }} aria-hidden />{t('hero.pick')}
           </p>
+          <a href="#how" className="lp-scrollcue mt-8 max-lg:hidden" onClick={(e) => { e.preventDefault(); document.getElementById('how')?.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }) }}>
+            <span className="lp-scrollcue-mouse" aria-hidden><i /></span>{t('hero.scroll')}
+          </a>
         </div>
-        <RoleShowcase />
+        <RoleShowcase sc={sc} st={st} />
       </div>
     </section>
   )
@@ -77,7 +85,7 @@ function CityLines({ sc }: { sc?: Showcase }) {
   )
 }
 
-function RoleShowcase() {
+function RoleShowcase({ sc, st }: { sc?: Showcase; st?: Story }) {
   const t = useT()
   const mode = useUi((s) => s.mode)
   const reduced = useReducedMotion()
@@ -87,7 +95,8 @@ function RoleShowcase() {
   const box = useRef<HTMLDivElement>(null)
   const tabs = useRef<(HTMLButtonElement | null)[]>([])
   const touch = useRef<{ x: number; y: number } | null>(null)
-  const { go, busy, err } = useTryDemo()
+  const { go, busy, fail, clear } = useTryDemo()
+  const [shot, setShot] = useState<DemoRole | null>(null)
   const running = auto && !reduced && visible
 
   // advance every STEP_MS while running; the progress bar on the tab shows the time left
@@ -145,19 +154,21 @@ function RoleShowcase() {
         ))}
       </div>
 
-      <div className="lp-stage mt-4 max-md:aspect-[10/9]" onTouchStart={onTouchStart} onTouchEnd={onTouchEnd}>
+      <div className="lp-stage mt-4" onTouchStart={onTouchStart} onTouchEnd={onTouchEnd}>
         {ROLES.map((r, i) => (
-          <div key={r} className="lp-frame" data-on={i === idx} aria-hidden={i !== idx}>
+          <div key={r} className="lp-frame" data-on={i === idx} aria-hidden={i !== idx} data-role={r}>
             {r === 'field' ? (
               <>
                 <div className="lp-field-bg" />
                 <div className="lp-phone">
-                  <div className="lp-phone-screen"><Shot role={r} mode={mode} eager={false} alt={t('shot.alt.field')} /></div>
+                  <div className="lp-phone-screen"><MiniField st={st} run={i === idx && visible} /></div>
                 </div>
               </>
             ) : (
               <div className="lp-laptop">
-                <div className="lp-lid"><div className="lp-screen"><Shot role={r} mode={mode} eager={r === 'head'} alt={t(`shot.alt.${r}` as Key)} /></div></div>
+                <div className="lp-lid"><div className="lp-screen">
+                  {r === 'head' ? <MiniHead sc={sc} st={st} run={i === idx && visible} /> : <MiniZonal st={st} run={i === idx && visible} />}
+                </div></div>
                 <div className="lp-base" />
               </div>
             )}
@@ -168,42 +179,32 @@ function RoleShowcase() {
       <div id="lp-role-panel" role="tabpanel" aria-labelledby={`lp-tab-${role}`} className="mt-5 min-h-[190px] md:min-h-[150px]">
         <div key={role} className="gc-rise grid gap-4 md:grid-cols-[minmax(0,1fr)_auto] md:items-end">
           <div className="min-w-0">
-            <p className="t-micro">{t(`role.${role}` as Key)} · <span className="ink3">{t('shot.note')}</span></p>
-            <h2 className="mt-1.5 text-[22px] font-[620] leading-tight md:text-[24px]" style={{ fontStretch: '85%' }}>{t(`job.${role}` as Key)}</h2>
+            <p className="lp-eyebrow" style={{ color: 'var(--ns-ink3)' }}>{t(`role.${role}` as Key)}</p>
+            <h2 className="mt-1.5 text-[23px] font-[640] leading-tight md:text-[25px]" style={{ fontStretch: '85%' }}>{t(`job.${role}` as Key)}</h2>
             <ul className="mt-3 grid gap-1.5">
               {[1, 2, 3].map((n) => (
-                <li key={n} className="t-small ink2 flex gap-2">
-                  <Check className="mt-[3px] size-4 shrink-0" style={{ color: 'var(--ns-sodium)' }} aria-hidden />
+                <li key={n} className="lp-body ink2 flex gap-2">
+                  <Check className="mt-[4px] size-4 shrink-0" style={{ color: 'var(--ns-sodium)' }} aria-hidden />
                   <span className="min-w-0">{t(`b.${role}.${n}` as Key)}</span>
                 </li>
               ))}
             </ul>
           </div>
-          <div className="flex flex-col items-stretch gap-1.5 md:items-end">
-            <button className="btn btn-solid lp-tap h-12 justify-center whitespace-nowrap px-5 text-[16.5px]" disabled={!!busy} onClick={() => go(role)}>
+          <div className="flex flex-col items-stretch gap-2 md:items-end">
+            <button className="btn btn-solid lp-tap h-12 justify-center whitespace-nowrap px-5 text-[17px]" disabled={!!busy} onClick={() => go(role)}>
               {busy === role ? <Loader2 className="animate-spin" /> : null}
               {busy === role ? t('try.busy') : t('try', { role: t(`role.${role}` as Key) })}
               {busy !== role && <ArrowRight />}
             </button>
+            <button className="lp-textlink lp-tap justify-center md:justify-end" onClick={() => { stop(); setShot(role) }} aria-haspopup="dialog">
+              <Expand className="size-4" aria-hidden />{t('shot.see')}
+            </button>
           </div>
         </div>
-        <p className="t-small ink3 mt-3">{t('hero.readonly')} <span className="md:hidden">· {t('hero.swipe')}</span></p>
-        {err !== null && <p role="alert" className="t-small mt-2" style={{ color: 'var(--ns-no-record)' }}>{err || t('try.err')}</p>}
+        {fail && fail.role === role && <DemoFailNote className="mt-3" fail={fail} onRetry={() => { clear(); go(role) }} />}
+        <p className="t-small ink2 mt-3">{t('hero.readonly')} <span className="md:hidden">· {t('hero.swipe')}</span></p>
       </div>
+      {shot && <Lightbox src={shotUrl(shot, mode)} alt={t(`shot.alt.${shot}` as Key)} w={SHOT[shot].w} h={SHOT[shot].h} onClose={() => setShot(null)} />}
     </div>
-  )
-}
-
-/** one captured screen: a skeleton until the WebP has loaded (the box has its size before: no layout shift) */
-function Shot({ role, mode, eager, alt }: { role: DemoRole; mode: string; eager: boolean; alt: string }) {
-  const src = shotUrl(role, mode)
-  const [loaded, setLoaded] = useState<string | null>(null)
-  const ready = loaded === src
-  return (
-    <>
-      {!ready && <div className="lp-skel" />}
-      <img key={src} src={src} alt={alt} width={SHOT[role].w} height={SHOT[role].h} decoding="async"
-        loading={eager ? 'eager' : 'lazy'} className={`lp-shot ${ready ? 'ready' : ''}`} onLoad={() => setLoaded(src)} />
-    </>
   )
 }

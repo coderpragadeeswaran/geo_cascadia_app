@@ -39,7 +39,7 @@ export function startScreen(me: { signed_in: boolean; offline: boolean; user: { 
 }
 
 type Listener = () => void
-const state = { waiting: null as ServiceWorker | null }
+const state = { waiting: null as ServiceWorker | null, updating: false }
 const subs = new Set<Listener>()
 const emit = () => subs.forEach((f) => f())
 
@@ -59,14 +59,19 @@ export function registerServiceWorker() {
       reg.addEventListener('updatefound', () => watch(reg.installing))
       document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') reg.update().catch(() => undefined) })
       setInterval(() => reg.update().catch(() => undefined), 30 * 60_000)
+      // D78: reload only when the person tapped "New version — tap to update" (applyUpdate). The FIRST install also
+      // fires controllerchange (clients.claim in sw-main.js) a few seconds after the first visit; reloading then threw
+      // away whatever the page was doing — e.g. a demo being opened from "Explore the pilot" went back to the button.
       let reloaded = false
-      navigator.serviceWorker.addEventListener('controllerchange', () => { if (!reloaded) { reloaded = true; location.reload() } })
+      navigator.serviceWorker.addEventListener('controllerchange', () => {
+        if (state.updating && !reloaded) { reloaded = true; location.reload() }
+      })
     } catch { /* no service worker: the app works as a normal page */ }
   })
 }
 
 /** tap "New version — tap to update": the new build takes over and the page reloads */
-export function applyUpdate() { state.waiting?.postMessage({ type: 'SKIP_WAITING' }) }
+export function applyUpdate() { state.updating = true; state.waiting?.postMessage({ type: 'SKIP_WAITING' }) }
 
 export function useUpdateReady() {
   const [, set] = useState(0)

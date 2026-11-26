@@ -1,10 +1,11 @@
-/** D77 (landing v2) checks + screenshots → docs/screenshots/landing-v2/:
+/** D77 (landing v2) checks + screenshots → docs/screenshots/landing-v2/ (D78: the story steps through the pinned track;
+ *  the D78 checks themselves are scripts/landing-v3-checks.ts):
  *  - every section at 1366 × 768, 1920 × 1080 and 390 × 844, Night and Daylight, English and Tamil, and with reduced motion
  *  - the six story steps (1366, Night, English)
  *  - measured: horizontal overflow, text cut off (an element narrower than its text with overflow hidden), touch targets
  *    under 44 px on the phone, the hero tabs auto-advancing (6 s) and staying put after a hover, arrow keys, a swipe,
  *    the numbers on the page vs GET /public/showcase.
- *  Google is blocked (the landing page never asks it). Needs the dev server (:5173) + API (:8000).
+ *  Google is blocked (D78: the story's live photo then falls back to its drawing). Needs the dev server (:5173) + API (:8000).
  *  npx tsx scripts/landing-v2-shots.ts */
 import { chromium, type Browser, type Page } from 'playwright'
 import { mkdirSync } from 'node:fs'
@@ -86,19 +87,31 @@ async function sections(size: Size, theme: 'night' | 'day', lang: 'en' | 'ta', r
   await page.context().close()
 }
 
+/** D78: the story is pinned (a tall track); step i = the middle of its stretch; the rail / step bar marks it */
+const toStep = (page: Page, i: number) => page.evaluate((i) => {
+  const root = document.querySelector('[data-landing]') as HTMLElement
+  const tr = document.querySelector('.lp-track') as HTMLElement
+  const total = tr.offsetHeight - (root.clientHeight - 64)
+  root.scrollTo({ top: root.scrollTop + tr.getBoundingClientRect().top - 64 + ((i + 0.5) / 6) * total, behavior: 'instant' as ScrollBehavior })
+}, i)
+const current = (page: Page) => page.evaluate(() => {
+  const vis = Array.from(document.querySelectorAll<HTMLElement>('.lp-rail-btn[aria-current], .lp-stepbar-btn[aria-current]')).find((e) => e.offsetParent)
+  return vis ? Array.from(vis.closest('ol')!.querySelectorAll('li')).indexOf(vis.closest('li')!) : -1
+})
+
 async function story() {
   const page = await open('d1366', 'night', 'en')
   for (let i = 0; i < 6; i++) {
-    await page.evaluate((n) => { const el = document.querySelector(`[data-i="${n}"]`) as HTMLElement; const sc = document.querySelector('[data-landing]')!; sc.scrollBy({ top: el.getBoundingClientRect().top + el.offsetHeight * 0.3 - innerHeight * 0.45 }) }, i)
+    await toStep(page, i)
     await page.waitForTimeout(1700)
-    const on = await page.locator('[data-i][data-on="true"]').getAttribute('data-i')
-    if (on !== String(i)) problems.push(`story: step ${i + 1} centred but step ${Number(on) + 1} is active`)
+    const on = await current(page)
+    if (on !== i) problems.push(`story: step ${i + 1} centred but step ${on + 1} is active`)
     await page.screenshot({ path: `${OUT}/story_step${i + 1}_d1366_night.png` })
   }
   await page.context().close()
   const ph = await open('p390', 'day', 'ta')
   for (const i of [1, 4, 5]) {
-    await ph.evaluate((n) => { const el = document.querySelector(`[data-i="${n}"]`) as HTMLElement; const sc = document.querySelector('[data-landing]')!; sc.scrollBy({ top: el.getBoundingClientRect().top + el.offsetHeight * 0.3 - innerHeight * 0.45 }) }, i)
+    await toStep(ph, i)
     await ph.waitForTimeout(1700)
     await ph.screenshot({ path: `${OUT}/story_step${i + 1}_p390_day_ta.png` })
   }

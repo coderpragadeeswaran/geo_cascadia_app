@@ -2859,3 +2859,32 @@ Details, numbers, limits and files: explainer 08, D74 entry.
 - No new dependency (CSS + IntersectionObserver; WebP encoded by Chromium's canvas).
 
 Details, numbers, limits and files: explainer 08, D77 entry.
+
+## 2026-11-26 — landing page v2 fixes (branch landing-v2, test copy)
+
+### D78. A pinned scroll story with a progress rail and the real photo; readable mini-screens; "Explore the pilot" fixed; plain Tamil
+- **Story:** pinned while it scrolls; a rail with all six step titles and a line filling with the scroll (current bright
+  and open, done ticked, next dimmed but readable; click / ↑ ↓ jump); "Step X of 6" + a thin bar over the visual; every
+  step adds something and the earlier ones step back. Phone (< 1024 px): a horizontal step bar. Wheel, touchpad, touch,
+  keyboard (the page takes the keyboard at once).
+- **The story's real Street View photo** (steps 1–2, its real boxes on it): `POST /public/showcase/story/photo` counts
+  each load in the demo photo table under the SAME day cap (300 a day, demo + landing together) and 40 a day per visitor
+  address (an HMAC of it), then answers the live Google URL (referrer-restricted browser key). The browser reads it with
+  `fetch(…, { cache: 'no-store' })` into an in-memory blob (Google sends `max-age=86400`, which an `<img>` would keep);
+  nothing in Cache Storage, on disk or on our server; "Imagery © Google" on it. A retired panorama (the free metadata
+  check's cache) is never asked for. Over a cap / refused / offline: the drawn frame, no error text. Cost ≈ $0.007 list
+  per load; at most 300 a day ≈ $2.10 list (shared with the demo).
+- **Hero:** each tab is a mini-screen built in code from real data (zones' real outlines lighting up + three numbers;
+  three real North work orders, one replaying its assignment; the demo Field Officer's real jobs, WO-N-0012 ticking to
+  Verified). Public answers still carry no names (D77). "See the real screen" opens the screenshot in a zoomable lightbox.
+- **"Explore the pilot" bug:** no demo session was created by those clicks (audit: Zonal 15:42 and Field 16:07 sessions,
+  no Commissioner one until the fix runs). The page switched on the sign-in answer alone and a first-visit service
+  worker takeover reloaded the page mid-start. Now: reload only after "tap to update"; the app switches only after
+  `/auth/me` confirms the demo session; any failure = a sentence + "Try again"; one start at a time; a stale build's
+  missing chunk reloads once.
+- **Tamil** rewritten in plain spoken-official Tamil ("Try as Commissioner" → "ஆணையர் பார்வையில் காண்க"); zone and
+  department names in Tamil on the Tamil page; table for review: `docs/landing_tamil_strings.md`.
+- **Readability:** body ≥ 16 px (15 on a phone), captions ≥ 13 px, AA contrast measured, eyebrow → heading → one line in
+  every section, a slim scroll-progress bar, section links with the current one lit, a scroll cue.
+
+Details, numbers, limits and files: explainer 08, D78 entry.

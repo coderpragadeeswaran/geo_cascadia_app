@@ -7,9 +7,12 @@
  *    5. Proof: the pilot's real numbers counting up + "Explore the pilot"
  *    6. Footer: data credits
  *  Every number from the public API (never typed); every word in English and Tamil (pages/landing/strings.ts).
- *  Night and Daylight, 1366 × 768 / 1920 × 1080 / 390 × 844, reduced motion respected. Sign in is a panel. */
+ *  Night and Daylight, 1366 × 768 / 1920 × 1080 / 390 × 844, reduced motion respected. Sign in is a panel.
+ *  D78: a slim scroll-progress bar under the top bar; the page itself takes the keyboard (↑ ↓ PgUp PgDn Space Home End
+ *  scroll it from the first moment, no click needed); the story is pinned with a progress rail (Story.tsx); the hero's
+ *  tabs show readable mini-screens (MiniScreens.tsx); a demo that can't open says so with "Try again". */
 import { LogIn, Moon, Sun, X } from 'lucide-react'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { SignInForm } from '@/components/Login'
 import { useLang } from '@/lib/i18n'
 import { useUi } from '@/store/ui'
@@ -27,16 +30,37 @@ export default function Landing({ signIn = false }: { signIn?: boolean }) {
   const st = useStory()
   const lang = useLang((s) => s.lang)
   const [panel, setPanel] = useState(signIn)                   // D76: the installed app opens on Sign in
+  const root = useRef<HTMLDivElement>(null)
+  const bar = useRef<HTMLSpanElement>(null)
+  // D78: the page takes the keyboard at once (it is its own scroller), unless something else has focus
+  useLayoutEffect(() => {
+    if (document.activeElement === document.body || !document.activeElement) root.current?.focus({ preventScroll: true })
+  }, [])
+  // D78: the scroll-progress bar (a transform, no re-render)
+  useEffect(() => {
+    const el = root.current
+    if (!el) return
+    let raf = 0
+    const f = () => {
+      raf = 0
+      const p = el.scrollTop / Math.max(1, el.scrollHeight - el.clientHeight)
+      bar.current?.style.setProperty('transform', `scaleX(${Math.min(1, Math.max(0, p)).toFixed(4)})`)
+    }
+    const on = () => { if (!raf) raf = requestAnimationFrame(f) }
+    f()
+    el.addEventListener('scroll', on, { passive: true })
+    return () => { el.removeEventListener('scroll', on); cancelAnimationFrame(raf) }
+  }, [])
   useEffect(() => {
     const esc = (e: KeyboardEvent) => { if (e.key === 'Escape') setPanel(false) }
     window.addEventListener('keydown', esc)
     return () => window.removeEventListener('keydown', esc)
   }, [])
   return (
-    <div className="lp h-full overflow-y-auto overflow-x-hidden" style={{ background: 'var(--ns-bg0)' }} data-landing lang={lang === 'ta' ? 'ta' : 'en'}>
-      <TopBar open={panel} setOpen={setPanel} />
+    <div ref={root} tabIndex={-1} className="lp h-full overflow-y-auto overflow-x-hidden outline-none" style={{ background: 'var(--ns-bg0)' }} data-landing lang={lang === 'ta' ? 'ta' : 'en'}>
+      <TopBar open={panel} setOpen={setPanel} progress={bar} />
       <main>
-        <Hero sc={sc.data} />
+        <Hero sc={sc.data} st={st.data} />
         <Story sc={sc.data} st={st.data} />
         <Hierarchy st={st.data} />
         <Bento />
@@ -47,21 +71,23 @@ export default function Landing({ signIn = false }: { signIn?: boolean }) {
   )
 }
 
-function TopBar({ open, setOpen }: { open: boolean; setOpen: (v: boolean) => void }) {
+function TopBar({ open, setOpen, progress }: { open: boolean; setOpen: (v: boolean) => void; progress: React.RefObject<HTMLSpanElement> }) {
   const t = useT()
   const mode = useUi((s) => s.mode)
   const btn = useRef<HTMLButtonElement>(null)
   return (
     <header className="lp-wrap sticky top-0 z-50 flex h-16 items-center gap-2"
       style={{ background: 'color-mix(in srgb, var(--ns-bg0) 88%, transparent)', backdropFilter: 'blur(10px)', borderBottom: '1px solid var(--ns-line)' }}>
+      <span className="lp-progress" aria-hidden><span ref={progress} /></span>
       <a href="#" aria-label={t('nav.home')} className="lp-tap -ml-2 flex items-center gap-2.5 rounded-[var(--ns-r-control)] px-2"
-        onClick={(e) => { e.preventDefault(); document.querySelector('[data-landing]')?.scrollTo({ top: 0, behavior: 'smooth' }) }}>
+        onClick={(e) => { e.preventDefault(); document.querySelector('[data-landing]')?.scrollTo({ top: 0, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }) }}>
         <svg width="26" height="26" viewBox="0 0 32 32" aria-hidden className="shrink-0">
           <path d="M16 2 29 9.5v13L16 30 3 22.5v-13z" fill="none" stroke="var(--ns-sodium)" strokeWidth="2.4" />
           <circle cx="16" cy="16" r="4" fill="var(--ns-sodium)" />
         </svg>
         <span className="hidden sm:inline" style={{ fontWeight: 700, fontStretch: '75%', letterSpacing: '0.16em', fontSize: 15.5 }}>GEO·CASCADIA</span>
       </a>
+      <SectionNav />
       <span className="min-w-0 flex-1" />
       <LangSwitch />
       <button className="btn btn-icon lp-tap shrink-0" aria-label={mode === 'night' ? t('nav.toDay') : t('nav.toNight')}
@@ -77,6 +103,31 @@ function TopBar({ open, setOpen }: { open: boolean; setOpen: (v: boolean) => voi
         </div>
       )}
     </header>
+  )
+}
+
+/** D78: the sections in the top bar (≥ 1180 px): smooth scroll to each, the one on screen lit (scroll spy) */
+const SECTIONS = [['how', 'nav.how'], ['org', 'nav.org'], ['features', 'nav.features'], ['proof', 'nav.proof']] as const
+function SectionNav() {
+  const t = useT()
+  const [on, setOn] = useState<string | null>(null)
+  useEffect(() => {
+    const root = document.querySelector('[data-landing]')
+    const els = SECTIONS.map(([id]) => document.getElementById(id)).filter(Boolean) as HTMLElement[]
+    const io = new IntersectionObserver((es) => {
+      for (const e of es) if (e.isIntersecting) setOn(e.target.id)
+    }, { root, rootMargin: '-45% 0px -54% 0px' })
+    els.forEach((el) => io.observe(el))
+    return () => io.disconnect()
+  }, [])
+  const reduced = typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches
+  return (
+    <nav className="lp-secnav ml-6 hidden items-center gap-0.5 min-[1180px]:flex" aria-label={t('nav.sections')}>
+      {SECTIONS.map(([id, k]) => (
+        <a key={id} href={`#${id}`} aria-current={on === id ? 'true' : undefined}
+          onClick={(e) => { e.preventDefault(); document.getElementById(id)?.scrollIntoView({ behavior: reduced ? 'auto' : 'smooth' }) }}>{t(k)}</a>
+      ))}
+    </nav>
   )
 }
 

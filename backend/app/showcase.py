@@ -1,5 +1,7 @@
 """D74: the landing page (signed out). Ward 29's real key numbers and a light drawing of it, from the API — never typed
-into the page. Public: no sign-in, no owner names, no register fields, no photos; nothing here asks Google.
+into the page. Public: no sign-in, no owner names, no register fields; nothing here asks Google. D78: the one exception is
+the story building's photo (POST /public/showcase/story/photo): counted here under the demo photo caps, then loaded by
+the visitor's browser straight from Google (never stored, proxied or cached here).
 
 The numbers are report.kpis() of the stored area (the same formulas as the app's key numbers, web/src/lib/derive.ts),
 with "waiting for review" from the review items' current status. The drawing: the ward outline (OpenCity, the same
@@ -11,7 +13,7 @@ import os
 import threading
 import time
 
-from fastapi import APIRouter, HTTPException, Request
+from fastapi import APIRouter, HTTPException, Request, Response
 
 from . import audit, report
 
@@ -107,6 +109,8 @@ def _story(request, bundle):
         v = next((v for v in views if any(x.get("target") for x in v.get("boxes") or [])), None)
         if v is None:
             continue
+        with _lock:                                      # D78: the photo's view stays on the server (no panorama id public)
+            _cache["story_view"] = {k: v.get(k) for k in ("pano_id", "heading", "pitch", "fov", "camera")}
         poly = ((b.get("footprint") or {}).get("polygon_latlon")) or []
         events = {}
         with D.pool.connection() as c:
@@ -138,7 +142,53 @@ def _org_counts(request, corp_id):
     if not corp or not zones:
         return None
     return {"corporation": corp.get("name"), "city": (corp.get("city") or "").title(), "zones": [z["name"] for z in zones],
-            "wards": corp.get("wards_with_shape")}
+            "wards": corp.get("wards_with_shape"), "shapes": _zone_shapes(org, zones)}
+
+
+def _zone_shapes(org, zones):
+    """D78: each zone's outline (the union of its wards: OpenCity / Gazette, public), simplified to ~150 m and rounded to
+    4 decimals (~10 m) — enough for the hero's small city map, a few KB. [] when the wards have no shapes."""
+    out = []
+    for z in zones:
+        g = (org.zone_outlines.get(z["id"]) or (None,))[0]
+        if g is None or g.is_empty:
+            continue
+        s = g.simplify(0.0015, preserve_topology=True)
+        polys = list(s.geoms) if s.geom_type == "MultiPolygon" else [s]
+        rings = [[[round(x, 4), round(y, 4)] for x, y in p.exterior.coords] for p in polys if p.area > 1e-6]
+        if rings:
+            out.append({"name": z["name"], "rings": rings})
+    return out
+
+
+ORDER_KINDS = ("not_in_register", "extra_floor", "use_change", "bigger_area", "wrong_pin", "dark_stretch",
+               "asset_not_in_register")
+
+
+def _orders(request, zone_id, first=None):
+    """D78: the real work orders behind the hero's Zonal Officer and Field Officer screens: up to 6 of the story zone's
+    orders that were assigned to someone (the demo Field Officer's first), by number. Only what a card shows: number, kind,
+    street, ward, department, status / result, due / assigned / visit dates, the assignee's ROLE and whether it is the
+    demo Field Officer (the account "Try as Field Officer" opens). No names (D77), notes, photos or positions."""
+    from . import auth, workorders
+    D = request.app.state.data
+    with D.pool.connection() as c:
+        rows = c.cursor(row_factory=workorders.dict_row).execute(
+            """select w.number, w.kind, w.street, w.department, w.status, w.field_result, w.due_date, w.assigned_at,
+                      w.visited_at, wd.number as ward, u.username, u.role as assignee_role
+                 from work_orders w left join wards wd on wd.id = w.ward_id left join users u on u.id = w.assigned_to
+                where w.area_slug = %s and w.zone_id = %s and not w.is_test and w.assigned_to is not null
+                  and w.kind = any(%s)
+                order by (w.number = %s) desc, (u.username = %s) desc, w.number limit 6""",
+            (SHOWCASE, zone_id, list(ORDER_KINDS), first or "", auth.DEMO_ACCOUNTS["field"])).fetchall()
+    deps = workorders.depts(request)
+    return [{"number": r["number"], "kind": r["kind"], "street": r["street"], "ward": r["ward"],
+             "department": deps.name(r["department"]), "status": r["status"], "result": r["field_result"],
+             "due": r["due_date"].isoformat() if r["due_date"] else None,
+             "assigned": r["assigned_at"].date().isoformat() if r["assigned_at"] else None,
+             "visited": r["visited_at"].date().isoformat() if r["visited_at"] else None,
+             "assignee_role": r["assignee_role"] if r["assignee_role"] in ("field", "zonal") else None,
+             "demo_field": r["username"] == auth.DEMO_ACCOUNTS["field"]} for r in rows]
 
 
 @router.get("/public/showcase/story", tags=["public"])
@@ -160,13 +210,61 @@ def showcase_story(request: Request):
         story = None if off else _story(request, b)
     except Exception:                                    # noqa: BLE001 — the landing page never fails on its story
         story = None
-    org = None
+    org, orders = None, []
     if story is not None or not off:
         zid = request.app.state.org.zone_of(SHOWCASE, b)
         corp = request.app.state.org.corp_of(zid) if zid else None
         org = _org_counts(request, corp or "ccmc")
+        if org is not None:
+            org["pilot_zone"] = (request.app.state.org.zones.get(zid) or {}).get("name")
+        try:
+            orders = _orders(request, zid, (story or {}).get("order", {}).get("number")) if zid and not off else []
+        except Exception:                                # noqa: BLE001 — the hero falls back to its drawing
+            orders = []
     out = {"offline": off, "area": audit.short_area(b.get("name")), "assets": len(b.get("assets") or []),
-           "story": story, "org": org}
+           "story": story, "org": org, "orders": orders}
     with _lock:
         _cache["story"] = (now, out)
     return out
+
+
+@router.post("/public/showcase/story/photo", tags=["public"])
+def showcase_story_photo(request: Request, response: Response):
+    """D78: the story building's REAL Street View photo, for the landing page's steps 1–2. Counted on the server (the
+    demo's photo table and caps, demophotos.serve_landing), then the live Google URL with the referrer-restricted browser
+    key: the browser loads the image from Google; nothing here stores, proxies or caches it (the answer itself is
+    no-store). A panorama Google is known to have retired (the free metadata check's cache; no request is made here) is
+    never asked for. {"url": null} — offline, no key, no story, retired, or over a cap — and the page keeps its drawing."""
+    from . import demophotos, photos
+    response.headers["Cache-Control"] = "no-store"
+    audit.skip(request)
+    D = request.app.state.data
+    s = request.app.state.settings
+    none = {"url": None, "capped": None, "attribution": "Google"}
+    if not s.maps_browser_key or not D.db_online or D.pool is None:
+        return none
+    if "story_view" not in _cache:
+        showcase_story(request)                          # fills the story (and its view) once
+    with _lock:
+        v = _cache.get("story_view")
+    if not v or not v.get("pano_id"):
+        return none
+    pano = v["pano_id"]
+    st = photos.status(request.app.state.photometa, pano, v.get("camera"), lookup=False,
+                       same=photos.same_images(s.areas_dir))
+    if st["served"] is False:
+        cur = st.get("current") or {}
+        if not cur.get("same_image"):                    # D61: boxes only on the verified same image
+            return none
+        pano = cur["pano_id"]
+    heading, pitch, fov = float(v["heading"]), float(v.get("pitch") or 0), float(v.get("fov") or 90)
+    key = demophotos.view_key(pano, heading, pitch, fov, "640x640")
+    client = request.client.host if request.client else None
+    addr = request.app.state.audit.address.hash(client) or "unknown"
+    with D.pool.connection() as c:
+        with c.transaction():
+            ok, cap = demophotos.serve_landing(c, addr, key, demophotos.today_ist())
+    if not ok:
+        return {**none, "capped": cap}
+    return {"url": demophotos.static_url(s.maps_browser_key, pano, heading, pitch, fov, "640x640"), "capped": None,
+            "attribution": "Google"}

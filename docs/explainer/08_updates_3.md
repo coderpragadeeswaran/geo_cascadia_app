@@ -2072,6 +2072,91 @@ photos: 0. Amazon Nova $0. EC2 $0 (nothing in `tools/deploy_DISABLED/` was run).
 `web/src/pages/Landing.tsx` (rewritten), `backend/app/showcase.py` (story endpoint, `assets`), `backend/app/auth.py`
 (policy line). Docs: this entry, `docs/DECISIONS.md` D77, `docs/MANUAL_CHECK_UPDATES_3.md` section O.
 
+## 26 Nov 2026 · D78 — Landing page v2 fixes: a pinned story with a progress rail and the real photo, readable mini-screens, "Explore the pilot", plain Tamil, a readability pass
+
+**What.** Six fixes to D77's landing page (same theme, same sections, English + Tamil).
+1. **Scroll story you can feel.** The story is pinned while the visitor scrolls (`Story.tsx`: a tall `.lp-track`, a
+   sticky screen inside). Left, a **progress rail** with all six titles joined by a line that fills smoothly with the
+   scroll — the current step bright, larger and open (its text and its real fact: "4th Street, Tatabad / Vinobaji
+   Street", "3 buildings boxed in this photo", "11.02969° N, 76.97320° E", "Synthetic register (demo)", "WO-N-0012 · North
+   zone · Ward 29 · Revenue", "Verified · 16 Oct 2026"), done steps ticked, the next ones dimmed but readable; a click
+   (or ↑ ↓ on the rail) scrolls to a step. Right, **"Step X of 6"** and a thin bar above the visual. Every step adds one
+   element and the earlier ones step back (opacity 0.62, scale 0.95): photo → boxes → photo shrinks to a corner + pin
+   drops on our map → register flips "Not in register" + the building turns peony → the work order flies to "North zone
+   · Ward 29" → the phone says "Verified". Mouse wheel, touchpad, touch and keyboard all work (it is page scrolling;
+   the page takes the keyboard at once). Under 1024 px the rail is a row of six numbered dots above the picture and the
+   step's words sit under it.
+2. **The real Street View photo in steps 1–2**, with the real boxes on it. `POST /public/showcase/story/photo` (public)
+   counts every load in `demo_photos` under the demo's lock: session key `landing:` + an HMAC of the visitor's address,
+   the **same 300 a day** as the demo photos (demo + landing together) and **40 a day per address**; a panorama the free
+   metadata check (cache only, no request) knows is retired is never asked for. The answer (`Cache-Control: no-store`)
+   is the live Street View Static URL with the referrer-restricted browser key; the browser reads it with
+   `fetch(…, { cache: 'no-store' })` into an in-memory blob (Google sends `max-age=86400`, which an `<img>` would keep a
+   day) — nothing on disk, in Cache Storage, in the service worker or on our server. "Imagery © Google" on the photo and
+   on its corner thumbnail. Over a cap, refused by Google, no key or offline: the drawn frame with the boxes, no error.
+3. **Hero mini-screens** (`MiniScreens.tsx`) instead of tiny screenshots, inside the same laptop / phone frames:
+   Commissioner — Coimbatore's **5 zones** (their real outlines: `org.shapes`, each zone = the union of its wards,
+   simplified to ~150 m) light up one by one, "Pilot: Ward 29", **373 · 22 · 11**; Zonal Officer — "North zone · Work
+   orders" with three real orders (WO-N-0012, WO-N-0001, WO-N-0002), the first replaying its real assignment ("Waiting
+   for a person" → "Assigned to Field Officer"); Field Officer — a larger phone (aspect 9 : 17.2, ~30 % wider) with the
+   demo Field Officer's real jobs, WO-N-0012 (confirmed on site 16 Oct) ticking to "✓ Verified". `orders` in the story
+   answer: up to 6 assigned orders of the pilot zone; the assignee's **role** only (D77: no names in public answers).
+   Text follows the frame (container queries; never under 13 px). "Real screen" label removed; **See the real screen**
+   opens the captured WebP in a lightbox (click / Zoom in = 1 : 1, Esc / ✕ / a click outside closes, focus returns).
+   Auto-advance, swipe and arrow keys unchanged.
+4. **"Explore the pilot".** Reported: "Opening the demo…", then back to the button, nothing opened.
+   - Checked: clean browsers opened it every time (headless Chromium, installed Chrome with the service worker, phone
+     emulation, English and Tamil). The audit log for the day: the owner's own clicks made a Zonal (15:42, from
+     10.171.166.146) and a Field (16:07, localhost) demo session but **no Commissioner session** until these checks — the
+     Commissioner start never completed. The real errors (429 / 503 / no answer) did show a line, but small and away
+     from the button.
+   - Causes in the code: (a) the page switched to the app on the `/auth/demo` answer alone — a session the browser did
+     not keep sent the next call to a 401 and back to the landing page with the button reset and no word; (b) on a first
+     visit the service worker's takeover (`clients.claim`) fired `controllerchange` and `lib/pwa.ts` reloaded the page,
+     throwing away a start in flight; (c) a page open across a rebuild could not load the app's code.
+   - Fix: reload only after "New version — tap to update" (`applyUpdate` sets `updating`); `useTryDemo` switches only
+     after `GET /auth/me` (no-store) answers signed in as that demo role; one start at a time; any failure =
+     `DemoFailNote`: "The demo didn't open" + a sentence (server / cookies / too many / the server's own sentence) +
+     **Try again**, next to the button pressed; a missing code file (`vite:preloadError`) reloads once.
+5. **Tamil rewritten** in plain spoken-official Tamil (159 strings): "Try as Commissioner" → "ஆணையர் பார்வையில் காண்க"
+   (D77 had "ஆணையராக முயலுங்கள்" = "try to become the Commissioner"), "Explore the pilot" → "பைலட்டைப் பாருங்கள்",
+   property register → சொத்துவரிப் பதிவேடு, site visit → நேரில் ஆய்வு; common words officers use kept (டெமோ, ஆப், லிங்க்,
+   நெட்வொர்க், Play Store, GIS). On the Tamil page the zones and departments are in Tamil (North → வடக்கு, Revenue →
+   வருவாய்). Review table: `docs/landing_tamil_strings.md` (generated by `web/scripts/tamil-strings.ts`).
+6. **Readability.** Body 16 px (15 on a phone), lead 17–19 px, captions ≥ 13 px, measured AA contrast on every visible
+   text in both themes; eyebrow → heading → one line in every section (Bento gains its line); a 2 px scroll-progress
+   bar under the top bar; section links in the top bar (≥ 1180 px) with the one on screen lit; a scroll cue under the
+   hero text; smooth anchor scrolling (instant with reduced motion). Reduced motion: no loops, no auto-advance, no
+   pointer, final states — the story still changes step by step.
+
+**Why.** At 1366 × 768 the D77 screenshots were too small to read, the story gave no sense of progress, the "photo" was
+a drawing, the Tamil read like a book, and the main call to action could fail without a word.
+
+**Numbers.** Story building w1252506220 / WO-N-0012 (North zone, Ward 29, Revenue, visited 16 Oct 2026). Photo view:
+640 × 640, 3 building boxes, the image ≈ 52 KB. Story answer with zone outlines and orders: < 60 KB (test). Hero:
+373 · 22 · 11, 5 zones, 100 wards.
+
+**Cost.** Google: one Street View Static image per landing visit that reaches the story ≈ **$0.007 list**; hard cap
+300 a day for demo + landing together (≤ $2.10 list a day) and 40 a day per visitor address; the metadata check reads
+only its cache (free); the landing page still loads no Google map. Amazon Nova $0. EC2 $0.
+
+**Limits.**
+- The exact click that failed on the owner's browser could not be replayed; every path that leads to that symptom is
+  closed and each now says what happened.
+- The story photo is whatever Google serves for that stored view (for WO-N-0012 a roof-level view of the building).
+- Only the landing page is in Tamil; the app inside stays English. The real screens behind "See the real screen" are
+  still the D77 snapshot.
+- 40 a day per address is per visitor address as the API sees it (through the HTTPS proxy, the forwarded address).
+
+**Files.** New: `web/src/pages/landing/{MiniScreens,Lightbox,DemoFailNote}.tsx`, `web/scripts/landing-v3-checks.ts`,
+`web/scripts/tamil-strings.ts`, `backend/tests/test_d78_landing_v3.py`, `docs/landing_tamil_strings.md`. Changed:
+`backend/app/{showcase,demophotos,auth}.py`, `web/src/pages/Landing.tsx`, `web/src/pages/landing/{Hero,Story,Proof,Bento,
+Hierarchy}.tsx`, `{data,strings}.ts`, `landing.css`, `web/src/lib/pwa.ts`, `web/src/main.tsx`,
+`web/scripts/landing-v2-shots.ts` (story steps through the pinned track). Docs: this entry, DECISIONS D78,
+MANUAL_CHECK_UPDATES_3 section P.
+
+**Checks (26 Nov, test copy, production build).** CHECKS_PLACEHOLDER
+
 ---
 
 [← 07 Updates, part 2](07_updates_2.md) · [Start here](00_START_HERE.md) · [09 Plain words](09_plain_words_updates.md) →

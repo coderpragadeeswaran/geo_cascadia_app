@@ -14,6 +14,14 @@ applyMode(storedMode())
 document.body.classList.add('ns')
 markInstalledLaunch()                                 // D76: opened from the installed app's icon (/?app=1)
 registerServiceWorker()                               // D76: the installed app's shell (production builds)
+// D78: a page opened before a rebuild asks for code files that no longer exist (e.g. the app's chunks after "Explore
+// the pilot"): load the current build once instead of a blank page (the session cookie is kept, so the demo opens)
+window.addEventListener('vite:preloadError', (e) => {
+  try { if (sessionStorage.getItem('gc.reloaded') === '1') return; sessionStorage.setItem('gc.reloaded', '1') } catch { return }
+  e.preventDefault()
+  location.reload()
+})
+setTimeout(() => { try { sessionStorage.removeItem('gc.reloaded') } catch { /* private mode */ } }, 15_000)   // one reload per failure, never a loop
 
 const queryClient = new QueryClient({
   defaultOptions: { queries: { refetchOnWindowFocus: false, retry: 1 } },

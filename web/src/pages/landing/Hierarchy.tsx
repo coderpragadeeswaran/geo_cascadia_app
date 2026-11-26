@@ -19,11 +19,11 @@ export function Hierarchy({ st }: { st?: Story }) {
   const t = useT()
   const org = st?.org
   return (
-    <section className="py-16 md:py-24" style={{ borderTop: '1px solid var(--ns-line)' }} aria-labelledby="lp-org">
+    <section id="org" className="py-16 md:py-24" style={{ borderTop: '1px solid var(--ns-line)' }} aria-labelledby="lp-org">
       <div className="lp-wrap">
-        <p className="t-micro" style={{ color: 'var(--ns-sodium)' }}>{t('h.eyebrow')}</p>
+        <p className="lp-eyebrow">{t('h.eyebrow')}</p>
         <h2 id="lp-org" className="lp-h2 mt-3 max-w-[760px]">{t('h.title')}</h2>
-        <p className="t-body ink2 mt-3 max-w-[680px]">
+        <p className="lp-lead mt-4 max-w-[680px]">
           {org && org.wards ? t('h.sub', { city: org.city, zones: org.zones.length, wards: org.wards }) : t('h.subNoData')}
         </p>
 
@@ -38,7 +38,7 @@ export function Hierarchy({ st }: { st?: Story }) {
                 <span className="min-w-0">
                   <span className="t-micro block">{t(`h.${k}` as Key)}{k === 'zone' && org ? ` · ${org.zones.length}` : k === 'ward' && org?.wards ? ` · ${org.wards}` : ''}</span>
                   <span className="mt-1 block text-[18px] font-[620] leading-tight" style={{ fontStretch: '88%' }}>{t(`h.${k}.who` as Key)}</span>
-                  <span className="t-small ink2 mt-1 block">{t(`h.${k}.does` as Key)}</span>
+                  <span className="lp-body ink2 mt-1 block">{t(`h.${k}.does` as Key)}</span>
                 </span>
               </li>
               {i < TIERS.length - 1 && <Lane i={i} />}

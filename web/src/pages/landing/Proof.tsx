@@ -5,12 +5,13 @@ import { ArrowRight, ArrowUp, Loader2 } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { fmt } from '@/lib/utils'
 import { num, type Showcase, type Story, useReducedMotion, useSeen, useTryDemo } from './data'
+import { DemoFailNote } from './DemoFailNote'
 import { type Key, useT } from './strings'
 
 export function Proof({ sc, st, failed }: { sc?: Showcase; st?: Story; failed: boolean }) {
   const t = useT()
   const [ref, seen] = useSeen<HTMLDivElement>()
-  const { go, busy, err } = useTryDemo()
+  const { go, busy, fail, clear } = useTryDemo()
   const items: { k: Key; v: number | undefined; c?: string }[] = [
     { k: 'p.buildings', v: num(sc, 'buildings_analysed') },
     { k: 'p.assets', v: sc?.assets ?? st?.assets },
@@ -18,29 +19,30 @@ export function Proof({ sc, st, failed }: { sc?: Showcase; st?: Story; failed: b
     { k: 'p.dark', v: num(sc, 'streetlight_gaps'), c: 'var(--ns-prio-high)' },
   ]
   return (
-    <section className="relative overflow-hidden py-16 md:py-20" style={{ borderTop: '1px solid var(--ns-line)' }} aria-labelledby="lp-proof">
+    <section id="proof" className="relative overflow-hidden py-16 md:py-20" style={{ borderTop: '1px solid var(--ns-line)' }} aria-labelledby="lp-proof">
       <div className="lp-wrap">
         <div className="flex flex-col gap-5 md:flex-row md:items-end md:justify-between">
           <div>
-            <p className="t-micro" style={{ color: 'var(--ns-sodium)' }}>{t('p.eyebrow')}</p>
+            <p className="lp-eyebrow">{t('p.eyebrow')}</p>
             <h2 id="lp-proof" className="lp-h2 mt-3">{t('p.title', { area: sc?.area ?? 'Coimbatore Ward 29' })}</h2>
+            <p className="lp-lead mt-3 max-w-[620px]">{t('p.sub')}</p>
           </div>
           <button className="btn btn-sodium lp-tap h-12 self-start px-5 text-[16.5px] md:self-auto" disabled={!!busy} onClick={() => go('head')}>
             {busy ? <Loader2 className="animate-spin" /> : null}{busy ? t('try.busy') : t('p.explore')}{!busy && <ArrowRight />}
           </button>
         </div>
-        {err !== null && <p role="alert" className="t-small mt-3" style={{ color: 'var(--ns-no-record)' }}>{err || t('try.err')}</p>}
+        {fail && <DemoFailNote className="mt-4 md:ml-auto md:max-w-[560px]" fail={fail} onRetry={() => { clear(); go('head') }} />}
         <div ref={ref} className="mt-10 grid grid-cols-2 gap-x-6 gap-y-8 lg:grid-cols-4">
           {items.map((it) => (
             <div key={it.k} className="min-w-0 pt-4" style={{ borderTop: '1px solid var(--ns-line-strong)' }}>
               <div className="lp-num text-[40px] md:text-[56px]" style={{ color: it.c ?? 'var(--ns-ink)' }}>
                 {it.v == null ? (failed ? '—' : <span className="inline-block h-10 w-24 animate-pulse rounded-sm bg-line align-middle" />) : <CountUp to={it.v} run={seen} />}
               </div>
-              <p className="t-small ink2 mt-2">{t(it.k)}</p>
+              <p className="lp-body ink2 mt-2">{t(it.k)}</p>
             </div>
           ))}
         </div>
-        <p className="t-small ink3 mt-8">{failed ? t('p.error') : t('p.note')}</p>
+        <p className="t-small ink2 mt-8">{failed ? t('p.error') : t('p.note')}</p>
       </div>
     </section>
   )
