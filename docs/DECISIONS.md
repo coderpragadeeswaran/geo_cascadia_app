@@ -2838,3 +2838,71 @@ Details, numbers, limits and files: explainer 08, D73 entry.
 - No finding number changed (373 · 22 · 54 · 11 · 168 · 221); regression A B D ALL PASSED (67).
 
 Details, numbers, limits and files: explainer 08, D74 entry.
+
+## 2026-11-26 — landing page v2 (branch landing-v2, test copy)
+
+### D77. The landing page sells the product to any Tamil Nadu corporation; Ward 29 is the pilot; English + தமிழ்
+- One page, six sections that never repeat each other: hero (promise + ONE device with three role tabs — Commissioner ·
+  Zonal Officer · Field Officer — each its REAL screen, its job, three things it does and "Try as <role>"), a scroll
+  story following one real building (WO-N-0012, w1252506220: boxes → pin → "Not in register" → North zone · Ward 29 →
+  Verified), City → Zone → Ward → Field (work down, proof up), a bento grid (phone app, GIS link, audit log, photo
+  evidence, EN + தமிழ்), the pilot's numbers counting up + "Explore the pilot", the footer with the data credits.
+- The hero tabs are the one way into the demo (the separate "Try the demo" button and chooser are gone). Read only is
+  still enforced by the API for all three roles (D74; checked again: every write 403 "Demo mode — changes are not saved").
+- Role screens are captured from the running app by `tools/capture_landing_shots.mjs` (WebP, both themes). Street View
+  is blocked while capturing and the run writes nothing if a Street View request gets through; no photo is stored.
+- New public `GET /public/showcase/story`: the story building (boxes, outline, order number, zone, ward, department,
+  dates, result — no names, photo or panorama id) and the pilot corporation's zones / wards; `/public/showcase` gains
+  `assets`. Numbers on the page all come from these two calls.
+- EN / தமிழ்: `web/src/lib/i18n.ts` (store + `makeT(dict)`, kept in `gc.lang`); the landing page is the first screen in
+  both languages. The rest of the app is still English.
+- No new dependency (CSS + IntersectionObserver; WebP encoded by Chromium's canvas).
+
+Details, numbers, limits and files: explainer 08, D77 entry.
+
+## 2026-11-26 — landing page v2 fixes (branch landing-v2, test copy)
+
+### D78. A pinned scroll story with a progress rail and the real photo; readable mini-screens; "Explore the pilot" fixed; plain Tamil
+- **Story:** pinned while it scrolls; a rail with all six step titles and a line filling with the scroll (current bright
+  and open, done ticked, next dimmed but readable; click / ↑ ↓ jump); "Step X of 6" + a thin bar over the visual; every
+  step adds something and the earlier ones step back. Phone (< 1024 px): a horizontal step bar. Wheel, touchpad, touch,
+  keyboard (the page takes the keyboard at once).
+- **The story's real Street View photo** (steps 1–2, its real boxes on it): `POST /public/showcase/story/photo` counts
+  each load in the demo photo table under the SAME day cap (300 a day, demo + landing together) and 40 a day per visitor
+  address (an HMAC of it), then answers the live Google URL (referrer-restricted browser key). The browser reads it with
+  `fetch(…, { cache: 'no-store' })` into an in-memory blob (Google sends `max-age=86400`, which an `<img>` would keep);
+  nothing in Cache Storage, on disk or on our server; "Imagery © Google" on it. A retired panorama (the free metadata
+  check's cache) is never asked for. Over a cap / refused / offline: the drawn frame, no error text. Cost ≈ $0.007 list
+  per load; at most 300 a day ≈ $2.10 list (shared with the demo).
+- **Hero:** each tab is a mini-screen built in code from real data (zones' real outlines lighting up + three numbers;
+  three real North work orders, one replaying its assignment; the demo Field Officer's real jobs, WO-N-0012 ticking to
+  Verified). Public answers still carry no names (D77). "See the real screen" opens the screenshot in a zoomable lightbox.
+- **"Explore the pilot" bug:** no demo session was created by those clicks (audit: Zonal 15:42 and Field 16:07 sessions,
+  no Commissioner one until the fix runs). The page switched on the sign-in answer alone and a first-visit service
+  worker takeover reloaded the page mid-start. Now: reload only after "tap to update"; the app switches only after
+  `/auth/me` confirms the demo session; any failure = a sentence + "Try again"; one start at a time; a stale build's
+  missing chunk reloads once.
+- **Tamil** rewritten in plain spoken-official Tamil ("Try as Commissioner" → "ஆணையர் பார்வையில் காண்க"); zone and
+  department names in Tamil on the Tamil page; table for review: `docs/landing_tamil_strings.md`.
+- **Readability:** body ≥ 16 px (15 on a phone), captions ≥ 13 px, AA contrast measured, eyebrow → heading → one line in
+  every section, a slim scroll-progress bar, section links with the current one lit, a scroll cue.
+
+Details, numbers, limits and files: explainer 08, D78 entry.
+
+## 2026-11-26 — the landing story's photo pool (branch landing-v2, test copy)
+
+### D79. A curated pool of clean story views, a new one per visit; real chain or "Example flow"; never trapped in the story
+- The story building is a random APPROVED candidate of `data/landing/story_pool.json` (tools/build_story_pool.py, from
+  the stored run files only: no new analysis, no image stored), never the one this browser saw last (`?not=`).
+- A candidate = one building's own evidence view (the planned 640×640 view the detector ran on) with 2–3 confident,
+  uncut boxes (building ≥ 0.6, sign with OCR text ≥ 0.5, pole / streetlight ≥ 0.5), in a panorama Google still serves.
+  Photo and boxes share one transform in the photo's own pixels, so they line up; a test checks each box against
+  detections.json.
+- Steps 4–6: the building's real register result; its real work order / field visit when it has one, else "Example
+  flow" on the picture, the cards and the text (none of the 14 Ward 29 buildings with a work order has a clean view).
+- Approval by eye on a temporary laptop-only page (`/story-review`; the API refuses non-loopback addresses); 20
+  candidates, 8 approved. Photo caps and "nothing stored" unchanged (D78).
+- "Skip story ↓", a shorter pinned stretch (36 / 40 svh a step), and a returning visitor gets the story folded into one
+  row of the six steps with "Replay story" (browser storage, try/catch).
+
+Details, numbers, limits and files: explainer 08, D79 entry.

@@ -1984,6 +1984,296 @@ exactly). Amazon Nova $0. EC2 $0 (nothing in `tools/deploy/` was run from this c
 `web/src/components/EvidenceDrawer.tsx` (building and asset bodies), `web/src/pages/Review.tsx` (`ReviewEvidence`); docs:
 this entry, `docs/MANUAL_CHECK_UPDATES_3.md` section N.
 
+
+## 26 Nov 2026 · D77 — Landing page v2: a product page for any Tamil Nadu corporation, the role tabs, the scroll story, English + தமிழ்
+
+**What.** The signed-out page is rebuilt as the product's own page — for any city corporation, with Coimbatore Ward 29
+as the pilot. Theme, colours, fonts, logo, Night / Daylight and the EN / தமிழ் switch kept (the switch now works).
+1. **Hero.** "From street photos to verified city records — for every ward, every zone." Behind it, our own street and
+   building lines (the pilot's OSM streets and outlines from `/public/showcase`) draw in as thin glowing lines; no
+   Google tiles. Right: ONE device with three tabs — **Commissioner** (laptop, Explore on Ward 29), **Zonal Officer**
+   (laptop, North zone's Work orders), **Field Officer** (phone, "My jobs") — each with its job in one line, three
+   bullets and **Try as <role>**. The tabs advance every 6 s (a thin bar fills on the active tab) until the visitor
+   hovers, focuses, taps or swipes; then they stay where the visitor put them. Arrow keys / Home / End move between
+   tabs; a swipe on the phone changes role; crossfade between the frames.
+2. **How it works — a scroll story** following one real building: w1252506220 (4th Street, Tatabad / Vinobaji Street),
+   work order **WO-N-0012**. Six steps: the street photo's frame with its **three real detection boxes** (the photo itself
+   is not shown — it opens live in the app), the boxes drawing on, a pin dropping on our own map of its neighbourhood,
+   the register card flipping to **Not in register** (labelled "Synthetic register (demo)"), the work-order card flying
+   to **North zone · Ward 29**, the phone saying **Verified** (visited 16 Oct 2026, photo taken). Sticky drawing, short
+   steps; the step in the middle of the screen drives it.
+3. **Work travels down. Proof comes back up.** City (Commissioner) → Zone (Zonal Officer) → Ward (placed automatically;
+   near a border a person decides — D74's rule) → Field (Field Officer); sodium packets go down, glacier packets come up.
+   The pilot's real counts: Coimbatore, **5 zones, 100 wards**.
+4. **Ready for a real office** (bento): app on every phone with no app store (D76), opens in QGIS / ArcGIS (D76), an
+   audit log that can't be quietly edited (D70's hash chain), a photo behind every record, English and தமிழ். Each tile
+   animates on hover, focus or tap (tap toggles).
+5. **Piloted on Ward 29, Coimbatore**: **373** buildings checked · **262** poles and streetlights found · **22** not in
+   the register · **11** possible dark stretches — from the API, counting up once when scrolled to; **Explore the
+   pilot** opens the read-only Commissioner demo.
+6. **Footer**: the data credits and the synthetic-register note.
+
+**Why.** The old page was a Ward 29 page with a separate demo chooser and six plain boxes. A Commissioner deciding
+whether to use it needs to see their own job, the real screens and one finding followed end to end, in their language.
+
+**How.**
+- `web/src/pages/Landing.tsx` (shell, top bar, Sign in panel, EN / தமிழ்) + `web/src/pages/landing/` — `Hero.tsx`,
+  `Story.tsx`, `Hierarchy.tsx`, `Bento.tsx`, `Proof.tsx` (+ footer), `data.ts` (queries, projection, reduced motion,
+  in-view, "Try as"), `strings.ts` (every word EN + Tamil), `landing.css` (only transform / opacity / stroke-dashoffset
+  animate; `prefers-reduced-motion` → final states, no auto-advance, no loops).
+- `web/src/lib/i18n.ts`: a small language store (`useLang`, `makeT(dict)`), kept in `gc.lang`, sets `<html lang>`.
+- Backend `showcase.py`: `GET /public/showcase/story` (public, cached 5 min) — the first not-in-register work order of
+  the pilot area that a field officer **confirmed** (ward set first), with its building's outline and the detection
+  boxes of its best photo (`evidence.evidence`, the same as the drawer's), order number, zone, ward, department, dates and
+  result; no names, no photo, no panorama id, no register fields. Plus the corporation's zones (without "Unassigned")
+  and wards with a shape, and the area's asset count. `/public/showcase` gains `assets`. Policy: PUBLIC.
+- Screens: `tools/capture_landing_shots.mjs` — signs in through the page's own "Try as <role>" buttons (demo, read
+  only), frames Ward 29 (zoom 16.05), opens Work orders / the phone list, **blocks every Street View request**, blurs any
+  Google photo element left, fails without writing if a Street View request got through, encodes WebP in Chromium's
+  canvas → `web/public/landing/{head,zonal,field}-{night,day}.webp` (46–113 kB each). The page shows a skeleton until
+  each image loads; the boxes have their size first (no layout shift); inactive frames load lazily.
+- The demo: unchanged on the server — `auth.guard` already refused every non-GET of a demo session (D74) for all three
+  roles. The page's separate "Try the demo" button and chooser are removed: the hero tabs (and "Explore the pilot") are
+  the way in.
+
+**Limits.**
+- Only the landing page is in Tamil. The Sign in panel's form and every page inside the app stay English (so the
+  captured screens are English too).
+- The story's street photo is drawn as a frame with the real boxes, not the photo (Google terms: no stored Street View
+  imagery; the landing page is signed out, so the capped demo-photo path, which needs a demo session, is not used).
+- The story building is chosen by the server (the first confirmed not-in-register order). If the test copy's orders
+  change, it can be a different building; with no such order or the database down, the story shows its steps without the
+  real numbers.
+- The role screens are a snapshot: re-run `node tools/capture_landing_shots.mjs` (dev server + API running) after UI
+  changes.
+- `web/scripts/landing-shots.ts` (D74) clicks the old "Try the demo" button; its landing / demo parts no longer run. The
+  checks for this page are in `web/scripts/landing-v2-shots.ts`.
+
+**Checks (26 Nov, test copy).**
+- `web/scripts/landing-v2-shots.ts`: 1366 × 768, 1920 × 1080, 390 × 844 × Night / Daylight × EN, the three sizes in
+  Tamil, reduced motion (desktop Night, phone Daylight), the six story steps → `docs/screenshots/landing-v2/`. Measured:
+  no sideways scroll, no cut-off text, every button / link ≥ 44 px on the phone, 0 Google requests from the page.
+- Tabs: Commissioner → Zonal Officer after 6.6 s; after a hover still Zonal Officer 13 s later; reduced motion: no
+  change in 7 s; → / End / → gave Zonal Officer / Field Officer / Commissioner with focus on the tab; a swipe left on the
+  phone: Commissioner → Zonal Officer. Proof numbers on the page = API: 373 · 262 · 22 · 11.
+- "Try as": each button signed in as coimbatore.commissioner / north.zonal / north.field1 (demo) and opened that role's
+  screen (the capture run). As each demo: `POST /org/zones`, `POST /requests`, `PATCH /review/1`,
+  `POST /workorders/323/visit`, `POST /workorders/323/assign` → all **403 "Demo mode — changes are not saved."**
+- Capture: 0 Street View requests got through (two runs).
+- `backend/tests/test_d77_landing_v2.py` (5) + `test_d74_landing.py`: 17 passed; full backend suite and `npm run
+  test:ui` (36) pass; `tsc -b` clean.
+
+**Usage.** Google Maps JS map loads: about 12 (the capture runs; the landing page itself loads none). Street View
+photos: 0. Amazon Nova $0. EC2 $0 (nothing in `tools/deploy_DISABLED/` was run).
+
+**Files changed.** New: `web/src/lib/i18n.ts`, `web/src/pages/landing/{Hero,Story,Hierarchy,Bento,Proof}.tsx`,
+`web/src/pages/landing/{data,strings}.ts`, `web/src/pages/landing/landing.css`, `web/public/landing/*.webp` (6),
+`tools/capture_landing_shots.mjs`, `web/scripts/landing-v2-shots.ts`, `backend/tests/test_d77_landing_v2.py`. Changed:
+`web/src/pages/Landing.tsx` (rewritten), `backend/app/showcase.py` (story endpoint, `assets`), `backend/app/auth.py`
+(policy line). Docs: this entry, `docs/DECISIONS.md` D77, `docs/MANUAL_CHECK_UPDATES_3.md` section O.
+
+## 26 Nov 2026 · D78 — Landing page v2 fixes: a pinned story with a progress rail and the real photo, readable mini-screens, "Explore the pilot", plain Tamil, a readability pass
+
+**What.** Six fixes to D77's landing page (same theme, same sections, English + Tamil).
+1. **Scroll story you can feel.** The story is pinned while the visitor scrolls (`Story.tsx`: a tall `.lp-track`, a
+   sticky screen inside). Left, a **progress rail** with all six titles joined by a line that fills smoothly with the
+   scroll — the current step bright, larger and open (its text and its real fact: "4th Street, Tatabad / Vinobaji
+   Street", "3 buildings boxed in this photo", "11.02969° N, 76.97320° E", "Synthetic register (demo)", "WO-N-0012 · North
+   zone · Ward 29 · Revenue", "Verified · 16 Oct 2026"), done steps ticked, the next ones dimmed but readable; a click
+   (or ↑ ↓ on the rail) scrolls to a step. Right, **"Step X of 6"** and a thin bar above the visual. Every step adds one
+   element and the earlier ones step back (opacity 0.62, scale 0.95): photo → boxes → photo shrinks to a corner + pin
+   drops on our map → register flips "Not in register" + the building turns peony → the work order flies to "North zone
+   · Ward 29" → the phone says "Verified". Mouse wheel, touchpad, touch and keyboard all work (it is page scrolling;
+   the page takes the keyboard at once). Under 1024 px the rail is a row of six numbered dots above the picture and the
+   step's words sit under it.
+2. **The real Street View photo in steps 1–2**, with the real boxes on it. `POST /public/showcase/story/photo` (public)
+   counts every load in `demo_photos` under the demo's lock: session key `landing:` + an HMAC of the visitor's address,
+   the **same 300 a day** as the demo photos (demo + landing together) and **40 a day per address**; a panorama the free
+   metadata check (cache only, no request) knows is retired is never asked for. The answer (`Cache-Control: no-store`)
+   is the live Street View Static URL with the referrer-restricted browser key; the browser reads it with
+   `fetch(…, { cache: 'no-store' })` into an in-memory blob (Google sends `max-age=86400`, which an `<img>` would keep a
+   day) — nothing on disk, in Cache Storage, in the service worker or on our server. "Imagery © Google" on the photo and
+   on its corner thumbnail. Over a cap, refused by Google, no key or offline: the drawn frame with the boxes, no error.
+3. **Hero mini-screens** (`MiniScreens.tsx`) instead of tiny screenshots, inside the same laptop / phone frames:
+   Commissioner — Coimbatore's **5 zones** (their real outlines: `org.shapes`, each zone = the union of its wards,
+   simplified to ~150 m) light up one by one, "Pilot: Ward 29", **373 · 22 · 11**; Zonal Officer — "North zone · Work
+   orders" with three real orders (WO-N-0012, WO-N-0001, WO-N-0002), the first replaying its real assignment ("Waiting
+   for a person" → "Assigned to Field Officer"); Field Officer — a larger phone (aspect 9 : 17.2, ~30 % wider) with the
+   demo Field Officer's real jobs, WO-N-0012 (confirmed on site 16 Oct) ticking to "✓ Verified". `orders` in the story
+   answer: up to 6 assigned orders of the pilot zone; the assignee's **role** only (D77: no names in public answers).
+   Text follows the frame (container queries; never under 13 px). "Real screen" label removed; **See the real screen**
+   opens the captured WebP in a lightbox (click / Zoom in = 1 : 1, Esc / ✕ / a click outside closes, focus returns).
+   Auto-advance, swipe and arrow keys unchanged.
+4. **"Explore the pilot".** Reported: "Opening the demo…", then back to the button, nothing opened.
+   - Checked: clean browsers opened it every time (headless Chromium, installed Chrome with the service worker, phone
+     emulation, English and Tamil). The audit log for the day: the owner's own clicks made a Zonal (15:42, from
+     10.171.166.146) and a Field (16:07, localhost) demo session but **no Commissioner session** until these checks — the
+     Commissioner start never completed. The real errors (429 / 503 / no answer) did show a line, but small and away
+     from the button.
+   - Causes in the code: (a) the page switched to the app on the `/auth/demo` answer alone — a session the browser did
+     not keep sent the next call to a 401 and back to the landing page with the button reset and no word; (b) on a first
+     visit the service worker's takeover (`clients.claim`) fired `controllerchange` and `lib/pwa.ts` reloaded the page,
+     throwing away a start in flight; (c) a page open across a rebuild could not load the app's code.
+   - Fix: reload only after "New version — tap to update" (`applyUpdate` sets `updating`); `useTryDemo` switches only
+     after `GET /auth/me` (no-store) answers signed in as that demo role; one start at a time; any failure =
+     `DemoFailNote`: "The demo didn't open" + a sentence (server / cookies / too many / the server's own sentence) +
+     **Try again**, next to the button pressed; a missing code file (`vite:preloadError`) reloads once.
+5. **Tamil rewritten** in plain spoken-official Tamil (159 strings): "Try as Commissioner" → "ஆணையர் பார்வையில் காண்க"
+   (D77 had "ஆணையராக முயலுங்கள்" = "try to become the Commissioner"), "Explore the pilot" → "பைலட்டைப் பாருங்கள்",
+   property register → சொத்துவரிப் பதிவேடு, site visit → நேரில் ஆய்வு; common words officers use kept (டெமோ, ஆப், லிங்க்,
+   நெட்வொர்க், Play Store, GIS). On the Tamil page the zones and departments are in Tamil (North → வடக்கு, Revenue →
+   வருவாய்). Review table: `docs/landing_tamil_strings.md` (generated by `web/scripts/tamil-strings.ts`).
+6. **Readability.** Body 16 px (15 on a phone), lead 17–19 px, captions ≥ 13 px, measured AA contrast on every visible
+   text in both themes; eyebrow → heading → one line in every section (Bento gains its line); a 2 px scroll-progress
+   bar under the top bar; section links in the top bar (≥ 1180 px) with the one on screen lit; a scroll cue under the
+   hero text; smooth anchor scrolling (instant with reduced motion). Reduced motion: no loops, no auto-advance, no
+   pointer, final states — the story still changes step by step.
+
+**Why.** At 1366 × 768 the D77 screenshots were too small to read, the story gave no sense of progress, the "photo" was
+a drawing, the Tamil read like a book, and the main call to action could fail without a word.
+
+**Numbers.** Story building w1252506220 / WO-N-0012 (North zone, Ward 29, Revenue, visited 16 Oct 2026). Photo view:
+640 × 640, 3 building boxes, the image ≈ 52 KB. Story answer with zone outlines and orders: < 60 KB (test). Hero:
+373 · 22 · 11, 5 zones, 100 wards.
+
+**Cost.** Google: one Street View Static image per landing visit that reaches the story ≈ **$0.007 list**; hard cap
+300 a day for demo + landing together (≤ $2.10 list a day) and 40 a day per visitor address; the metadata check reads
+only its cache (free); the landing page still loads no Google map. Amazon Nova $0. EC2 $0.
+
+**Limits.**
+- The exact click that failed on the owner's browser could not be replayed; every path that leads to that symptom is
+  closed and each now says what happened.
+- The story photo is whatever Google serves for that stored view (for WO-N-0012 a roof-level view of the building).
+- Only the landing page is in Tamil; the app inside stays English. The real screens behind "See the real screen" are
+  still the D77 snapshot.
+- 40 a day per address is per visitor address as the API sees it (through the HTTPS proxy, the forwarded address).
+
+**Files.** New: `web/src/pages/landing/{MiniScreens,Lightbox,DemoFailNote}.tsx`, `web/scripts/landing-v3-checks.ts`,
+`web/scripts/tamil-strings.ts`, `backend/tests/test_d78_landing_v3.py`, `docs/landing_tamil_strings.md`. Changed:
+`backend/app/{showcase,demophotos,auth}.py`, `web/src/pages/Landing.tsx`, `web/src/pages/landing/{Hero,Story,Proof,Bento,
+Hierarchy}.tsx`, `{data,strings}.ts`, `landing.css`, `web/src/lib/pwa.ts`, `web/src/main.tsx`,
+`web/scripts/landing-v2-shots.ts` (story steps through the pinned track). Docs: this entry, DECISIONS D78,
+MANUAL_CHECK_UPDATES_3 section P.
+
+**Checks (26 Nov, test copy, production build).** Build `6547b1e`, `npm run preview:https`, API on 8000.
+- `web/scripts/landing-v3-checks.ts` → `docs/screenshots/landing-v3/` (git-ignored, on disk): 1366 × 768, 1920 × 1080,
+  390 × 844 × Night / Daylight × English / Tamil + reduced motion (desktop Night EN, phone Daylight TA): each hero tab and
+  the story at steps 1, 3, 6, plus the other sections at 1366. Measured on every one: **no text under 13 px, no body
+  text under 16 px (15 phone), no contrast under 4.5 : 1 (3 : 1 large), no cut-off text without its full text on hover,
+  no sideways scroll, no phone touch target under 44 px** — 0 problems (the first run found 2 real ones, fixed: the
+  phone's "Thu, 26 Nov · 4 visits" at 11 px, and the Daylight "Verified" chip at 3.9 : 1).
+- Story: the mouse wheel went 1 → 2 → 3 → 4 → 5 → 6; PageDown + Space with no click scrolled 1,344 px; 6 × PageDown in
+  the story reached step 6; a touch drag on the phone moved step 1 → 3; a click on step 2 and ↓ gave steps 2 and 3 with
+  2 ticks; tapping dot 6 on the phone gave step 6; the rail shows 6 titles.
+- Tabs: Commissioner → Zonal Officer after 6.6 s, no change after a hover, → / End / → = Zonal / Field / Commissioner,
+  no auto-advance with reduced motion, a swipe changed the role (Tamil). Lightbox: each tab's screenshot loads; Zoom in
+  = 1,366 px wide; Esc, a click outside and ✕ each close it.
+- Demo, production build with the service worker: **Explore the pilot** and **Try as Commissioner / Zonal Officer /
+  Field Officer**, each at 1366 and 390 — 8 of 8 opened the app, still open 2.5 s later, `/auth/me` = that demo role. A
+  refused start (503) showed "The demo didn't open · The demo isn't available right now. Try again later. · Try again"
+  and Try again opened it; a session the browser did not keep showed (Tamil) "டெமோ திறக்கவில்லை · உங்கள் பிரவுசர் டெமோ
+  உள்நுழைவைச் சேமிக்கவில்லை…".
+- Photo: two page loads with the service worker active → the counting answer `Cache-Control: no-store` both times; the
+  Google request a **fetch from the network** both times (never the disk cache); 0 Google entries in Cache Storage;
+  no `<img>` asks Google; the photo shown from a `blob:` URL. The caps work: this laptop's address reached its 40 a day
+  during the runs and got `{"url": null, "capped": "session"}` with the drawn frame and no error (those 45 test rows —
+  all from these checks, the endpoint is new today — were deleted to finish the photo check).
+- **The phone URL:** Google refuses the photo from `https://10.171.166.146:5173` — "This IP, site or mobile application
+  is not authorized to use this API key" (403, not billed) — so the phone shows the drawn frame until that origin is
+  allowed on the browser key; from `https://localhost:5173` it loads.
+- `backend/tests/test_d78_landing_v3.py` (5) + `test_d77_landing_v2.py` (5): 10 passed; `test_d75_fieldapp.py -k demo`
+  (2) passed; `npm run test:ui` 36 passed; `tsc -b` clean. The full backend suite was not run (only the files touched).
+
+**Usage.** Street View Static: 14 images loaded (≈ $0.10 list) + 5 refused with 403 from the phone origin (not billed).
+Maps JS: about 3 map loads while reproducing the demo bug in Chrome (≈ $0.02 list); the checks block Google otherwise.
+Amazon Nova $0. EC2 $0.
+
+---
+
+## 26 Nov 2026 · D79 — The landing story's photo pool (clean views, boxes that line up, a new building per visit); never trapped in the story
+
+**What.** (1) "Follow one real building" no longer shows one fixed building: each visit picks one APPROVED candidate of a
+curated pool at random (never the one this browser saw last), each a clean Street View view of a Ward 29 building with
+2–3 confident boxes — the building, a shop sign with its OCR text, a pole / streetlight. (2) Steps 4–6 follow that
+building's real chain: its real register result (not in it / differs and what / matches), its real work order and field
+visit when it has them, otherwise steps 5–6 are labelled **Example flow** (on the picture, on the work-order card, on
+the phone and in the step text). (3) A temporary review page on this laptop to approve / reject candidates. (4) The
+story can't trap anyone: **Skip story ↓** on the story, a shorter pinned stretch, and a returning visitor sees it
+folded into one row of the six steps with **Replay story**.
+
+**Why.** The D78 story building (w1252506220, WO-N-0012) was the only not-in-register order with a field visit, but its
+best photo is a wall: its "this building" box was the real detection, 0.37 confident, filling x 248→640, y 44→635 of the
+photo — it looked like a box that didn't match the picture. None of the 14 Ward 29 buildings with a real work order has
+a clean view (each is cut off at the photo edge, tiny, under 0.6 confident, or has no box), so a good story needs other
+buildings, and an honest one must say when steps 5–6 are only an example.
+
+**How.**
+- `tools/build_story_pool.py` → `data/landing/story_pool.json` (committed; no image, no URL). From the stored run files
+  only: every building's evidence view as the app shows it (`evidence.evidence`, so the same planned 640×640 view and
+  the same boxes); kept when the building box is ≥ 0.6 confident, 4–50 % of the photo and not touching the photo's side
+  or top, and the view also has a readable sign box (≥ 0.5, ≥ 40×14 px, three letters in a row, OCR text) and/or a
+  pole / streetlight box (≥ 0.5, ≥ 70 px tall). Only those 2–3 boxes are drawn. Google must still serve the panorama:
+  the free metadata check (the app's 30-day cache, D60) dropped **16 retired panoramas**; a D61 verified re-issue of the
+  same image would count. Each candidate also stores the frame's window (`crop.wide` = the 640×480 band of a 4:3 frame,
+  `crop.square` = the 480×480 square of a phone) placed round its boxes. Re-running keeps the approved flags; approved
+  candidates always stay in the file.
+- **Why the boxes line up:** the photo is requested at exactly the view the detector ran on (same pano, heading, pitch,
+  fov 90, 640×640 — the pipeline's own `streetview.image` parameters), and the photo and its boxes are drawn in that
+  photo's own pixels under ONE SVG transform (`data-photo-frame`); only the window moves. A test checks every pool box
+  against `detections.json` of that view (±0.06 px).
+- `GET /public/showcase/story?not=<id>` (no-store): a random approved candidate other than `not` (when there is another)
+  + the hero's zones and orders (cached 5 min as before; the hero's Field screen still ticks the first confirmed
+  not-in-register order, WO-N-0012). A candidate's public story (cached 5 min): id, building, street, position,
+  outline, its 2–3 boxes, the windows, `register {status, differs}` (no register fields), `order` (the building's real
+  work order, else null), `example` (true unless a real field visit exists), `route` (the order's zone / ward, else the
+  building's real placement, D73). No panorama id, no names.
+- `POST /public/showcase/story/photo {id}`: an approved candidate's live Google URL, counted exactly as in D78 (300 a
+  day with the demo, 40 a day per visitor address, nothing stored, no-store); an unknown or unapproved id →
+  `{"url": null}` and nothing counted.
+- Review: `https://localhost:5173/story-review` (a lazy page opened before the app; `web/src/pages/StoryReview.tsx`).
+  `GET /local/story-pool` and `PUT /local/story-pool/{id} {approved}` answer only a loopback address (the phone or a
+  tunnel get 403; a `cf-connecting-ip` header too). The page draws each candidate's live photo (only when its card is
+  on screen; fetch no-store → blob, like the landing page) with its boxes and both frame windows (long dashes laptop,
+  short dashes phone), the register result, the route and whether steps 5–6 are real; Approve / Reject writes only the
+  `approved` flag. Not counted under the landing caps (the owner's own check).
+- Browser memory (`localStorage`, every access in try/catch): `gc.story.last` (the candidate shown, sent as `?not=`),
+  `gc.story.seen` (set by Skip or by scrolling to the story's end → folded on the next visit). A folded story asks for
+  no photo.
+- Story length: 36 svh per step on a phone, 40 svh on a laptop (was 56 / 64): the whole story is ≈ 3.1 / 3.3 screens.
+  Skip scrolls to the next section (`#org`) and moves the focus there. Rail, step jump, ↑ ↓, the phone's step bar and
+  reduced motion unchanged.
+
+**Numbers.** 37 views passed the box rules → 24 after the retired-panorama check → 20 kept in the file; **8 approved**
+after looking at every photo (Sathy Main Road block with its sign and pole, the SBI ATM building, S.M. Motors, Hitech
+Gears — the one not in the register —, Chitra Tex with its Tamil sign read right, Happy Bikes, a streetlight view, a
+house with its pole); rejected for a wall, a van, a car, trees or a pole in front, garbled sign text, a duplicate view
+or a 50 % pole. All 8 have steps 5–6 as **Example flow** (none has a work order); all are placed in North zone · Ward 29.
+
+**Limits.** Walls, vehicles and trees are not detector classes: "clean" is judged by eye on the review page, not by the
+tool. OCR text is shown as read (e.g. "TONOTA", "CHRU"): real, sometimes imperfect. The review page is temporary
+(remove `StoryReview.tsx`, its two routes and auth rules when the pool is settled). The "last" candidate is per browser;
+a private window starts fresh.
+
+**Files.** New: `tools/build_story_pool.py`, `data/landing/story_pool.json`, `web/src/pages/StoryReview.tsx`,
+`backend/tests/test_d79_story_pool.py`. Changed: `backend/app/showcase.py`, `backend/app/auth.py` (two loopback-only
+routes), `web/src/pages/landing/{Story.tsx,data.ts,strings.ts,landing.css,MiniScreens.tsx}`, `web/src/main.tsx`,
+`web/scripts/landing-v3-checks.ts` (+ `pool`, `OUT=`), `backend/tests/test_d77_landing_v2.py`,
+`backend/tests/test_d78_landing_v3.py`. Docs: this entry, DECISIONS D79, MANUAL_CHECK_UPDATES_3 section Q (P4, P5, P7
+point to it), `docs/landing_tamil_strings.md`.
+
+**Checks (26 Nov, test copy).** `test_d79_story_pool.py` (5) + `test_d78` (5) + `test_d77` (5): 15 passed;
+`test_d69_roles.py -k every_route` passed; `tsc -b` clean. Production build + `landing-v3-checks.ts` (all sections,
+screenshots to a scratch folder, not the repo): **No problems found** — wheel 1→6, keyboard, touch, tabs, 8/8 demos,
+photo no-store / fetch / blob / 0 Cache Storage entries, and the new `pool` section: 4 reloads never repeated the
+previous candidate (1366: w1252504509-75 → w1251626159-341 → w1252505489-325 → w1252505260-21), Skip story → `#org` at
+64 px with focus, a returning visitor folded with 0 photo requests, Replay opens it; story 3.32 screens (1366 × 768) /
+3.08 (390 × 844). The boxes of the candidates were checked on the live photo by eye at 1366 and 390 (exact).
+
+**Cost.** Google Street View Static: each story view that reaches the photo = 1 image ≈ $0.007 list (capped at 300 a
+day with the demo ≈ $2.10 list a day); a returning visitor's folded story = 0. Review page ≈ $0.007 per card shown
+(20 cards ≈ $0.14). Metadata checks free. This change's runs: ≈ 85 Static images (≈ $0.60 list; the first review run's
+13 retired panoramas answered 404, not billed). Amazon Nova $0. EC2 $0.
+
 ---
 
 [← 07 Updates, part 2](07_updates_2.md) · [Start here](00_START_HERE.md) · [09 Plain words](09_plain_words_updates.md) →

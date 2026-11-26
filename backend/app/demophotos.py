@@ -62,6 +62,26 @@ def serve(c, session_hash, key, day):
     return True, None
 
 
+LANDING_PREFIX = "landing:"            # D78: the landing page's story photo, counted per visitor address (hashed)
+
+
+def serve_landing(c, addr_hash, key, day):
+    """D78: count one load of the landing page's story photo: (ok, cap). Every load counts (it is one Street View image
+    each time; nothing is kept that could show it again). Under the same day cap as the demo (DEMO_PHOTOS_PER_DAY, all
+    together) and, per visitor address (an HMAC of it, never the address), DEMO_PHOTOS_PER_SESSION a day."""
+    c.execute("select pg_advisory_xact_lock(%s)", (LOCK_KEY,))
+    sh = LANDING_PREFIX + addr_hash
+    n_addr = c.execute("select count(*) from demo_photos where session_hash = %s and day = %s", (sh, day)).fetchone()[0]
+    if n_addr >= DEMO_PHOTOS_PER_SESSION:
+        return False, "session"
+    n_day = c.execute("select count(*) from demo_photos where day = %s", (day,)).fetchone()[0]
+    if n_day >= DEMO_PHOTOS_PER_DAY:
+        return False, "day"
+    c.execute("insert into demo_photos (session_hash, view_key, day) values (%s, %s, %s)",
+              (sh, f"{key}|{day.isoformat()}|{n_addr + 1}", day))
+    return True, None
+
+
 def first_cap(c, session_hash, cap):
     """True the first time this session meets a cap (its one audit row), False after"""
     return c.execute("""insert into demo_photo_capped (session_hash, cap) values (%s, %s)
@@ -74,7 +94,9 @@ def usage(c, day):
                                  (day,)).fetchone()
     capped = c.execute("select count(*) from demo_photo_capped where (at at time zone 'Asia/Kolkata')::date = %s",
                        (day,)).fetchone()[0]
-    return {"day": day.isoformat(), "served": served, "sessions": sessions, "capped_sessions": capped,
+    landing = c.execute("select count(*) from demo_photos where day = %s and session_hash like %s",
+                        (day, LANDING_PREFIX + "%")).fetchone()[0]                        # D78: of `served`
+    return {"day": day.isoformat(), "served": served, "sessions": sessions, "capped_sessions": capped, "landing": landing,
             "per_day": DEMO_PHOTOS_PER_DAY, "per_session": DEMO_PHOTOS_PER_SESSION}
 
 

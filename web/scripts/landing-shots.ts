@@ -1,4 +1,6 @@
-/** D74 (branch landing) screenshots → docs/screenshots/landing/, Night and Daylight:
+/** NOTE (D77): the landing page was replaced; the "landing" and "demo" parts below click the old "Try the demo" button and
+ *  no longer run — the new page is checked by scripts/landing-v2-shots.ts.
+ *  D74 (branch landing) screenshots → docs/screenshots/landing/, Night and Daylight:
  *  - landing: the signed-out start screen at 1366 × 768 and 390 × 844 (top, scrolled, Sign in panel, Try the demo, the
  *    Tamil note); measures horizontal overflow; the numbers on screen vs GET /public/showcase;
  *  - demo: Head office (Explore with the Demo badge, Settings with a refused change, Review's photo placeholder), Zonal

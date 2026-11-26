@@ -1,0 +1,1224 @@
+{
+ "area": "ward29",
+ "note": "D79: candidate views for the landing story. No image is stored here or anywhere: the page loads each photo live from Google. tools/build_story_pool.py; approve on /story-review.",
+ "candidates": [
+  {
+   "id": "w1252505489-325",
+   "building": "w1252505489",
+   "street": "Sathy Main Road",
+   "match_status": "matched",
+   "view": {
+    "pano_id": "J7KedfQcUwzHQb3E13az9g",
+    "heading": 324.9,
+    "pitch": 0.0,
+    "fov": 90.0,
+    "size": "640x640",
+    "camera": {
+     "lat": 11.03013599675419,
+     "lon": 76.97552833441843
+    },
+    "date": "2026-02"
+   },
+   "crop": {
+    "wide": [
+     0,
+     3
+    ],
+    "square": [
+     132,
+     3
+    ],
+    "fits": true
+   },
+   "boxes": [
+    {
+     "role": "building",
+     "cls": "building",
+     "conf": 0.866,
+     "box": [
+      170.5,
+      137.0,
+      558.4,
+      348.3
+     ]
+    },
+    {
+     "role": "sign",
+     "cls": "signboard",
+     "conf": 0.716,
+     "box": [
+      278.3,
+      195.3,
+      325.9,
+      221.5
+     ],
+     "text": "TONOTA"
+    },
+    {
+     "role": "pole",
+     "cls": "pole",
+     "conf": 0.736,
+     "box": [
+      552.5,
+      254.1,
+      574.0,
+      327.3
+     ]
+    }
+   ],
+   "other_boxes": 7,
+   "work_order": null,
+   "score": 2.878,
+   "approved": true
+  },
+  {
+   "id": "w1252505120-75",
+   "building": "w1252505120",
+   "street": "Sathy Main Road",
+   "match_status": "matched",
+   "view": {
+    "pano_id": "nj56mvZUWN7d_2_qSlSNEg",
+    "heading": 75.2,
+    "pitch": 0.0,
+    "fov": 90.0,
+    "size": "640x640",
+    "camera": {
+     "lat": 11.02995154338145,
+     "lon": 76.97546126892261
+    },
+    "date": "2026-02"
+   },
+   "crop": {
+    "wide": [
+     0,
+     5
+    ],
+    "square": [
+     4,
+     5
+    ],
+    "fits": true
+   },
+   "boxes": [
+    {
+     "role": "building",
+     "cls": "building",
+     "conf": 0.907,
+     "box": [
+      201.2,
+      112.0,
+      449.6,
+      377.7
+     ]
+    },
+    {
+     "role": "sign",
+     "cls": "signboard",
+     "conf": 0.619,
+     "box": [
+      317.8,
+      235.4,
+      445.8,
+      282.1
+     ],
+     "text": "SBI"
+    },
+    {
+     "role": "pole",
+     "cls": "pole",
+     "conf": 0.696,
+     "box": [
+      38.0,
+      175.5,
+      78.8,
+      364.5
+     ]
+    }
+   ],
+   "other_boxes": 11,
+   "work_order": null,
+   "score": 2.702,
+   "approved": true
+  },
+  {
+   "id": "w1247744907-100",
+   "building": "w1247744907",
+   "street": "Sathy Main Road",
+   "match_status": "matched",
+   "view": {
+    "pano_id": "69pOHY1qpGa2IL6NXBH4IQ",
+    "heading": 100.5,
+    "pitch": 0.0,
+    "fov": 90.0,
+    "size": "640x640",
+    "camera": {
+     "lat": 11.03239195219022,
+     "lon": 76.97769603309258
+    },
+    "date": "2026-02"
+   },
+   "crop": {
+    "wide": [
+     0,
+     50
+    ],
+    "square": [
+     79,
+     50
+    ],
+    "fits": true
+   },
+   "boxes": [
+    {
+     "role": "building",
+     "cls": "building",
+     "conf": 0.742,
+     "box": [
+      221.5,
+      129.7,
+      547.5,
+      470.4
+     ]
+    },
+    {
+     "role": "sign",
+     "cls": "signboard",
+     "conf": 0.816,
+     "box": [
+      89.9,
+      255.2,
+      131.5,
+      303.8
+     ],
+     "text": "Hero"
+    },
+    {
+     "role": "pole",
+     "cls": "pole",
+     "conf": 0.545,
+     "box": [
+      166.4,
+      110.2,
+      220.4,
+      385.1
+     ]
+    }
+   ],
+   "other_boxes": 8,
+   "work_order": null,
+   "score": 2.643,
+   "approved": true
+  },
+  {
+   "id": "w1252504509-75",
+   "building": "w1252504509",
+   "street": "Sathy Main Road",
+   "match_status": "matched",
+   "view": {
+    "pano_id": "ewkQnNgqdg6N8X5SJQ66Bg",
+    "heading": 75.3,
+    "pitch": 0.0,
+    "fov": 90.0,
+    "size": "640x640",
+    "camera": {
+     "lat": 11.02992951027422,
+     "lon": 76.97536827371792
+    },
+    "date": "2026-02"
+   },
+   "crop": {
+    "wide": [
+     0,
+     0
+    ],
+    "square": [
+     133,
+     0
+    ],
+    "fits": true
+   },
+   "boxes": [
+    {
+     "role": "building",
+     "cls": "building",
+     "conf": 0.846,
+     "box": [
+      395.5,
+      124.4,
+      560.0,
+      348.0
+     ]
+    },
+    {
+     "role": "sign",
+     "cls": "signboard",
+     "conf": 0.588,
+     "box": [
+      489.0,
+      256.7,
+      544.5,
+      282.9
+     ],
+     "text": "CHRU"
+    },
+    {
+     "role": "streetlight",
+     "cls": "lamp_head",
+     "conf": 0.809,
+     "box": [
+      185.5,
+      51.9,
+      247.3,
+      124.3
+     ]
+    }
+   ],
+   "other_boxes": 17,
+   "work_order": null,
+   "score": 2.603,
+   "approved": true
+  },
+  {
+   "id": "w1252503923-75",
+   "building": "w1252503923",
+   "street": "Sathy Main Road",
+   "match_status": "no_record",
+   "view": {
+    "pano_id": "J7KedfQcUwzHQb3E13az9g",
+    "heading": 74.9,
+    "pitch": 0.0,
+    "fov": 90.0,
+    "size": "640x640",
+    "camera": {
+     "lat": 11.03013599675419,
+     "lon": 76.97552833441843
+    },
+    "date": "2026-02"
+   },
+   "crop": {
+    "wide": [
+     0,
+     3
+    ],
+    "square": [
+     26,
+     3
+    ],
+    "fits": true
+   },
+   "boxes": [
+    {
+     "role": "building",
+     "cls": "building",
+     "conf": 0.827,
+     "box": [
+      115.6,
+      105.6,
+      417.0,
+      381.2
+     ]
+    },
+    {
+     "role": "sign",
+     "cls": "signboard",
+     "conf": 0.85,
+     "box": [
+      202.5,
+      242.5,
+      283.5,
+      282.2
+     ],
+     "text": "FEDORING SOLDTIONS"
+    }
+   ],
+   "other_boxes": 15,
+   "work_order": null,
+   "score": 1.497,
+   "approved": true
+  },
+  {
+   "id": "w1251626159-341",
+   "building": "w1251626159",
+   "street": "8th Street, Ganapathy",
+   "match_status": "matched",
+   "view": {
+    "pano_id": "xDr3dcZyFRmsSo-egaxjPA",
+    "heading": 341.2,
+    "pitch": 0.0,
+    "fov": 90.0,
+    "size": "640x640",
+    "camera": {
+     "lat": 11.03136110582518,
+     "lon": 76.97321116938026
+    },
+    "date": "2022-11"
+   },
+   "crop": {
+    "wide": [
+     0,
+     29
+    ],
+    "square": [
+     156,
+     29
+    ],
+    "fits": true
+   },
+   "boxes": [
+    {
+     "role": "building",
+     "cls": "building",
+     "conf": 0.61,
+     "box": [
+      168.0,
+      45.8,
+      624.8,
+      492.5
+     ]
+    },
+    {
+     "role": "sign",
+     "cls": "signboard",
+     "conf": 0.885,
+     "box": [
+      312.1,
+      213.7,
+      545.9,
+      299.8
+     ],
+     "text": "சித்ரா டெக்ஸ்"
+    }
+   ],
+   "other_boxes": 1,
+   "work_order": null,
+   "score": 1.495,
+   "approved": true
+  },
+  {
+   "id": "w1236978271-130",
+   "building": "w1236978271",
+   "street": "2nd Street, Gandhi Nagar",
+   "match_status": "matched",
+   "view": {
+    "pano_id": "-Dy0LM2ZKGA94rlBDQ2X9A",
+    "heading": 129.8,
+    "pitch": 0.0,
+    "fov": 90.0,
+    "size": "640x640",
+    "camera": {
+     "lat": 11.03570044328785,
+     "lon": 76.98055568036118
+    },
+    "date": "2026-02"
+   },
+   "crop": {
+    "wide": [
+     0,
+     85
+    ],
+    "square": [
+     160,
+     85
+    ],
+    "fits": true
+   },
+   "boxes": [
+    {
+     "role": "building",
+     "cls": "building",
+     "conf": 0.742,
+     "box": [
+      406.9,
+      199.8,
+      584.9,
+      373.2
+     ]
+    },
+    {
+     "role": "sign",
+     "cls": "signboard",
+     "conf": 0.787,
+     "box": [
+      432.9,
+      353.0,
+      574.9,
+      449.7
+     ],
+     "text": "HAPPY BIKES"
+    }
+   ],
+   "other_boxes": 9,
+   "work_order": null,
+   "score": 1.469,
+   "approved": true
+  },
+  {
+   "id": "w1252505260-21",
+   "building": "w1252505260",
+   "street": "8th Street, Ganapathy",
+   "match_status": "matched",
+   "view": {
+    "pano_id": "wRFUQri6t3Ax6t1wwmgDRw",
+    "heading": 20.6,
+    "pitch": 0.0,
+    "fov": 90.0,
+    "size": "640x640",
+    "camera": {
+     "lat": 11.0309349541447,
+     "lon": 76.97178693747759
+    },
+    "date": "2022-11"
+   },
+   "crop": {
+    "wide": [
+     0,
+     36
+    ],
+    "square": [
+     98,
+     36
+    ],
+    "fits": true
+   },
+   "boxes": [
+    {
+     "role": "building",
+     "cls": "building",
+     "conf": 0.708,
+     "box": [
+      159.8,
+      94.6,
+      516.3,
+      454.7
+     ]
+    },
+    {
+     "role": "pole",
+     "cls": "pole",
+     "conf": 0.626,
+     "box": [
+      209.0,
+      152.6,
+      256.2,
+      456.9
+     ]
+    }
+   ],
+   "other_boxes": 2,
+   "work_order": null,
+   "score": 1.334,
+   "approved": true
+  },
+  {
+   "id": "w1247744677-140",
+   "building": "w1247744677",
+   "street": "Sathy Main Road",
+   "match_status": "discrepancy",
+   "view": {
+    "pano_id": "k6ur492nJEbDG5e36-eiKw",
+    "heading": 139.6,
+    "pitch": 0.0,
+    "fov": 90.0,
+    "size": "640x640",
+    "camera": {
+     "lat": 11.03184845643229,
+     "lon": 76.97704551658997
+    },
+    "date": "2026-02"
+   },
+   "crop": {
+    "wide": [
+     0,
+     0
+    ],
+    "square": [
+     0,
+     0
+    ],
+    "fits": true
+   },
+   "boxes": [
+    {
+     "role": "building",
+     "cls": "building",
+     "conf": 0.833,
+     "box": [
+      49.3,
+      97.9,
+      351.1,
+      440.8
+     ]
+    },
+    {
+     "role": "sign",
+     "cls": "signboard",
+     "conf": 0.815,
+     "box": [
+      215.5,
+      278.0,
+      263.0,
+      339.7
+     ],
+     "text": "SHASP PORER MOS"
+    },
+    {
+     "role": "pole",
+     "cls": "pole",
+     "conf": 0.536,
+     "box": [
+      358.9,
+      0.0,
+      418.0,
+      415.0
+     ]
+    }
+   ],
+   "other_boxes": 12,
+   "work_order": null,
+   "score": 2.644,
+   "approved": false
+  },
+  {
+   "id": "w1247744887-100",
+   "building": "w1247744887",
+   "street": "Sathy Main Road",
+   "match_status": "matched",
+   "view": {
+    "pano_id": "69pOHY1qpGa2IL6NXBH4IQ",
+    "heading": 100.5,
+    "pitch": 0.0,
+    "fov": 90.0,
+    "size": "640x640",
+    "camera": {
+     "lat": 11.03239195219022,
+     "lon": 76.97769603309258
+    },
+    "date": "2026-02"
+   },
+   "crop": {
+    "wide": [
+     0,
+     0
+    ],
+    "square": [
+     0,
+     0
+    ],
+    "fits": true
+   },
+   "boxes": [
+    {
+     "role": "building",
+     "cls": "building",
+     "conf": 0.601,
+     "box": [
+      145.0,
+      35.8,
+      370.9,
+      382.4
+     ]
+    },
+    {
+     "role": "sign",
+     "cls": "signboard",
+     "conf": 0.816,
+     "box": [
+      89.9,
+      255.2,
+      131.5,
+      303.8
+     ],
+     "text": "Hero"
+    },
+    {
+     "role": "pole",
+     "cls": "pole",
+     "conf": 0.545,
+     "box": [
+      166.4,
+      110.2,
+      220.4,
+      385.1
+     ]
+    }
+   ],
+   "other_boxes": 8,
+   "work_order": null,
+   "score": 2.502,
+   "approved": false
+  },
+  {
+   "id": "w1236978323-24",
+   "building": "w1236978323",
+   "street": "2nd Street, Gandhi Nagar",
+   "match_status": "discrepancy",
+   "view": {
+    "pano_id": "X5Rg5XEURV9-GXrSYrzh0g",
+    "heading": 23.9,
+    "pitch": 0.0,
+    "fov": 90.0,
+    "size": "640x640",
+    "camera": {
+     "lat": 11.03589461395186,
+     "lon": 76.98158121692362
+    },
+    "date": "2026-02"
+   },
+   "crop": {
+    "wide": [
+     0,
+     16
+    ],
+    "square": [
+     160,
+     16
+    ],
+    "fits": true
+   },
+   "boxes": [
+    {
+     "role": "building",
+     "cls": "building",
+     "conf": 0.857,
+     "box": [
+      427.4,
+      199.2,
+      616.5,
+      361.9
+     ]
+    },
+    {
+     "role": "pole",
+     "cls": "pole",
+     "conf": 0.849,
+     "box": [
+      579.3,
+      149.0,
+      635.7,
+      364.0
+     ]
+    }
+   ],
+   "other_boxes": 4,
+   "work_order": null,
+   "score": 1.706,
+   "approved": false
+  },
+  {
+   "id": "w1236977954-130",
+   "building": "w1236977954",
+   "street": "2nd Street, Gandhi Nagar",
+   "match_status": "matched",
+   "view": {
+    "pano_id": "-Dy0LM2ZKGA94rlBDQ2X9A",
+    "heading": 129.8,
+    "pitch": 0.0,
+    "fov": 90.0,
+    "size": "640x640",
+    "camera": {
+     "lat": 11.03570044328785,
+     "lon": 76.98055568036118
+    },
+    "date": "2026-02"
+   },
+   "crop": {
+    "wide": [
+     0,
+     80
+    ],
+    "square": [
+     10,
+     80
+    ],
+    "fits": true
+   },
+   "boxes": [
+    {
+     "role": "building",
+     "cls": "building",
+     "conf": 0.889,
+     "box": [
+      89.9,
+      177.1,
+      409.9,
+      382.6
+     ]
+    },
+    {
+     "role": "sign",
+     "cls": "signboard",
+     "conf": 0.866,
+     "box": [
+      222.4,
+      354.9,
+      284.4,
+      462.5
+     ],
+     "text": "WATER WA"
+    }
+   ],
+   "other_boxes": 9,
+   "work_order": null,
+   "score": 1.695,
+   "approved": false
+  },
+  {
+   "id": "w1247745174-80",
+   "building": "w1247745174",
+   "street": "2nd Street, Ganapathy Gardens (approx.)",
+   "match_status": "matched",
+   "view": {
+    "pano_id": "4oFBApyIHnjXa17EWacM4Q",
+    "heading": 80.4,
+    "pitch": 0.0,
+    "fov": 90.0,
+    "size": "640x640",
+    "camera": {
+     "lat": 11.03248463731814,
+     "lon": 76.98225359436597
+    },
+    "date": "2026-02"
+   },
+   "crop": {
+    "wide": [
+     0,
+     0
+    ],
+    "square": [
+     125,
+     0
+    ],
+    "fits": true
+   },
+   "boxes": [
+    {
+     "role": "building",
+     "cls": "building",
+     "conf": 0.893,
+     "box": [
+      318.2,
+      113.5,
+      556.2,
+      363.1
+     ]
+    },
+    {
+     "role": "pole",
+     "cls": "pole",
+     "conf": 0.633,
+     "box": [
+      173.5,
+      127.6,
+      213.6,
+      362.6
+     ]
+    }
+   ],
+   "other_boxes": 5,
+   "work_order": null,
+   "score": 1.526,
+   "approved": false
+  },
+  {
+   "id": "w1236978537-206",
+   "building": "w1236978537",
+   "street": "2nd Street, Gandhi Nagar",
+   "match_status": "discrepancy",
+   "view": {
+    "pano_id": "FiR623ql6TnH7Ez0edlAdQ",
+    "heading": 205.7,
+    "pitch": 0.0,
+    "fov": 90.0,
+    "size": "640x640",
+    "camera": {
+     "lat": 11.03615502030612,
+     "lon": 76.9829121690895
+    },
+    "date": "2026-02"
+   },
+   "crop": {
+    "wide": [
+     0,
+     39
+    ],
+    "square": [
+     160,
+     39
+    ],
+    "fits": true
+   },
+   "boxes": [
+    {
+     "role": "building",
+     "cls": "building",
+     "conf": 0.815,
+     "box": [
+      493.5,
+      190.9,
+      620.5,
+      361.4
+     ]
+    },
+    {
+     "role": "pole",
+     "cls": "pole",
+     "conf": 0.662,
+     "box": [
+      609.1,
+      195.2,
+      636.2,
+      367.2
+     ]
+    }
+   ],
+   "other_boxes": 2,
+   "work_order": null,
+   "score": 1.477,
+   "approved": false
+  },
+  {
+   "id": "w1247745170-293",
+   "building": "w1247745170",
+   "street": "2nd Street, Ganapathy Gardens (approx.)",
+   "match_status": "matched",
+   "view": {
+    "pano_id": "ts0tR0Qljj8OEpS5Z5bmLw",
+    "heading": 292.8,
+    "pitch": 0.0,
+    "fov": 90.0,
+    "size": "640x640",
+    "camera": {
+     "lat": 11.03230631535259,
+     "lon": 76.98229288218798
+    },
+    "date": "2026-02"
+   },
+   "crop": {
+    "wide": [
+     0,
+     92
+    ],
+    "square": [
+     0,
+     92
+    ],
+    "fits": true
+   },
+   "boxes": [
+    {
+     "role": "building",
+     "cls": "building",
+     "conf": 0.706,
+     "box": [
+      4.0,
+      240.0,
+      331.1,
+      423.6
+     ]
+    },
+    {
+     "role": "sign",
+     "cls": "signboard",
+     "conf": 0.752,
+     "box": [
+      72.7,
+      253.2,
+      198.2,
+      300.9
+     ],
+     "text": "RASLFABRICATIONS"
+    }
+   ],
+   "other_boxes": 1,
+   "work_order": null,
+   "score": 1.458,
+   "approved": false
+  },
+  {
+   "id": "w1247745284-171",
+   "building": "w1247745284",
+   "street": "2nd Street, Ganapathy Gardens (approx.)",
+   "match_status": "matched",
+   "view": {
+    "pano_id": "1nk0KX_F0FJ8uHITkPrjgA",
+    "heading": 170.9,
+    "pitch": 0.0,
+    "fov": 90.0,
+    "size": "640x640",
+    "camera": {
+     "lat": 11.03195823154502,
+     "lon": 76.98222810561562
+    },
+    "date": "2026-02"
+   },
+   "crop": {
+    "wide": [
+     0,
+     0
+    ],
+    "square": [
+     19,
+     0
+    ],
+    "fits": false
+   },
+   "boxes": [
+    {
+     "role": "building",
+     "cls": "building",
+     "conf": 0.771,
+     "box": [
+      4.9,
+      91.5,
+      455.0,
+      363.6
+     ]
+    },
+    {
+     "role": "pole",
+     "cls": "pole",
+     "conf": 0.667,
+     "box": [
+      472.6,
+      190.3,
+      513.9,
+      320.0
+     ]
+    }
+   ],
+   "other_boxes": 1,
+   "work_order": null,
+   "score": 1.438,
+   "approved": false
+  },
+  {
+   "id": "w1252504250-311",
+   "building": "w1252504250",
+   "street": "8th Street, Ganapathy",
+   "match_status": "matched",
+   "view": {
+    "pano_id": "wRFUQri6t3Ax6t1wwmgDRw",
+    "heading": 310.6,
+    "pitch": 0.0,
+    "fov": 90.0,
+    "size": "640x640",
+    "camera": {
+     "lat": 11.0309349541447,
+     "lon": 76.97178693747759
+    },
+    "date": "2022-11"
+   },
+   "crop": {
+    "wide": [
+     0,
+     0
+    ],
+    "square": [
+     0,
+     0
+    ],
+    "fits": true
+   },
+   "boxes": [
+    {
+     "role": "building",
+     "cls": "building",
+     "conf": 0.679,
+     "box": [
+      21.4,
+      190.3,
+      373.6,
+      368.4
+     ]
+    },
+    {
+     "role": "pole",
+     "cls": "pole",
+     "conf": 0.748,
+     "box": [
+      114.1,
+      0.0,
+      224.2,
+      472.3
+     ]
+    }
+   ],
+   "other_boxes": 3,
+   "work_order": null,
+   "score": 1.427,
+   "approved": false
+  },
+  {
+   "id": "w1247745139-140",
+   "building": "w1247745139",
+   "street": "Sri Ganapathy Gardens 3rd Street (approx.)",
+   "match_status": "matched",
+   "view": {
+    "pano_id": "i06u7_nT1XbPWaBFMBuf-A",
+    "heading": 140.1,
+    "pitch": 0.0,
+    "fov": 90.0,
+    "size": "640x640",
+    "camera": {
+     "lat": 11.03417774280903,
+     "lon": 76.98035167947161
+    },
+    "date": "2022-11"
+   },
+   "crop": {
+    "wide": [
+     0,
+     0
+    ],
+    "square": [
+     0,
+     0
+    ],
+    "fits": true
+   },
+   "boxes": [
+    {
+     "role": "building",
+     "cls": "building",
+     "conf": 0.877,
+     "box": [
+      48.1,
+      54.0,
+      351.2,
+      412.8
+     ]
+    },
+    {
+     "role": "pole",
+     "cls": "pole",
+     "conf": 0.504,
+     "box": [
+      179.0,
+      202.8,
+      197.6,
+      406.2
+     ]
+    }
+   ],
+   "other_boxes": 3,
+   "work_order": null,
+   "score": 1.381,
+   "approved": false
+  },
+  {
+   "id": "w1251630418-138",
+   "building": "w1251630418",
+   "street": "Sathy Main Road",
+   "match_status": "matched",
+   "view": {
+    "pano_id": "VxZcgnnKC9zmaMBfR3dogg",
+    "heading": 137.5,
+    "pitch": 0.0,
+    "fov": 90.0,
+    "size": "640x640",
+    "camera": {
+     "lat": 11.03167833148407,
+     "lon": 76.97682999542603
+    },
+    "date": "2026-02"
+   },
+   "crop": {
+    "wide": [
+     0,
+     111
+    ],
+    "square": [
+     105,
+     111
+    ],
+    "fits": false
+   },
+   "boxes": [
+    {
+     "role": "building",
+     "cls": "building",
+     "conf": 0.675,
+     "box": [
+      374.0,
+      278.0,
+      608.1,
+      424.2
+     ]
+    },
+    {
+     "role": "sign",
+     "cls": "signboard",
+     "conf": 0.698,
+     "box": [
+      81.0,
+      379.2,
+      154.3,
+      423.2
+     ],
+     "text": "as n"
+    }
+   ],
+   "other_boxes": 5,
+   "work_order": null,
+   "score": 1.373,
+   "approved": false
+  },
+  {
+   "id": "w1247744962-116",
+   "building": "w1247744962",
+   "street": "2nd Cross Road, Gandhi Nagar (approx.)",
+   "match_status": "matched",
+   "view": {
+    "pano_id": "oC9Wo8aiDyKKsu0nh39tlA",
+    "heading": 115.7,
+    "pitch": 0.0,
+    "fov": 90.0,
+    "size": "640x640",
+    "camera": {
+     "lat": 11.03449415179428,
+     "lon": 76.98245091227007
+    },
+    "date": "2026-02"
+   },
+   "crop": {
+    "wide": [
+     0,
+     34
+    ],
+    "square": [
+     160,
+     34
+    ],
+    "fits": true
+   },
+   "boxes": [
+    {
+     "role": "building",
+     "cls": "building",
+     "conf": 0.822,
+     "box": [
+      224.5,
+      184.2,
+      591.4,
+      364.7
+     ]
+    },
+    {
+     "role": "pole",
+     "cls": "pole",
+     "conf": 0.546,
+     "box": [
+      613.7,
+      195.7,
+      627.4,
+      360.5
+     ]
+    }
+   ],
+   "other_boxes": 1,
+   "work_order": null,
+   "score": 1.368,
+   "approved": false
+  }
+ ]
+}

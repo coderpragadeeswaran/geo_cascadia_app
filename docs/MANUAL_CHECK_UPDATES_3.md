@@ -17,6 +17,8 @@ Covers everything logged in `docs/explainer/08_updates_3.md` on branch **fieldap
 - **D75** — the field app on the phone (5 steps, Yes / No / Not sure, on site / off site, own photo, waiting answers,
   installable), HTTPS (local; live prepared only), the version stamp, demo photos with caps, one "Confirm ward (N)" list
   (section M; rows in 0, I, J and L changed for it, marked "changed by D75")
+- **D77** — the landing page v2: role tabs with the real screens and "Try as <role>", the scroll story, the
+  organisation flow, capabilities, the pilot numbers, English + தமிழ் (section O; branch **landing-v2**)
 
 Fill the **Result** column: `OK`, or `PROBLEM: <what you saw>`. Paste the filled file back.
 
@@ -69,6 +71,12 @@ Fill the **Result** column: `OK`, or `PROBLEM: <what you saw>`. Paste the filled
   phone in M16; ≈ $0.04 list); the optional M24 buys up to 40 demo photos (≈ $0.28 list). "Open in Google Maps" opens
   Google's own site (not billed to the app). The D75 build and screenshots used **13** Street View Static images
   (≈ $0.09 list), **0** Maps JS map loads, 0 Places / Geocoding.
+  **Since D78 the landing page loads ONE Street View image per visit** (the story's photo, step 1): counted on the
+  server under the same 300-a-day cap (demo + landing together; 40 a day per visitor address), ≈ $0.007 list each, so at
+  most ≈ $2.10 list a day for demo + landing together. Section P adds about 4–6 images (≈ $0.04 list). The D78 build and
+  checks used **14** Street View Static images (≈ $0.10 list; 5 more were refused with 403 from the phone origin,
+  not billed) and about 3 Maps JS map loads (≈ $0.02 list). On the phone URL the photo needs `https://10.171.166.146:5173/*`
+  allowed on the browser key (until then: the drawn frame).
 - **OpenStreetMap / OpenCity (free public servers):** K19 ("Add a city") asks them for one city; nothing is billed.
 - **Amazon Nova:** $0. Nothing in this check calls the cloud model (no new analysis is started).
 - **EC2:** $0. Everything runs on the laptop; the AWS server is not used (D75's live HTTPS is notes only).
@@ -427,6 +435,102 @@ Restart `npm run dev` first. Ward 29. Phone rows: Chrome DevTools → toggle dev
 Cost of this section: about 4 map loads and 6 Street View photos (≈ $0.07 list). Amazon Nova $0, EC2 $0.
 
 ---
+
+## O. Landing page v2 (D77, 26 Nov)
+
+Branch **landing-v2**. Signed out (Exit demo / sign out first). Laptop rows at 1366 × 768; phone rows on the phone at
+`https://10.171.166.146:5173` or Chrome DevTools → **390 × 844**.
+
+| # | Do | Expected | Result |
+|---|---|---|---|
+| O1 | Open the app signed out; don't move the mouse | Hero: "From street photos to verified city records / for every ward, every zone." Behind it, thin orange street lines and grey building outlines draw in (no Google map). Right: tabs **Commissioner · Zonal Officer · Field Officer** with a laptop showing the Commissioner's map of Ward 29 | |
+| O2 | Wait about 12 s | The tab changes to Zonal Officer (Work orders screen), then Field Officer (a phone with "3 jobs to visit"); a thin orange bar fills on the active tab; the frames fade into each other | |
+| O3 | Move the mouse over the device | The bar stops; nothing changes any more until you click a tab | |
+| O4 | Click a tab, then press → ← Home End | The tab moves with each key; the screen, the line ("See your whole city" / "Assign work in your zone" / "Visit, photograph, close") and the three ticks change with it | |
+| O5 | Field Officer tab → **Try as Field Officer** | The phone app "My jobs" as North Bill Collector 1 (demo), DEMO badge; nothing you do is saved | |
+| O6 | Exit; **Try as Zonal Officer**; Work orders → open **WO-N-0006** → try to assign or change anything | Either no change button is offered, or the change is refused: "Demo mode — changes are not saved." Nothing changes | |
+| O7 | Exit; **Try as Commissioner**; Settings → add a zone | "Demo mode — changes are not saved." | |
+| O8 | Back on the landing page, scroll slowly through **How it works** | One building (w1252506220): 1 a photo frame "Street View photo" with three boxes, 2 the boxes draw on ("This building"), 3 a map with a pin dropping, 4 a card flips to **Not in register** with "Synthetic register (demo)", 5 **WO-N-0012** flies to **North zone · Ward 29**, 6 a phone says **Verified** · 16 Oct 2026. The left text and "Step n of 6" follow the scroll | |
+| O9 | Scroll on: **Work travels down. Proof comes back up.** | "Coimbatore: 5 zones, 100 wards"; City → Zone · 5 → Ward · 100 → Field; orange dots move right (down the chain), blue dots move left | |
+| O10 | **Ready for a real office**: hover (laptop) or tap (phone) each tile | App: an icon lands on the home screen, "Installed"; GIS: three layers fan out with names; audit: rows link up in orange; photo: a box draws on the first photo; language: "Verified" flips to "சரிபார்க்கப்பட்டது" | |
+| O11 | **Piloted on Ward 29, Coimbatore** | 373 · 262 · 22 · 11 count up once (Buildings checked · Poles and streetlights found · Not in the register · Possible dark stretches); **Explore the pilot** opens the Commissioner demo | |
+| O12 | Click **தமிழ்** at the top | Every word on the page in Tamil (tabs ஆணையர் · மண்டல அலுவலர் · களப் பணியாளர்); no text cut off; reload: still Tamil. **EN** switches back | |
+| O13 | Moon / sun button | Daylight: the page and the device's screen switch to the light versions | |
+| O14 | Phone 390 × 844: scroll the whole page; swipe left on the device | No sideways scroll; the swipe changes the role; every button easy to tap; the story drawing stays at the top while the steps scroll under it | |
+| O15 | Windows: Settings → Accessibility → Visual effects → Animation effects **off**; reload | Nothing moves by itself: the tabs don't advance, lines and numbers appear at once, the story still changes step by step | |
+| O16 | 1920 × 1080 (or Ctrl + − to 70 %) | The page is centred with wide margins; nothing stretched | |
+
+Cost of this section: 3–4 map loads from the demos (≈ $0.03 list); Street View photos only if you open a photo in a demo
+(capped, 40 per session). Amazon Nova $0, EC2 $0.
+
+---
+
+## P. Landing page v2 fixes (D78, 26 Nov)
+
+Open `https://localhost:5173` signed out (laptop) and `https://10.171.166.146:5173` (phone). Production build
+(`npm run preview:https`) + API on 8000.
+
+| # | Do | Expected | Result |
+|---|---|---|---|
+| P1 | Look at the top of the page, then scroll slowly to the bottom | A thin orange bar under the top bar grows with the scroll; on a wide screen the links **How it works · Zones & wards · Features · Pilot** sit in the top bar and the one on screen is underlined | |
+| P2 | Click **How it works** in the top bar (or "Scroll to see how it works" under the hero text) | The page glides to the story | |
+| P3 | Scroll into the story with the mouse wheel / touchpad | The screen stays pinned; left: all six steps (**A street photo · Boxes on what matters · A pin on your map · Checked against the register · Work goes to the right zone · Verified on site**) joined by a line that fills as you scroll; the current one big and bright with its text, done ones ticked, next ones dimmed but readable; right: **Step 1 of 6** and a thin bar | |
+| P4 | (Replaced by section **Q**, D79: the story now shows a random building of the pool.) Step 1 (laptop URL; on the phone URL only once `https://10.171.166.146:5173/*` is allowed on the browser key) | The **real Street View photo** of building w1252506220 (4th Street, Tatabad / Vinobaji Street) with "The real Street View photo" and **Imagery © Google**; an orange line sweeps across once | |
+| P5 | (Replaced by **Q1**, D79) Step 2 | The real boxes draw on the photo: **This building** (orange) and two white **Building** boxes | |
+| P6 | Step 3 | The photo shrinks to the bottom-left corner (still "© Google"); our map of the street appears and a pin drops on the building | |
+| P7 | (Replaced by **Q4–Q5**, D79) Steps 4, 5, 6 | 4: "Property register · Not in register · Synthetic register (demo)", the building turns pink; 5: **WO-N-0012** flies to **North zone · Ward 29**, the register card steps back; 6: the phone says **Verified · Site visit · photo taken · 16 Oct 2026**, the work order steps back | |
+| P8 | Click **Checked against the register** in the left list; then press ↓ | The page scrolls to step 4; ↓ moves to step 5 | |
+| P9 | Reload, don't click anything, press **PageDown** / **Space** a few times | The page scrolls from the first key press; inside the story the steps change | |
+| P10 | Phone: scroll the story with your finger | A row of six numbered dots replaces the list (the line fills, done dots ticked); the current step's words sit under the picture; tapping dot **6** jumps to Verified | |
+| P11 | DevTools → Network, reload, scroll to step 1 | One `POST /api/public/showcase/story/photo` (Response header **Cache-Control: no-store**) and one `streetview?size=640x640&pano=…` of type **fetch** (not img). Reload: both again (never "(disk cache)"). Application → Cache Storage: no google entry | |
+| P12 | DevTools → Network → block `maps.googleapis.com`, reload, step 1 | The drawn frame with the boxes, "Street View photo frame" — no error text | |
+| P13 | Hero, **Commissioner** tab | A laptop showing Coimbatore's **5 zones** lighting up one by one (North, East, South, West, Central), **Pilot: Ward 29** marked, and **373 Buildings checked · 22 Not in the register · 11 Possible dark stretches** — readable without zooming | |
+| P14 | **Zonal Officer** tab | "North zone · Work orders": **WO-N-0012**, **WO-N-0001**, **WO-N-0002** (Revenue, Not in register, their streets); the first goes from "Waiting for a person" to **Assigned to Field Officer** with a pointer click | |
+| P15 | **Field Officer** tab | A bigger phone, "My jobs": Not in register (4th Street, Tatabad…), Not in register (8th Street, Ganapathy), Not in register (2nd Street, Gandhi Nagar), Extra floor; the first ticks to **✓ Verified** | |
+| P16 | On each tab click **See the real screen** | The real screenshot opens large; **Zoom in** (or click the picture) shows it 1:1 (scroll around); Esc, ✕ or a click outside closes it | |
+| P17 | Leave the hero alone 6 s; then hover it | The tabs advance every 6 s; after a hover they stop. ← → / Home / End move between tabs; on the phone a swipe changes the role | |
+| P18 | Scroll to **Proof** → **Explore the pilot** (laptop and phone, first visit in a fresh browser profile too) | "Opening the demo…", then the Commissioner's map (DEMO badge) — it stays open | |
+| P19 | Sign out, then **Try as Commissioner**, **Try as Zonal Officer**, **Try as Field Officer** in turn | Each opens its demo (Head office map · Zonal office map · My jobs) | |
+| P20 | DevTools → Network → right-click `auth/demo` → Block request URL; click **Explore the pilot** | A pink box next to the button: **The demo didn't open** + a sentence + **Try again**; unblock, click **Try again** → the demo opens | |
+| P21 | Click **தமிழ்** | Plain Tamil everywhere: the buttons say **ஆணையர் பார்வையில் காண்க**, **மண்டல அலுவலர் பார்வையில் காண்க**, **களப் பணியாளர் பார்வையில் காண்க**, **பைலட்டைப் பாருங்கள்**; zones say **வடக்கு மண்டலம்**; nothing cut off | |
+| P22 | Open `docs\landing_tamil_strings.md` | Every landing string English → Tamil (159) with an empty "Correction" column; mark corrections there | |
+| P23 | Daylight (sun button), then Windows **Animation effects off** + reload | Daylight: everything readable; reduced motion: nothing moves by itself, the story still changes step by step, the photo and boxes still appear | |
+| P24 | 1366 × 768 and 1920 × 1080 | Hero: the **Try as** button visible without scrolling at 1366 × 768; story fits on one screen; no text smaller than a caption | |
+
+Cost of this section: about 4–6 Street View Static images (P4–P11 and a few reloads; ≈ $0.007 list each, counted under
+the demo's 300-a-day cap) + 3–4 map loads from the demos (≈ $0.03 list). Amazon Nova $0, EC2 $0.
+
+---
+
+## Q. The landing story's photo pool; Skip story; the folded story (D79, 26 Nov)
+
+Open `https://localhost:5173` signed out in a **fresh browser profile** (or DevTools → Application → Local storage →
+clear `gc.story.last` / `gc.story.seen`). Production build (`npm run preview:https`) + API on 8000. The 8 approved
+candidates: w1252505489-325, w1252505120-75, w1247744907-100, w1252504509-75, w1252503923-75, w1251626159-341,
+w1236978271-130, w1252505260-21 (the `data-candidate` of `<section id="how">` in DevTools shows which one you got).
+
+| # | Do | Expected | Result |
+|---|---|---|---|
+| Q1 | Scroll to **How it works**, step 1 then step 2 | The real Street View photo (Imagery © Google) of one Ward 29 building, then 2–3 boxes drawn **exactly on** the building ("This building", orange), a shop sign ("Shop sign “…”" with the text read from it) and/or a pole / streetlight; no box covers half the picture | |
+| Q2 | Read the rail's step 2 line | "Found: This building NN% · Shop sign “…” NN% · Pole NN%" | |
+| Q3 | Reload 4 times, each time checking step 2 | A different building each time it changes; never the same one twice in a row | |
+| Q4 | Step 4 | The building's real register result: **Not in register** (Hitech Gears, w1252503923-75), or **Matches register** for the others; "Synthetic register (demo)" | |
+| Q5 | Steps 5 and 6 | "Work order (example) · None raised for this building · would go to North zone · Ward 29", an **Example flow** chip on the picture (laptop), the phone with **Example flow** and a dashed tick; the step text starts "Example flow — no real …" | |
+| Q6 | At step 3 click **Skip story ↓** (next to "Step 3 of 6") | The page jumps to "Built for how a corporation works"; Tab moves on from there | |
+| Q7 | Scroll the whole story with the mouse wheel | About three screens from step 1 to 6 (shorter than before); scrolling on past it is smooth | |
+| Q8 | Reload | **How it works** is folded: "You have seen this story. The six steps:" with the six step names in one row and **Replay story**; DevTools → Network: no `story/photo` request | |
+| Q9 | Click **Replay story** | The story opens at step 1 and works as before | |
+| Q10 | Phone (`https://10.171.166.146:5173`): Q6, Q8, Q9 | Same; folded row reads "Photo › Boxes › Pin › Register › Order › Verified" | |
+| Q11 | Laptop only: open `https://localhost:5173/story-review` | "Story pool review": 20 cards, **8 approved of 20**; each card the live photo with its boxes and two dashed windows (long dashes = laptop frame, short = phone), the register result, "Steps 5–6: Example flow (no real work order)" | |
+| Q12 | On the review page click **Reject** on one approved card, reload the landing page a few times, then **Approve** it again | "7 approved of 20"; that building never appears on the landing page while rejected; back to 8 | |
+| Q13 | Phone: open `https://10.171.166.146:5173/story-review` | The page says the story review is only open on this laptop (403); nothing changes | |
+| Q14 | **தமிழ்**, story steps 2, 4, 5 | Tamil labels: "இந்தக் கட்டடம்", "கடைப் பலகை “…”", "பதிவுடன் பொருந்துகிறது", "பணி ஆணை (உதாரணம்)", "உதாரண நடைமுறை" | |
+
+Cost of this section: about 8–12 Street View Static images on the landing page (≈ $0.007 list each, counted under the
+300-a-day cap) + up to 20 on the review page (≈ $0.14 list, not counted under the caps). Amazon Nova $0, EC2 $0.
+
+---
+
 
 ## H. Not visible in the app (check the docs only)
 
