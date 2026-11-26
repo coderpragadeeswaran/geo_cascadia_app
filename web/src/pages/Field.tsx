@@ -322,7 +322,8 @@ function Steps({ w, onBack }: { w: WoDetail; onBack: () => void }) {
       </div>
       {msg && <p role="alert" className="t-body mt-4" style={{ color: 'var(--ns-no-record)' }}>{msg}</p>}
 
-      <nav className="fixed inset-x-0 bottom-0 z-20 px-4 pb-4 pt-3 sm:px-6" style={{ background: 'linear-gradient(transparent, var(--ns-bg0) 28%)' }} aria-label="Steps">
+      <nav className="fixed inset-x-0 bottom-0 z-20 px-4 pt-3 sm:px-6" aria-label="Steps"
+        style={{ background: 'linear-gradient(transparent, var(--ns-bg0) 28%)', paddingBottom: 'calc(16px + env(safe-area-inset-bottom))' }}>
         <div className="mx-auto flex max-w-[680px] gap-3">
           {step > 0 && <button className="btn btn-line tap flex-1 justify-center" onClick={() => setStep(step - 1)}><ArrowLeft className="size-5" /> Back</button>}
           {step === 0 && <button className="btn btn-solid tap flex-[2] justify-center" onClick={() => setStep(1)}>Answer <ArrowRight className="size-5" /></button>}

@@ -48,6 +48,17 @@ body {
   background: var(--ns-bg0);
   color: var(--ns-ink);
 }
+/* D76: the installed app (standalone, no browser bar): nothing under the phone's status bar, notch or home indicator */
+@media (display-mode: standalone) {
+  body {
+    box-sizing: border-box;
+    padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+  }
+}
+html.gc-standalone body {
+  box-sizing: border-box;
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+}
 
 /* numbers line up everywhere */
 .tnum {

@@ -1,17 +1,28 @@
 {
-  "name": "GEO-CASCADIA field app",
-  "short_name": "My jobs",
-  "description": "Site visits for city corporation field staff: look, answer, send.",
-  "start_url": "/#/field",
+  "id": "/",
+  "name": "GEO-CASCADIA",
+  "short_name": "GEO-CASCADIA",
+  "description": "Street View findings, site visits and work orders for city corporations.",
+  "start_url": "/?app=1",
   "scope": "/",
   "display": "standalone",
-  "orientation": "portrait",
+  "display_override": ["standalone"],
+  "orientation": "any",
   "background_color": "#070a14",
   "theme_color": "#070a14",
   "lang": "en",
+  "dir": "ltr",
+  "categories": ["productivity", "utilities"],
   "icons": [
     { "src": "/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
     { "src": "/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "/icon-maskable-192.png", "sizes": "192x192", "type": "image/png", "purpose": "maskable" },
     { "src": "/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ],
+  "shortcuts": [
+    { "name": "My jobs", "short_name": "My jobs", "description": "Field staff: the site visits to do", "url": "/?app=1#/field",
+      "icons": [{ "src": "/icon-192.png", "sizes": "192x192", "type": "image/png" }] },
+    { "name": "Confirm ward", "short_name": "Confirm ward", "description": "Zonal office: orders waiting for their ward", "url": "/?app=1#/workorders/confirm",
+      "icons": [{ "src": "/icon-192.png", "sizes": "192x192", "type": "image/png" }] }
   ]
 }

@@ -37,9 +37,9 @@ const DEMOS: { role: DemoRole; Icon: typeof Building2; title: string; text: stri
   { role: 'field', Icon: Smartphone, title: 'Field · North', text: 'A bill collector’s site visits, as on the phone.' },
 ]
 
-export default function Landing() {
+export default function Landing({ signIn = false }: { signIn?: boolean }) {
   const sc = useQuery({ queryKey: ['showcase'], queryFn: () => api<Showcase>('/public/showcase'), staleTime: 5 * 60_000, retry: 1 })
-  const [panel, setPanel] = useState<'signin' | 'demo' | null>(null)
+  const [panel, setPanel] = useState<'signin' | 'demo' | null>(signIn ? 'signin' : null)   // D76: the installed app
   useEffect(() => {
     const esc = (e: KeyboardEvent) => { if (e.key === 'Escape') setPanel(null) }
     window.addEventListener('keydown', esc)

@@ -6,6 +6,8 @@
   "scripts": {
     "dev": "vite",
     "dev:https": "vite --mode https",
+    "cert": "node scripts/make-cert.mjs",
+    "preview:https": "vite build --mode https && vite preview --mode https",
     "build": "tsc -b && vite build",
     "typecheck": "tsc -b",
     "check:data": "tsx scripts/check-data.ts",

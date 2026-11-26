@@ -30,7 +30,8 @@ SERVER_TOOLS = ("build_run_report.py", "box_choice.py", "fetch_osm_tags.py", "ch
                 "measure_routes.py")                       # D65: the routed vs all-cloud measurement
 CACHE_SEEDS = ("streetview_meta.json", "streetpick", "planest")
 # D75: the field app's own icons (drawn by us, not Street View): the only images allowed in the web build
-APP_ICONS = ("web/icon-192.png", "web/icon-512.png", "web/icon-maskable-512.png", "web/apple-touch-icon.png")
+APP_ICONS = ("web/icon-192.png", "web/icon-512.png", "web/icon-maskable-192.png", "web/icon-maskable-512.png",
+             "web/apple-touch-icon.png")
 ASSETS = {"training_runs/v8s_640_s2/weights/best.pt": "the YOLOv8s detector (tier-1 config: v8s_640_s2)",
           "models/use_router.joblib": "the local building-use router",
           "crops_building_v1/w1236978105.jpg": "floor-count example, 1 storey",

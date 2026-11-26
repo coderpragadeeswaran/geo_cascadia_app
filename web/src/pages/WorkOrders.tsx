@@ -4,7 +4,7 @@
  *  #/workorders/<id>, #/workorders/notices. */
 import { useQueryClient } from '@tanstack/react-query'
 import { AlertTriangle, ArrowLeft, Camera, Check, ClipboardList, Download, ExternalLink, FileText, Loader2, MapPin, X } from 'lucide-react'
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useCan, useMe } from '@/api/auth'
 import { ApiError } from '@/api/client'
 import {
@@ -45,14 +45,14 @@ export default function WorkOrders() {
           A likely issue becomes a work order for a department; a field person checks it on site with a photo; Revenue drafts a notice (the owner may object within 15 days) or Electrical fixes it.
           Department names are placeholders to confirm with the corporation.
         </p>
-        {tab === 'notices' ? <Notices /> : <List openId={openId} />}
+        {tab === 'notices' ? <Notices /> : <List openId={openId} focusConfirm={section === 'confirm'} />}
       </div>
     </div>
   )
 }
 
 // ------------------------------------------------------------------------------------------------ list + detail
-function List({ openId }: { openId: number | null }) {
+function List({ openId, focusConfirm = false }: { openId: number | null; focusConfirm?: boolean }) {
   const me = useMe().data?.user
   const go = useUi((s) => s.go)
   const [f, setF] = useState<WoFilters>({})
@@ -82,7 +82,8 @@ function List({ openId }: { openId: number | null }) {
               n={c.needs_person ?? 0} on={!!f.needs_person} alert={(c.needs_person ?? 0) > 0} onClick={() => set('needs_person', !f.needs_person)} />
           </div>
         )}
-        {(c?.confirm_ward ?? 0) > 0 && <ConfirmWardList n={c!.confirm_ward!} />}
+        {(c?.confirm_ward ?? 0) > 0 && <ConfirmWardList n={c!.confirm_ward!} focus={focusConfirm} />}
+        {focusConfirm && c && !c.confirm_ward && <p className="t-body mb-4 rounded-[var(--ns-r-control)] px-4 py-3" style={ring} data-confirm-none>No order is waiting for its ward.</p>}
         {c && (
           <div className="mb-4 flex flex-wrap gap-x-8 gap-y-2 rounded-[var(--ns-r-control)] px-4 py-3" style={ring} aria-label="Counts by department and zone">
             <div><div className="t-micro mb-1">By department</div>
@@ -149,10 +150,12 @@ function List({ openId }: { openId: number | null }) {
 
 /** D75: "Confirm ward (N)": every order waiting for a person to confirm its ward, in ONE list (not N separate jobs):
  *  one click per row on a ward, or the same ward for the selected rows. Each choice is its own audit row. */
-function ConfirmWardList({ n }: { n: number }) {
+function ConfirmWardList({ n, focus = false }: { n: number; focus?: boolean }) {
   const qc = useQueryClient()
   const q = useWoList({ confirm: true, page_size: 200 })
   const [open, setOpen] = useState(true)
+  const box = useRef<HTMLElement>(null)
+  useEffect(() => { if (focus) box.current?.scrollIntoView({ block: 'start' }) }, [focus])   // D76: the "Confirm ward" app shortcut
   const [sel, setSel] = useState<Set<number>>(new Set())
   const [busy, setBusy] = useState<string | null>(null)
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null)
@@ -171,7 +174,7 @@ function ConfirmWardList({ n }: { n: number }) {
     } catch (e) { setMsg({ ok: false, text: e instanceof ApiError ? e.message : 'The server didn’t answer.' }) } finally { setBusy(null) }
   }
   return (
-    <section className="mb-4 rounded-[var(--ns-r-control)]" style={{ boxShadow: 'inset 0 0 0 1px var(--ns-sodium)' }} aria-label="Confirm ward" data-confirm-list>
+    <section ref={box} className="mb-4 rounded-[var(--ns-r-control)]" style={{ boxShadow: 'inset 0 0 0 1px var(--ns-sodium)' }} aria-label="Confirm ward" data-confirm-list>
       <button className="flex w-full cursor-pointer items-center gap-2 px-4 py-3 text-left" aria-expanded={open} onClick={() => setOpen(!open)}>
         <AlertTriangle className="size-4 shrink-0" style={{ color: 'var(--ns-sodium)' }} />
         <b className="shrink-0 text-[15.5px] font-[600]">Confirm ward ({n})</b>

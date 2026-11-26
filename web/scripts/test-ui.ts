@@ -17,6 +17,9 @@ import { commonWards } from '../src/api/workorders'
 import { flushQueue, memoryStore, retryable, sendOrQueue, type QueuedVisit } from '../src/lib/visitQueue'
 import { exifDateTime, fitSize, PHOTO_MAX_BYTES, PHOTO_MAX_PX } from '../src/lib/photoResize'
 import { chipOf, metres, sortJobs } from '../src/lib/fieldJobs'
+// @ts-expect-error plain JS module (inlined into /sw.js by the build)
+import { cachePolicy, SHELL_FILES } from '../src/sw/policy.js'
+import { startScreen } from '../src/lib/pwa'
 
 let n = 0
 const t = (name: string, fn: () => void) => { fn(); n++; console.log('ok', name) }
@@ -452,5 +455,43 @@ await (async () => {
   await assert.rejects(sendOrQueue(memoryStore(), item('e', 5), refuse), /Visited/)
 })()
 n++; console.log('ok D75: a dropped answer waits on the phone and is resent automatically; refusals stop; per user')
+
+// ------------------------------------------------------------------------------------------------ D76: the installed app
+t('D76: the service worker keeps only the app shell — never API data, another site or a Street View photo', () => {
+  const O = 'https://10.145.53.146:5173'
+  const c = (u: string, m = 'GET', mode = 'no-cors') => cachePolicy(u, m, O, mode)
+  // the shell
+  assert.equal(c(`${O}/`, 'GET', 'navigate'), 'shell')
+  assert.equal(c(`${O}/#/field`, 'GET', 'navigate'), 'shell')
+  assert.equal(c(`${O}/?app=1#/workorders/confirm`, 'GET', 'navigate'), 'shell')   // the installed app's start / shortcuts
+  assert.equal(c(`${O}/assets/index-eahKmbB8.js`), 'cache')
+  assert.equal(c(`${O}/assets/anek-tamil-latin-wght-normal-AbCd.woff2`), 'cache')
+  assert.equal(c(`${O}/icon-512.png`), 'cache')
+  assert.equal(c(`${O}/manifest.webmanifest`), 'cache')
+  // never stored: the API (personal fields, findings), the GIS link, any other site, any non-GET, any query
+  for (const u of [`${O}/api/workorders?page_size=200`, `${O}/api/auth/me`, `${O}/api/areas/ward29/evidence/building/w1`,
+    `${O}/api/workorders/12/photo`, `${O}/ogc/collections`, 'http://localhost:8000/workorders', `${O}/sw.js`, `${O}/?x=1`,
+    'https://maps.googleapis.com/maps/api/streetview?size=640x640&pano=abc&heading=90&key=k',
+    'https://maps.googleapis.com/maps/api/js?key=k', 'https://geo.example.supabase.co/storage/v1/object/sign/appeal-photos/x.jpg',
+    'https://fonts.gstatic.com/s/x.woff2', `${O}/maps/api/streetview?pano=x`, `${O}/storage/v1/object/x.jpg`])
+    assert.equal(c(u), 'network', u)
+  assert.equal(c(`${O}/assets/index.js`, 'POST'), 'network')
+  assert.equal(c('not a url'), 'network')
+  // the generated worker never caches what the policy refuses: it only ever puts 'cache' / 'shell' answers
+  assert.ok(SHELL_FILES.every((f: string) => cachePolicy(`${O}${f}`, 'GET', O, 'no-cors') !== 'network'))
+})
+
+t('D76: the start screen per role (the installed app opens signed out on sign-in)', () => {
+  const me = (role: string | null, extra: Record<string, unknown> = {}) =>
+    ({ signed_in: !!role, offline: false, user: role ? { role, ...extra } : null })
+  assert.equal(startScreen(me(null), false), 'landing')
+  assert.equal(startScreen(me(null), true), 'signin')
+  assert.equal(startScreen(me('field'), true), 'field')
+  assert.equal(startScreen(me('zonal'), true), 'map')
+  assert.equal(startScreen(me('head'), false), 'map')
+  assert.equal(startScreen(me('platform'), true), 'platform')
+  assert.equal(startScreen(me('field', { change_required: true }), true), 'password')
+  assert.equal(startScreen({ signed_in: false, offline: true, user: null }, true), 'offline')
+})
 
 console.log(`${n} UI tests passed`)

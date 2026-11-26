@@ -15,6 +15,7 @@ import { MapView } from '@/map/MapView'
 import { useUi } from '@/store/ui'
 import { watchDrawerOpens } from '@/lib/audit'
 import { cn } from '@/lib/utils'
+import { isStandalone, startScreen } from '@/lib/pwa'
 
 // verifier pages and Review: loaded on first visit (keeps the first paint lean, D3)
 const ReviewPage = lazy(() => import('@/pages/Review'))
@@ -50,14 +51,18 @@ export default function App() {
     return (
       <Splash>
         <div className="t-small ink2 mt-6 max-w-md text-center">
-          The app’s server isn’t answering, so nothing can be shown yet. Try again in a minute; if it keeps happening, the server needs to be started.
+          {typeof navigator !== 'undefined' && !navigator.onLine
+            ? 'No connection — your answers will send when you’re back online.'
+            : 'The app’s server isn’t answering, so nothing can be shown yet. Try again in a minute; if it keeps happening, the server needs to be started.'}
         </div>
       </Splash>
     )
   }
   // D74: signed out -> the landing page (sign-in is a panel on it; "Try the demo"); offline (database down) -> nobody can
   // sign in: the read-only areas, as before
-  if (!me.data.signed_in && !me.data.offline) return <Suspense fallback={<Splash />}><Landing /></Suspense>
+  // D76: the start screen per role (lib/pwa.ts startScreen): the installed app opens signed out straight on sign-in
+  const start = startScreen(me.data, isStandalone())
+  if (start === 'landing' || start === 'signin') return <Suspense fallback={<Splash />}><Landing signIn={start === 'signin'} /></Suspense>
   // geo-admin: signed in with a temporary password: a new one first (the API refuses everything else until then)
   if (me.data.user?.change_required) return <Suspense fallback={<Splash />}><ChangePassword /></Suspense>
   // geo-admin: the Platform admin: its own page only (corporations, Add a city); no map, findings, reviews or orders

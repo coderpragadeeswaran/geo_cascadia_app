@@ -40,3 +40,9 @@ data/org/*.local.json
 *.pem
 *.key
 *.crt
+
+# D76: mkcert's CA and the laptop certificates (private keys) — never committed
+*-key.pem
+certs/
+web/certs/
+web/dist-preview/
