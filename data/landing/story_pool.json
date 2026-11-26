@@ -69,7 +69,7 @@
    "other_boxes": 7,
    "work_order": null,
    "score": 2.878,
-   "approved": true
+   "approved": false
   },
   {
    "id": "w1252505120-75",
@@ -276,7 +276,7 @@
    "other_boxes": 17,
    "work_order": null,
    "score": 2.603,
-   "approved": true
+   "approved": false
   },
   {
    "id": "w1252503923-75",
@@ -334,7 +334,7 @@
    "other_boxes": 15,
    "work_order": null,
    "score": 1.497,
-   "approved": true
+   "approved": false
   },
   {
    "id": "w1251626159-341",
@@ -576,7 +576,7 @@
    "other_boxes": 12,
    "work_order": null,
    "score": 2.644,
-   "approved": false
+   "approved": true
   },
   {
    "id": "w1247744887-100",
@@ -645,7 +645,7 @@
    "other_boxes": 8,
    "work_order": null,
    "score": 2.502,
-   "approved": false
+   "approved": true
   },
   {
    "id": "w1236978323-24",
@@ -702,7 +702,7 @@
    "other_boxes": 4,
    "work_order": null,
    "score": 1.706,
-   "approved": false
+   "approved": true
   },
   {
    "id": "w1236977954-130",
@@ -817,7 +817,7 @@
    "other_boxes": 5,
    "work_order": null,
    "score": 1.526,
-   "approved": false
+   "approved": true
   },
   {
    "id": "w1236978537-206",
@@ -874,7 +874,7 @@
    "other_boxes": 2,
    "work_order": null,
    "score": 1.477,
-   "approved": false
+   "approved": true
   },
   {
    "id": "w1247745170-293",
@@ -932,7 +932,7 @@
    "other_boxes": 1,
    "work_order": null,
    "score": 1.458,
-   "approved": false
+   "approved": true
   },
   {
    "id": "w1247745284-171",
@@ -989,7 +989,7 @@
    "other_boxes": 1,
    "work_order": null,
    "score": 1.438,
-   "approved": false
+   "approved": true
   },
   {
    "id": "w1252504250-311",
@@ -1046,7 +1046,7 @@
    "other_boxes": 3,
    "work_order": null,
    "score": 1.427,
-   "approved": false
+   "approved": true
   },
   {
    "id": "w1247745139-140",

@@ -353,7 +353,7 @@ def showcase_story_photo(request: Request, response: Response, body: Optional[St
     addr = request.app.state.audit.address.hash(client) or "unknown"
     with D.pool.connection() as c:
         with c.transaction():
-            ok, cap = demophotos.serve_landing(c, addr, key, demophotos.today_ist())
+            ok, cap = demophotos.serve_landing(c, addr, key, demophotos.today_ist(), per_address=not _this_laptop(client))
     if not ok:
         return {**none, "capped": cap}
     return {"url": demophotos.static_url(s.maps_browser_key, pano, heading, pitch, fov, "640x640"), "capped": None,
@@ -362,6 +362,24 @@ def showcase_story_photo(request: Request, response: Response, body: Optional[St
 
 # ------------------------------------------------------------------------------------------------ D79: local review
 LOOPBACK = {"127.0.0.1", "::1", "localhost", "::ffff:127.0.0.1"}
+
+
+def _own_addresses():
+    """this machine's own IPv4 addresses (e.g. the Wi-Fi 10.171.166.146), read once"""
+    if "own" not in _cache:
+        import socket
+        try:
+            own = set(socket.gethostbyname_ex(socket.gethostname())[2])
+        except OSError:
+            own = set()
+        _cache["own"] = own
+    return _cache["own"]
+
+
+def _this_laptop(host):
+    """D81: the request comes from this laptop itself (loopback, or its own address through the HTTPS proxy)"""
+    h = (host or "").removeprefix("::ffff:")
+    return h in LOOPBACK or h in _own_addresses()
 
 
 def _local_only(request):
@@ -390,7 +408,7 @@ def story_pool_review(request: Request, response: Response):
         story = None
         if not off and b is not None:
             try:
-                story = _public_story(request, b, c)
+                story = _story_for(request, b, c)          # D81: cached 5 min (the uncached list took ~25 s)
             except Exception:                            # noqa: BLE001
                 story = None
         out.append({"id": c["id"], "approved": bool(c.get("approved")), "score": c.get("score"),

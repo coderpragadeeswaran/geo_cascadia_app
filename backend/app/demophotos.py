@@ -65,14 +65,15 @@ def serve(c, session_hash, key, day):
 LANDING_PREFIX = "landing:"            # D78: the landing page's story photo, counted per visitor address (hashed)
 
 
-def serve_landing(c, addr_hash, key, day):
+def serve_landing(c, addr_hash, key, day, per_address=True):
     """D78: count one load of the landing page's story photo: (ok, cap). Every load counts (it is one Street View image
     each time; nothing is kept that could show it again). Under the same day cap as the demo (DEMO_PHOTOS_PER_DAY, all
-    together) and, per visitor address (an HMAC of it, never the address), DEMO_PHOTOS_PER_SESSION a day."""
+    together) and, per visitor address (an HMAC of it, never the address), DEMO_PHOTOS_PER_SESSION a day.
+    D81: per_address=False (the laptop itself) skips the per-visitor cap only; the day cap always applies."""
     c.execute("select pg_advisory_xact_lock(%s)", (LOCK_KEY,))
     sh = LANDING_PREFIX + addr_hash
     n_addr = c.execute("select count(*) from demo_photos where session_hash = %s and day = %s", (sh, day)).fetchone()[0]
-    if n_addr >= DEMO_PHOTOS_PER_SESSION:
+    if per_address and n_addr >= DEMO_PHOTOS_PER_SESSION:
         return False, "session"
     n_day = c.execute("select count(*) from demo_photos where day = %s", (day,)).fetchone()[0]
     if n_day >= DEMO_PHOTOS_PER_DAY:

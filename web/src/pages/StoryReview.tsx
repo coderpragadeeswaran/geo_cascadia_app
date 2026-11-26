@@ -58,12 +58,20 @@ function Card({ c }: { c: Cand }) {
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState('')
   const s = c.story
+  // the card (and the count) change at once; the saved flag comes back from the PUT. The full list is NOT reloaded
+  // after each click: that reload asks the database for every candidate and took ~25 s, with the buttons disabled.
+  type Pool = { candidates: Cand[]; approved: number }
+  const flag = (v: boolean) => qc.setQueryData<Pool>(['story-pool'], (d) => d && {
+    approved: d.candidates.filter((x) => (x.id === c.id ? v : x.approved)).length,
+    candidates: d.candidates.map((x) => (x.id === c.id ? { ...x, approved: v } : x)),
+  })
   const set = async (approved: boolean) => {
-    setBusy(true); setErr('')
+    const before = c.approved
+    setBusy(true); setErr(''); flag(approved)
     try {
-      await api(`/local/story-pool/${encodeURIComponent(c.id)}`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ approved }) })
-      await qc.invalidateQueries({ queryKey: ['story-pool'] })
-    } catch (e) { setErr((e as Error).message) } finally { setBusy(false) }
+      const r = await api<{ approved: boolean }>(`/local/story-pool/${encodeURIComponent(c.id)}`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ approved }) })
+      flag(r.approved)
+    } catch (e) { flag(before); setErr((e as Error).message) } finally { setBusy(false) }
   }
   const wide = s ? { x0: s.crop.wide[0], y0: s.crop.wide[1], w: 640, h: 480 } : null
   const sq = s ? { x0: s.crop.square[0], y0: s.crop.square[1], w: 480, h: 480 } : null
