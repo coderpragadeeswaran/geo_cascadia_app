@@ -12,6 +12,7 @@ import { propsFor, useAreaData } from '@/lib/useAreaData'
 import { cn, plural } from '@/lib/utils'
 import { flyTo, OBJECT_TILT } from '@/map/camera'
 import { useUi } from '@/store/ui'
+import { Clip } from '@/components/ui/clip'
 
 const DOT: Record<string, string> = { matched: 'var(--ns-matched)', discrepancy: 'var(--ns-discrepancy)', no_record: 'var(--ns-no-record)' }
 /** `wrap`: in cards the label wraps onto a second line (tables keep one truncated line) */
@@ -29,7 +30,7 @@ const B_COLS: Col<Building>[] = [
   { id: 'what', head: 'Building', p: 1, w: 'minmax(0,1fr)', sort: (b) => nameOf(b)?.value ?? b.street, cell: (b) => {
     const n = nameOf(b)
     const title = n?.quality === 'good' && n.value ? n.value : useOf(b) ? useLabel(useOf(b)) : 'Building'
-    return <span className="min-w-0"><span className="block truncate">{title}</span><span className="t-small ink3 block truncate">{b.street}</span></span>
+    return <span className="min-w-0"><Clip inControl text={title} /><Clip inControl text={b.street ?? ''} className="t-small ink3" /></span>
   } },
   { id: 'use', head: 'Use', p: 2, w: '104px', sort: (b) => useOf(b) ?? '~', cell: (b) => <span className={cn('t-small truncate', !useOf(b) && 'ink3')}>{useOf(b) ? useLabel(useOf(b)) : 'not known'}</span> },
   { id: 'floors', head: 'Floors', p: 2, w: '52px', sort: (b) => b.attributes?.floors?.value ?? -1, cell: (b) => {
@@ -50,7 +51,7 @@ const A_COLS: Col<Asset>[] = [
 ]
 const U_COLS: Col<UnmappedBusiness>[] = [
   { id: 'what', head: 'Business (sign)', p: 1, w: 'minmax(0,1fr)', sort: (u) => u.name ?? '', cell: (u) => (
-    <span className="min-w-0"><span className="block truncate">{u.name ?? '—'}</span><span className="t-small ink3 block truncate">{u.street ?? '—'}</span></span>) },
+    <span className="min-w-0"><Clip inControl text={u.name ?? '—'} /><Clip inControl text={u.street ?? '—'} className="t-small ink3" /></span>) },
   { id: 'seen', head: 'Photos', p: 1, w: '64px', sort: (u) => u.sightings ?? 0, cell: (u) => <span className="t-data">{u.sightings ?? '—'}</span> },
   { id: 'id', head: 'ID', p: 3, w: '84px', sort: (u) => u.id, cell: (u) => <span className="t-data ink3 truncate">{u.id}</span> },
 ]

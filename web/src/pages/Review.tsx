@@ -30,6 +30,7 @@ import { propsFor, useAreaData } from '@/lib/useAreaData'
 import { cn, fmt, fmt1, plural } from '@/lib/utils'
 import { useUi } from '@/store/ui'
 import { logOpen } from '@/lib/audit'
+import { Clip } from '@/components/ui/clip'
 
 const STATUS_TONE: Record<string, MiniPoint['tone']> = { approved: 'discrepancy', rejected: 'no_record', appealed: 'review', pending: 'sodium' }
 const STATUS_COLOR: Record<string, string> = { approved: 'var(--ns-discrepancy)', rejected: 'var(--ns-no-record)', appealed: 'var(--ns-review)', pending: 'var(--ns-sodium)', undo: 'var(--ns-ink3)' }
@@ -272,10 +273,10 @@ export default function Review() {
               <button onClick={() => { if (!lock.current) { setSel(keyOf(r)); setAppeal(false) } }} aria-current={k === i ? 'true' : undefined}
                 className={cn('w-full cursor-pointer px-5 py-2.5 text-left rule-t hover:bg-line', k === i && 'bg-accent-soft')}>
                 <div className="flex items-baseline justify-between gap-2">
-                  <span className="min-w-0 truncate">{title(r)}</span>
+                  <Clip inControl lines={2} text={title(r)} className="min-w-0" />
                   <span className="t-small shrink-0" style={{ color: r.status === 'pending' ? 'var(--ns-sodium)' : STATUS_COLOR[r.status] }}>{r.status === 'pending' ? `P${r.priority}` : reviewLabel(r.status)}</span>
                 </div>
-                <div className="t-small ink3 truncate">{reasonsOf(r).join(' · ')}</div>
+                <Clip inControl lines={2} text={reasonsOf(r).join(' · ')} className="t-small ink3" />
               </button>
             </li>
           ))}

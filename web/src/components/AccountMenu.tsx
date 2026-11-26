@@ -11,6 +11,7 @@ import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover
 import { buildLine, buildsDiffer, useServerVersion, WEB_BUILD } from '@/lib/build'
 import { cn } from '@/lib/utils'
 import { useUi } from '@/store/ui'
+import { Clip } from '@/components/ui/clip'
 
 const GisPanel = lazy(() => import('./GisPanel').then((m) => ({ default: m.GisPanel })))   // D76
 
@@ -38,7 +39,7 @@ export function AccountMenu({ compact = false, className }: { compact?: boolean;
           aria-label={`Account: ${u.name}, ${u.role_label}. Open the account menu`}>
           <span className="t-data flex size-8 shrink-0 items-center justify-center rounded-full text-[12.5px]"
             style={{ boxShadow: 'inset 0 0 0 1.5px var(--ns-sodium)', color: 'var(--ns-ink)', background: 'var(--ns-bg1)' }}>{initials(u.name)}</span>
-          {!compact && <span className="max-w-[170px] truncate text-[14.5px] font-[560] text-ink">{u.name}</span>}
+          {!compact && <Clip inControl text={u.name} className="max-w-[170px] text-[14.5px] font-[560] text-ink min-[1280px]:max-w-[240px]" />}
           <ChevronDown className="size-4 shrink-0 ink3 transition-transform group-data-[state=open]:rotate-180" />
         </button>
       </PopoverTrigger>
@@ -47,8 +48,8 @@ export function AccountMenu({ compact = false, className }: { compact?: boolean;
           <span className="t-data flex size-11 shrink-0 items-center justify-center rounded-full text-[15px]"
             style={{ boxShadow: 'inset 0 0 0 1.5px var(--ns-sodium)', background: 'var(--ns-bg1)' }}>{initials(u.name)}</span>
           <div className="min-w-0">
-            <div className="truncate text-[16.5px] font-[600] leading-tight">{u.name}</div>
-            <div className="t-small ink3 truncate">{u.username}</div>
+            <div className="text-[16.5px] font-[600] leading-tight [overflow-wrap:anywhere]">{u.name}</div>
+            <div className="t-small ink3 [overflow-wrap:anywhere]">{u.username}</div>
           </div>
         </div>
         <dl className="px-4 pb-2">
@@ -82,7 +83,7 @@ function DemoBadge({ compact, className, busy, onExit, name }: { compact: boolea
     <div className={cn('flex shrink-0 items-center gap-2', className)} data-demo-badge>
       <span className="t-micro rounded-[var(--ns-r-hair)] px-2 py-1" title={`Demo: ${name}, read only. Nothing you do is saved.`}
         style={{ color: 'var(--ns-bg0)', background: 'var(--ns-sodium)', letterSpacing: '0.12em' }}>Demo</span>
-      {!compact && <span className="t-small ink2 hidden max-w-[190px] truncate xl:inline">{name} · read only</span>}
+      {!compact && <span className="hidden min-w-0 xl:block"><Clip text={`${name} · read only`} className="t-small ink2 max-w-[190px]" /></span>}
       {/* D75: a touch target on the phone (the Field app's header passes compact) */}
       <button className={cn('btn btn-line px-3', compact ? 'tap-md' : 'h-9')} disabled={busy} onClick={onExit} aria-label="Exit demo"><LogOut /> {compact ? 'Exit' : 'Exit demo'}</button>
     </div>

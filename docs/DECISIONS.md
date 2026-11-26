@@ -2906,3 +2906,18 @@ Details, numbers, limits and files: explainer 08, D78 entry.
   row of the six steps with "Replay story" (browser storage, try/catch).
 
 Details, numbers, limits and files: explainer 08, D79 entry.
+
+## 2026-11-26 — merge into gislink + three app fixes (test copy)
+
+### D80. landing-v2 merged into gislink; a password eye everywhere; no cut-off text without its full text; Tamil only on the landing page
+- `landing-v2` merged into `gislink` with a merge commit (no squash, no conflicts: gislink had nothing after the branch
+  point). Work continues on gislink.
+- Every password field (6: sign in, the first-sign-in page × 3, Settings Reset password, Add a user) has a show / hide
+  eye: a real button after the field, "Show password" / "Hide password", keyboard operable, never submits; autofill
+  attributes kept; hidden again when the form is sent.
+- Cut-off text: room first (wrap, more width); where it still can't fit, the full text on hover / focus (desktop) and
+  tap (phone) in an accessible tooltip (`Clip`); inside a button only a title, the button's action shows it whole.
+- Tamil exists only on the landing page. The app has no language switch and its page language is English for every
+  role, whatever the visitor chose on the landing page (kept for the landing page).
+
+Details, numbers, limits and files: explainer 08, D80 entry.

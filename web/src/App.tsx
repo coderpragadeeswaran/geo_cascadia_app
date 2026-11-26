@@ -16,6 +16,7 @@ import { useUi } from '@/store/ui'
 import { watchDrawerOpens } from '@/lib/audit'
 import { cn } from '@/lib/utils'
 import { isStandalone, startScreen } from '@/lib/pwa'
+import { useLang } from '@/lib/i18n'
 
 // verifier pages and Review: loaded on first visit (keeps the first paint lean, D3)
 const ReviewPage = lazy(() => import('@/pages/Review'))
@@ -45,6 +46,12 @@ export default function App() {
     window.addEventListener('gc:signed-out', f)
     return () => window.removeEventListener('gc:signed-out', f)
   }, [qc])
+
+  // D80: Tamil exists only on the landing page. The app itself (every role, after sign-in, and the offline read-only
+  // view) is English and has no language switch, so the page language is English there — a visitor who chose தமிழ் on
+  // the landing page never gets a half-Tamil app (screen readers included). The stored choice is kept for the landing page.
+  const inApp = !!me.data && !['landing', 'signin'].includes(startScreen(me.data, isStandalone()))
+  useEffect(() => { document.documentElement.lang = inApp ? 'en' : useLang.getState().lang }, [inApp])
 
   if (cfg.isPending || me.isPending) return <Splash />
   if (cfg.isError || !cfg.data || me.isError || !me.data) {

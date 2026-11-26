@@ -18,6 +18,7 @@ import { GapList, type Gap } from './GapList'
 import { PanelHead } from './Panel'
 import { WhyEmpty } from './WhyEmpty'
 import { BulkButton } from './WorkOrder'
+import { Clip } from '@/components/ui/clip'
 
 type Key = 'show' | 'osm' | 'overture' | 'street' | 'use' | 'floors' | 'match_status' | 'discrepancy' | 'ref_flag' | 'group_by' | 'interval_m' | 'reason_has' | 'near_dark_m' | 'priority'
 const SHOW: { v: string; label: string; f: QueryFilters }[] = [
@@ -120,7 +121,7 @@ function Chip({ k, f, streets, typed }: { k: Key; f: QueryFilters; streets: stri
       <span className="chip">
         <PopoverTrigger asChild>
           <button aria-label={`Change ${LABEL[k]}: ${value(k, f)}`} title={typed ? `You typed ‘${typed}’` : undefined}>
-            <span className="ink3">{LABEL[k]}</span><span className="max-w-[170px] truncate font-[560]">{value(k, f)}</span><ChevronDown className="size-3.5 text-ink3" />
+            <span className="ink3">{LABEL[k]}</span><Clip inControl text={String(value(k, f))} className="max-w-[170px] font-[560]" /><ChevronDown className="size-3.5 text-ink3" />
           </button>
         </PopoverTrigger>
         {k !== 'show' && k !== 'osm' && <button onClick={() => runQuery({ filters: without(f, k) })} className="!px-1.5 text-ink3 hover:text-ink" aria-label={`Remove ${LABEL[k]}`}><X className="size-3.5" /></button>}

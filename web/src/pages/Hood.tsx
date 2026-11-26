@@ -394,7 +394,7 @@ function StreetsTable({ h }: { h: HoodData }) {
             <tbody>{rows.map((r) => (
               <tr key={r.street} className={cn('rule-b cursor-pointer hover:bg-line', sel === r.street && 'bg-accent-soft')} onClick={() => setSel(r.street)}
                 tabIndex={0} onKeyDown={(e) => { if (e.key === 'Enter') setSel(r.street) }} aria-selected={sel === r.street}>
-                {cols.map(([k]) => <td key={k} className={cn('py-1.5 pr-3', k === 'street' ? 't-small max-w-[260px] truncate' : 't-data text-right')}>{k === 'street' ? r.street : fmt.format(r[k] as number)}</td>)}
+                {cols.map(([k]) => <td key={k} className={cn('py-1.5 pr-3', k === 'street' ? 't-small max-w-[260px] [overflow-wrap:anywhere]' : 't-data text-right')}>{k === 'street' ? r.street : fmt.format(r[k] as number)}</td>)}
               </tr>))}</tbody>
           </table>
         </div>

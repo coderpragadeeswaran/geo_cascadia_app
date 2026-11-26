@@ -58,7 +58,7 @@ function AreaSwitcher() {
     <DropdownMenu onOpenChange={(o) => { if (o) qc.invalidateQueries({ queryKey: ['areas'] }) }}>
       <DropdownMenuTrigger asChild>
         <button className="btn -ml-1 max-w-[300px] px-1.5" aria-label="Switch area">
-          <span className="t-title truncate text-ink" style={{ fontSize: 18 }}>{cur ? shortArea(cur.name) : areas && !areas.length ? 'No areas yet' : 'Loading…'}</span>
+          <span className="t-title truncate text-ink" style={{ fontSize: 18 }} title={cur ? shortArea(cur.name) : undefined}>{cur ? shortArea(cur.name) : areas && !areas.length ? 'No areas yet' : 'Loading…'}</span>
           <ChevronDown className="ink3" />
         </button>
       </DropdownMenuTrigger>

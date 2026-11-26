@@ -6,6 +6,7 @@ import { useState } from 'react'
 import { signOut, useMe } from '@/api/auth'
 import { api, ApiError } from '@/api/client'
 import { PASSWORD_RULE, passwordProblem } from '@/lib/password'
+import { PasswordInput } from '@/components/ui/password-input'
 
 const INPUT = 'mt-1.5 h-11 w-full rounded-[var(--ns-r-control)] bg-transparent px-3 text-[16px] outline-none focus:shadow-[inset_0_0_0_1.5px_var(--ns-sodium)]'
 const RING = { boxShadow: 'inset 0 0 0 1px var(--ns-line-strong)' }
@@ -35,11 +36,11 @@ export default function ChangePassword() {
         <h1 className="t-title mt-3" style={{ fontSize: 22 }}>Choose your own password</h1>
         <p className="t-small ink2 mt-1">{u?.name} ({u?.username}): you signed in with a temporary password. Choose a new one to continue.</p>
         <label className="t-micro mt-5 block" htmlFor="cp-cur">Temporary password</label>
-        <input id="cp-cur" type="password" autoComplete="current-password" value={cur} onChange={(e) => setCur(e.target.value)} className={INPUT} style={RING} />
+        <PasswordInput id="cp-cur" autoComplete="current-password" value={cur} onChange={(e) => setCur(e.target.value)} className={INPUT} style={RING} />
         <label className="t-micro mt-4 block" htmlFor="cp-new">New password</label>
-        <input id="cp-new" type="password" autoComplete="new-password" value={pw} onChange={(e) => setPw(e.target.value)} className={INPUT} style={RING} aria-describedby="cp-rule" />
+        <PasswordInput id="cp-new" autoComplete="new-password" value={pw} onChange={(e) => setPw(e.target.value)} className={INPUT} style={RING} aria-describedby="cp-rule" />
         <label className="t-micro mt-4 block" htmlFor="cp-new2">New password again</label>
-        <input id="cp-new2" type="password" autoComplete="new-password" value={pw2} onChange={(e) => setPw2(e.target.value)} className={INPUT} style={RING} />
+        <PasswordInput id="cp-new2" autoComplete="new-password" value={pw2} onChange={(e) => setPw2(e.target.value)} className={INPUT} style={RING} />
         <p id="cp-rule" className="t-small ink3 mt-3">{PASSWORD_RULE}</p>
         {err && <p role="alert" className="t-small mt-3" style={{ color: 'var(--ns-no-record)' }}>{err}</p>}
         <button type="submit" disabled={busy} className="btn btn-solid mt-5 h-11 w-full justify-center text-[16px]">

@@ -37,6 +37,7 @@ import { newClientId, type QueuedVisit } from '@/lib/visitQueue'
 import { chipOf, distText, metres, sortJobs, type ChipTone, type Gps, type Sort } from '@/lib/fieldJobs'
 import { cn, plural } from '@/lib/utils'
 import { useUi } from '@/store/ui'
+import { Clip } from '@/components/ui/clip'
 
 const ANSWER: Record<string, string> = { approved: 'Yes', rejected: 'No', appealed: 'Not sure' }
 const TOUR_SEEN = 'gc.fieldTourSeen'
@@ -193,7 +194,7 @@ function HomeList({ onWo, onItem, queue, onDrop }: { onWo: (id: number) => void;
             <button onClick={() => r.id != null && onItem(r.id)} className="sheet flex min-h-[64px] w-full cursor-pointer items-center gap-3 px-4 py-3 text-left hover:bg-line">
               <span className="size-3 shrink-0 rounded-full" style={{ background: r.status === 'pending' ? 'var(--ns-sodium)' : 'var(--ns-line-strong)' }} aria-hidden />
               <span className="min-w-0 flex-1">
-                <span className="block truncate text-[16.5px]">{title(r)}</span>
+                <Clip inControl lines={2} text={title(r)} className="text-[16.5px] leading-snug" />
                 <span className="t-small ink3 block">{r.status === 'pending' ? 'Waiting for your answer' : `Answered: ${ANSWER[r.status] ?? reviewLabel(r.status)}`}</span>
               </span>
               <ChevronRight className="size-5 shrink-0 ink3" />
@@ -307,7 +308,7 @@ function Steps({ w, onBack }: { w: WoDetail; onBack: () => void }) {
       <div className="mt-2" aria-live="polite">
         <div className="flex items-baseline justify-between gap-3">
           <span className="t-micro" style={{ color: 'var(--ns-sodium)' }}>Step {stepNo + 1} of 4 · {STEPS[stepNo]}</span>
-          <span className="t-small ink3 truncate">{w.street}</span>
+          <Clip text={w.street ?? ''} className="t-small ink3 min-w-0" side="bottom" />
         </div>
         <div className="mt-2 grid grid-cols-4 gap-1.5" aria-hidden>
           {STEPS.map((t, i) => <span key={t} className="h-1.5 rounded-full" style={{ background: i <= stepNo ? 'var(--ns-sodium)' : 'var(--ns-line-strong)' }} />)}

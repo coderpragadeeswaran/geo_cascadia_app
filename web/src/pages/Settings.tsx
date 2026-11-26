@@ -18,6 +18,7 @@ import { deptColor } from '@/api/workorders'
 import { shortArea } from '@/lib/labels'
 import { PASSWORD_RULE, passwordProblem } from '@/lib/password'
 import { cn } from '@/lib/utils'
+import { PasswordInput } from '@/components/ui/password-input'
 
 interface Zone { id: string; name: string; corporation_id: string }
 interface OrgData { corporation: { id: string; name: string } | null; zones: Zone[]
@@ -170,8 +171,9 @@ export default function Settings() {
               <tbody>
                 {people.map((u) => (
                   <tr key={u.id} className="rule-t" style={{ opacity: u.active ? 1 : 0.55 }}>
-                    <td className="py-3 pr-4 align-middle"><span className="block truncate text-[16px]">{u.name}</span><span className="t-small ink3 block truncate">{u.title}{u.active ? '' : ' · switched off'}</span></td>
-                    <td className="t-data truncate py-3 pr-4 align-middle text-[13.5px]">{u.username}</td>
+                    <td className="py-3 pr-4 align-middle [overflow-wrap:anywhere]"><span className="block text-[16px] leading-snug">{u.name}</span><span className="t-small ink3 block">{u.title}{u.active ? '' : ' · switched off'}</span></td>
+                    {/* D80: names wrap instead of being cut; a user name breaks only after a dot (north.<wbr>electrical1) */}
+                    <td className="t-data py-3 pr-4 align-middle text-[13.5px]">{u.username.split('.').map((part, i, a) => <span key={i}>{part}{i < a.length - 1 ? <>.<wbr /></> : null}</span>)}</td>
                     {!zonal && <>
                       <td className="py-3 pr-4 align-middle text-[15px]">{u.role_label}</td>
                       <td className="py-2.5 pr-4 align-middle">
@@ -320,7 +322,7 @@ function ResetPassword({ user, busy, onSave }: { user: UserRow; busy: boolean; o
           <p className="t-small ink2 mb-2.5">{user.demo_account
             ? `${user.name} is a demo account (“Try the demo” uses it), so it is never asked to change its password. Give the new one to whoever uses it.`
             : `A temporary password: ${user.name} chooses their own the next time they sign in. Give it to them yourself.`}</p>
-          <input type="password" autoComplete="new-password" value={pw} onChange={(e) => setPw(e.target.value)} onBlur={() => setTouched(true)}
+          <PasswordInput autoComplete="new-password" value={pw} onChange={(e) => setPw(e.target.value)} onBlur={() => setTouched(true)}
             aria-label="New temporary password" aria-invalid={touched && !!bad} className={FIELD}
             style={touched && bad ? { boxShadow: 'inset 0 0 0 1.5px var(--ns-no-record)' } : RING} />
           <p className="t-small mt-1.5" style={{ color: touched && bad ? 'var(--ns-no-record)' : 'var(--ns-ink3)' }}>{touched && bad ? bad : PASSWORD_RULE}</p>
@@ -369,7 +371,7 @@ function NewUser({ zones, wards, data, onDone, onError }: { zones: Zone[]; wards
       <Field label="Full name"><input required placeholder="e.g. North Bill Collector 2" value={f.name} onChange={(e) => set('name', e.target.value)} className={FIELD} style={RING} /></Field>
       <Field label="User name"><input required placeholder="e.g. north.field2" value={f.username} onChange={(e) => set('username', e.target.value)} className={FIELD} style={RING} autoComplete="off" /></Field>
       <Field label="Password">
-        <input required type="password" autoComplete="new-password" value={f.password} onChange={(e) => set('password', e.target.value)} onBlur={() => setTouched(true)}
+        <PasswordInput required autoComplete="new-password" value={f.password} onChange={(e) => set('password', e.target.value)} onBlur={() => setTouched(true)}
           aria-invalid={touched && !!pwBad} aria-describedby="pw-rule" className={FIELD}
           style={touched && pwBad ? { boxShadow: 'inset 0 0 0 1.5px var(--ns-no-record)' } : RING} />
       </Field>

@@ -178,7 +178,7 @@ function ConfirmWardList({ n, focus = false }: { n: number; focus?: boolean }) {
       <button className="flex w-full cursor-pointer items-center gap-2 px-4 py-3 text-left" aria-expanded={open} onClick={() => setOpen(!open)}>
         <AlertTriangle className="size-4 shrink-0" style={{ color: 'var(--ns-sodium)' }} />
         <b className="shrink-0 text-[15.5px] font-[600]">Confirm ward ({n})</b>
-        <span className="t-small ink2 min-w-0 flex-1 truncate">On a ward border, or an approximate position: sent to nobody until a ward is chosen.</span>
+        <span className="t-small ink2 min-w-0 flex-1">On a ward border, or an approximate position: sent to nobody until a ward is chosen.</span>
         <span className="t-small ink3 shrink-0">{open ? 'Hide' : 'Show'}</span>
       </button>
       {open && (

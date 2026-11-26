@@ -2276,4 +2276,64 @@ day with the demo ≈ $2.10 list a day); a returning visitor's folded story = 0.
 
 ---
 
+## 26 Nov 2026 · D80 — landing-v2 merged into gislink; a show / hide eye on every password field; no cut-off text without its full text; Tamil only on the landing page
+
+**What.** (1) Branch `landing-v2` (D77–D79) merged into `gislink` with a merge commit (no squash): gislink had no commits
+of its own after the branch point, so there were no conflicts and nothing of gislink could be lost. Work continues on
+gislink. (2) Every password field has an eye at its end: sign in, the first sign-in "Choose your own password" (3
+fields), Settings → Reset password, Settings → Add a user — 6 fields. (Settings has no "change my own password": the
+first-sign-in page is the only own-password change.) (3) Text that was cut off now gets room first (it wraps), and where
+it still can't fit, the full text is reachable: hover and keyboard focus (desktop), tap (phone). (4) The signed-in app
+never shows Tamil: it has no EN / தமிழ் switch (there never was one inside the app), and its page language is now
+always English, even after a visitor chose தமிழ் on the landing page; the landing page keeps its switch and the choice.
+
+**How.**
+- `web/src/components/ui/password-input.tsx` (`PasswordInput`): the field + a real `<button type="button">` after it
+  (Tab reaches it; Enter / Space toggle it; it never submits). Its name says what it will do — "Show password" / "Hide
+  password" — with `aria-pressed` and `aria-controls` = the field. The field keeps its id, `name` and `autoComplete`
+  (`current-password` / `new-password`), starts as `type="password"`, is `type="text"` only while shown, and goes back to
+  hidden when its form is sent. Margin classes go on the wrapper so the eye sits on the field.
+- `web/src/components/ui/clip.tsx` (`Clip`): one line + "…" (or `lines={2}`); only while the text is really cut
+  (measured, re-measured on resize and when the web font arrives) it opens a Radix tooltip with the whole text on hover,
+  on keyboard focus (the text becomes focusable) and on a tap (tap again, tap elsewhere or Esc closes it). Inside a
+  button (`inControl`) it only sets `title`: the button's own action shows the full text (the account menu opens with
+  the whole name, a review item / finding opens its record).
+- Room first: the top bar's account name may take 240 px from 1280 px wide (was 170 — "Coimbatore Commissioner (demo)"
+  now fits at 1366); the account menu's name and user name wrap; Review list titles and reasons wrap to two lines; the
+  Field app's job titles wrap to two lines; Settings → Users: names wrap, a user name breaks only after a dot
+  (`north.<wbr>electrical1`); Work orders' "On a ward border … sent to nobody" wraps; Under the Hood's street column
+  wraps. Tooltip / title where cutting stays: the Field visit's street next to "Step N of 4", the selected street on the
+  key-figure ribbon, the demo badge, the area switcher, query chips, the findings table's name and street.
+- `web/src/App.tsx`: while the app (not the landing page) is shown, `<html lang="en">`; the stored choice (`gc.lang`)
+  is untouched, so the landing page is Tamil again after sign-out.
+
+**Numbers.** Cut-off sweep (`scratch: cut.cjs`, every page of the three roles at 1366 × 768 and 390 × 844, whole pages):
+before — "Coimbatore Commissioner (demo)" cut on all 9 Commissioner pages and in the account menu, Review titles /
+reasons (4 rows), the Work orders note, Settings → Users (3 names / user names), Under the Hood streets, Field job
+titles; after — **0 cut without its full text**; the only text still cut is the Commissioner's name in the phone's top
+bar (10 pages), with a title and the account menu showing it whole.
+
+**Limits.** The Commissioner's 390 px app is the desktop app squeezed (unchanged); the sweep cannot reach every drawer and
+state, so `Clip` is also on the findings table and the ribbon. Tamil: the landing page's own wording only (D77).
+
+**Files.** New: `web/src/components/ui/{password-input,clip}.tsx`. Changed: `web/src/App.tsx`,
+`web/src/components/{Login,AccountMenu,FindingsTable,KpiRibbon,QueryPanel,TopBar}.tsx`,
+`web/src/pages/{ChangePassword,Settings,Review,WorkOrders,Field,Hood}.tsx`. Docs: this entry, DECISIONS D80,
+MANUAL_CHECK_UPDATES_3 section R. No backend change.
+
+**Checks (26 Nov, test copy, production build after `start_phase2.ps1`).** `tsc -b` clean; `npm run test:ui` 36 passed.
+Password eye: 6 / 6 fields — Enter and Space toggle, the name flips Show ↔ Hide, `aria-pressed` true / false, autocomplete
+kept, nothing submitted, at 1366 and 390. Tamil: Commissioner, Zonal Officer, Field Officer × 1366 / 390 — landing
+`lang=ta` with its switch → app `lang=en`, no switch, no Tamil word → after sign-out the landing page is Tamil again.
+Tooltip on a phone: tap → "4th Street, Tatabad / Vinobaji Street", tap again / tap elsewhere → closed, keyboard focus →
+open. `landing-v3-checks.ts`: story, tabs, all 8 demo buttons (+ refused / Try again / cookie not kept), pool (reloads,
+Skip story, folded story) — passed; the photo section showed the drawn frame because this laptop's address had reached
+its **40 landing photos today** (from these checks: the cap and its silent fallback working); its no-store / fetch /
+no-Cache-Storage checks passed on the same code earlier the same day (D79).
+
+**Cost.** Google: ≈ 2 Street View Static images (≈ $0.01 list) and a few map loads from the demos (≈ $0.05 list).
+Amazon Nova $0. EC2 $0.
+
+---
+
 [← 07 Updates, part 2](07_updates_2.md) · [Start here](00_START_HERE.md) · [09 Plain words](09_plain_words_updates.md) →

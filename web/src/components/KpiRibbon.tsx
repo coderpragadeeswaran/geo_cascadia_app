@@ -8,6 +8,7 @@ import { CAMERA_ONLY_TIP, OVERTURE_TIP, cameraOnlyText, overtureOfText } from '@
 import { useAreaData } from '@/lib/useAreaData'
 import { cn, fmt } from '@/lib/utils'
 import { useUi } from '@/store/ui'
+import { Clip } from '@/components/ui/clip'
 
 const TONE: Record<string, string> = {
   'no-record': 'var(--ns-no-record)', discrepancy: 'var(--ns-discrepancy)', unclassified: 'var(--ns-ink3)', review: 'var(--ns-ink)', matched: 'var(--ns-matched)',
@@ -40,7 +41,7 @@ export function KpiRibbon() {
       {street && (
         <div className="mr-5 flex items-center gap-1.5 self-center">
           <span className="t-micro">Street</span>
-          <span className="max-w-[180px] truncate text-[16px] font-[560]">{street}</span>
+          <Clip text={street} className="max-w-[180px] text-[16px] font-[560]" />
           <button onClick={() => selectStreet(null)} className="btn btn-icon h-6 w-6" aria-label="Clear street filter"><X /></button>
         </div>
       )}

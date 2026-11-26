@@ -6,6 +6,7 @@ import { Loader2, LogIn } from 'lucide-react'
 import { useState } from 'react'
 import { ApiError } from '@/api/client'
 import { forgetUserData, signIn } from '@/api/auth'
+import { PasswordInput } from '@/components/ui/password-input'
 
 export function SignInForm({ autoFocus = true }: { autoFocus?: boolean }) {
   const qc = useQueryClient()
@@ -35,7 +36,7 @@ export function SignInForm({ autoFocus = true }: { autoFocus?: boolean }) {
       <input id="u" autoComplete="username" autoFocus={autoFocus} value={username} onChange={(e) => setUsername(e.target.value)}
         className={box} style={{ boxShadow: 'inset 0 0 0 1px var(--ns-line-strong)' }} />
       <label className="t-micro mt-4 block" htmlFor="p">Password</label>
-      <input id="p" type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)}
+      <PasswordInput id="p" name="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)}
         className={box} style={{ boxShadow: 'inset 0 0 0 1px var(--ns-line-strong)' }} />
       {err && <p role="alert" className="t-small mt-3" style={{ color: 'var(--ns-no-record)' }}>{err}</p>}
       <button type="submit" disabled={busy} className="btn btn-solid mt-5 h-11 w-full justify-center text-[16px]">

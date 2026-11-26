@@ -532,6 +532,33 @@ Cost of this section: about 8–12 Street View Static images on the landing page
 ---
 
 
+## R. Password eye, no cut-off text, Tamil only on the landing page (D80, 26 Nov, branch gislink)
+
+Production build (`start_phase2.ps1`). Laptop `https://localhost:5173` at 1366 × 768; phone `https://10.171.166.146:5173`.
+
+| # | Do | Expected | Result |
+|---|---|---|---|
+| R1 | Landing page → **Sign in**, type a password, click the eye at the end of the Password field | The password shows as text; the eye becomes a crossed eye; a screen reader says "Hide password"; click again → dots, "Show password" | |
+| R2 | Tab from the Password field, press **Enter**, then **Space** | Focus lands on the eye; Enter shows, Space hides; the form is **not** sent | |
+| R3 | Let the browser fill in a saved password (or save one at sign-in) | Autofill still fills the Password field; sign-in works | |
+| R4 | Sign in as a user with a temporary password (e.g. a test user you add in R5 with **Add a user**; switch it off afterwards) | "Choose your own password": all 3 fields have the eye; after **Save the new password** the fields are hidden again | |
+| R5 | coimbatore.commissioner → **Settings** → Users → **Reset password** on north.field1; then **Add a user** form | Both password fields have the eye (Cancel: nothing changes) | |
+| R6 | coimbatore.commissioner at 1366 × 768: look at the top right | "**Coimbatore Commissioner (demo)**" in full; open it → name, user name, "Head office · Commissioner" all whole, nothing cut | |
+| R7 | Phone, same user: top right | The name may end in "…"; tap it → the account menu shows the whole name | |
+| R8 | **Settings** → Users | "Coimbatore Commissioner (demo)", "north.electrical1", "coimbatore.commissioner" whole (wrapping onto a second line where needed) | |
+| R9 | **Review** (Commissioner and north.zonal) | Titles such as "Building on 4th Street, Tatabad / Vinobaji Street" and reasons "Not in the register · Seen from one camera position only" whole, on two lines if needed | |
+| R10 | Phone as north.field1 → **My jobs** → the 4th Street, Tatabad job | Job titles whole; on the "Step 1 of 4 · Look" line the street ends in "…": tap it → a small box with "4th Street, Tatabad / Vinobaji Street"; tap again or elsewhere → it closes | |
+| R11 | Phone as coimbatore.commissioner → **Work orders** | "On a ward border, or an approximate position: sent to nobody until a ward is chosen." whole | |
+| R12 | Landing page → **தமிழ்** → Sign in (each of: coimbatore.commissioner, north.zonal, north.field1) | The app is all English, with **no** EN / தமிழ் switch anywhere | |
+| R13 | Sign out | The landing page is Tamil again, with its switch | |
+| R14 | Landing page → **Try as Commissioner / Zonal Officer / Field Officer**, **Explore the pilot** | Each opens its read-only demo, as before | |
+
+Cost of this section: R14 = 3–4 map loads (≈ $0.03 list); a Street View photo only if one is opened (≈ $0.007 each).
+Amazon Nova $0, EC2 $0.
+
+---
+
+
 ## H. Not visible in the app (check the docs only)
 
 | # | Do | Expected | Result |
