@@ -686,6 +686,14 @@ POLICY = {
     ("POST", "/workorders/{wid}/visit"): Rule(frozenset({F}), why="Only the Field user the work order is assigned to records the visit."),
     ("GET", "/workorders/notices"): WO_NOTICES, ("POST", "/workorders/notices/draft"): WO_NOTICES,
     ("GET", "/workorders/notices.pdf"): WO_NOTICES, ("GET", "/workorders/notices.xlsx"): WO_NOTICES,
+    # D82: deadlines (due days per work-order type: Head office edits), the bell (each user only their own), the zone
+    # scorecard (Head office: its city; zonal office: its zone vs the city average; never Field), the property timeline
+    # (Head office its city, zonal office its zone, Field only its assigned work: checked in timeline._access)
+    ("GET", "/org/due-days"): Rule(HZ, why="Field users can't open Settings."),
+    ("PUT", "/org/due-days"): Rule(HO, why="Only Head office sets the default due days."),
+    ("GET", "/notifications"): Rule(HZF), ("POST", "/notifications/read"): Rule(HZF),
+    ("GET", "/scorecard"): Rule(HZ, why="The zone scorecard is for Head office and zonal offices."),
+    ("GET", "/timeline"): Rule(HZF), ("GET", "/timeline/{kind}/{area}/{obj_id}"): Rule(HZF),
     # analyses (Analyse, the cost cap and its approval, the Jobs page)
     ("POST", "/jobs/preview"): JOBS, ("POST", "/jobs/plan-estimate"): JOBS, ("GET", "/jobs/plan-estimate/{key}"): JOBS,
     ("POST", "/jobs"): JOBS, ("GET", "/jobs"): JOBS, ("POST", "/jobs/clear-test"): JOBS, ("GET", "/jobs/{job_id}"): JOBS,

@@ -173,7 +173,11 @@ def can(p):
             # has only its own page (corporations, Add a city)
             "field_staff": r in ("head", "zonal"), "platform": r == "platform",
             # D74: Zonal "Request analysis" (its zone) -> Head office approves / declines, marks done
-            "requests": r in ("head", "zonal"), "request_analysis": r == "zonal", "decide_requests": r == "head"} | (
+            "requests": r in ("head", "zonal"), "request_analysis": r == "zonal", "decide_requests": r == "head",
+            # D82: the zone scorecard, the property timeline (Field: inside its own app, its own work only), the bell,
+            # the default due days per work-order type (Head office edits them)
+            "scorecard": r in ("head", "zonal"), "timeline": r in ("head", "zonal"), "timeline_field": r == "field",
+            "notifications": r in ("head", "zonal", "field"), "due_days": r == "head"} | (
             {"settings": True} if r == "zonal" else {})
 
 

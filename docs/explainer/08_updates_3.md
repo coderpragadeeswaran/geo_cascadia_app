@@ -2336,4 +2336,99 @@ Amazon Nova $0. EC2 $0.
 
 ---
 
+## 26 Nov 2026 · D82 — Deadlines, escalation and notifications; the Zone scorecard; the Property timeline
+
+**What.** (1) Every work order shows a due chip: On track / Due soon (0–2 days left) / "N days late". (2) Default due
+days per work-order type, per corporation, in Settings (Head office). (3) An escalation ladder — 1 day late: reminder to
+the field officer; 3 days: the zonal office; 7 days: Head office — run when the API starts and every hour. (4) A bell
+with an unread count and a slide-in panel in every top bar (Explore, pages, Field app). (5) Two new pages in the rail:
+**Zones** (Zone scorecard) for Head office and zonal offices, **Timeline** (Property timeline) for both, with a minimal
+"History of this place" in the Field app.
+
+**Why.** Due dates existed since D71 but nothing happened when one passed. Officers asked "which zone is behind?" and
+"what happened to this building?" — both are answerable from rows we already keep.
+
+**How.**
+- `backend/app/deadlines.py`: `due_state` (the chip, in every work-order answer via `workorders.public`), `rule_days`
+  (`wo_due_rules`, else the department's `due_days`; used by `workorders._due` for single and bulk creation),
+  `GET/PUT /org/due-days`, `notify` (insert … `on conflict (user_id, dedupe_key) do nothing`, in a savepoint),
+  `on_event` (called by `workorders.event` for every event: `assigned` → the person; `visited` → the zonal office + the
+  Head office creator), `GET /notifications`, `POST /notifications/read`, `run_check` (due soon + the ladder) and `start`
+  (daemon thread: 8 s, then `CHECK_EVERY_S = 3600`).
+- Ladder: `LADDER = ((1, 1), (2, 3), (3, 7))`. For each open, non-test order due by today + 2: due soon → one
+  notification per due date; overdue → each step reached is inserted into `wo_escalations` (`unique (work_order_id,
+  level, due_date)`, `on conflict do nothing returning id`); only a new row writes the event "Escalated" (by "system
+  (deadline check)"), the audit row `workorder.escalate` (actor `system`, the order's area, so the zone and city see it)
+  and the notifications. An order first seen 10 days late gets all three steps at once.
+- `backend/app/scorecard.py` `GET /scorecard`: one grouped query over `work_orders` (not `is_test`) per zone + a weekly
+  series (`generate_series` over 5 marks: overdue at day t = created by t, not closed by t, due before t). Ranking:
+  % on time desc, overdue asc, days to close asc; zones with no order listed unranked; city average over the zones with
+  orders. Zonal office: only its zone + the average + its rank.
+- `backend/app/timeline.py`: `GET /timeline/{kind}/{area}/{obj_id}` — AI events from the bundle (`meta.generated`, the
+  evidence views, the register record, the review queue entry), `review_events` (test reviewers left out; a Field
+  reviewer's answer is a Field event), `work_order_events` of every order of the object, the visit's note / photo (signed
+  link on tap), the objection window; `GET /timeline` = recent activity (orders + review decisions) or a search (number,
+  street, id, sign name). `_access`: Head office `can_area` (its corporation), zonal office its zone, Field only objects
+  of its own orders, then minimal (first event only from AI, no review decisions, no register details, no numbers).
+- Policy (`auth.POLICY`): due days GET H+Z / PUT H; notifications H+Z+F (own rows only); scorecard H+Z; timeline H+Z+F
+  (checked in the handler). `orgapi.can`: `scorecard`, `timeline`, `timeline_field`, `notifications`, `due_days`.
+  Audit: `PUT /org/due-days` → `settings.due_days` (old → new per type).
+- Web: `api/deadlines.ts`; `components/DueChip.tsx` (chip, eased numbers, sparkline that draws in, skeleton block),
+  `Notifications.tsx` (portal panel, spring slide-in, bell wiggle on new items, optimistic read), `TimelineView.tsx`
+  (scroll-in events, filter chips, expandable details); `pages/Scorecard.tsx` (ranked tiles with an on-time gauge, the
+  overdue drawer), `pages/Timeline.tsx` (search + recent list, the timeline); small entry points only: "View timeline"
+  in the drawer and the work-order detail, the chip in `StatusBadge` and the Due column, the Settings card, the Field
+  chips "Due tomorrow" / "Overdue · 3 days late". All motion is off with prefers-reduced-motion.
+- Migration 022 (`tools/migrate_test.py`, test project only): `wo_due_rules`, `wo_escalations`, `notifications`,
+  `work_orders.due_backfilled`, and the **demo backfill** of the 18 test-database due dates.
+
+**Numbers (test database, 26 Nov).**
+
+| Order | Status | Due (backfilled) | Chip | Ladder |
+|---|---|---|---|---|
+| WO-N-0006 | assigned | 16 Nov | 10 days late | 1 + 2 + 3 |
+| WO-N-0004 | notice drafted | 19 Nov | 7 days late | 1 + 2 + 3 |
+| WO-N-0011 | with zone (nobody assigned) | 22 Nov | 4 days late | 1 (to the zonal office) + 2 |
+| WO-N-0008 | fixed | 24 Nov | 2 days late | 1 |
+| WO-N-0001 | assigned | 25 Nov | 1 day late | 1 |
+| WO-N-0012 / 0003 / 0010 | visited / visited / assigned | 26 / 27 / 28 Nov | Due today / tomorrow / in 2 days | due-soon notice |
+| WO-N-0032 / 0002 / 0007 | with zone / visited / assigned | 1 / 3 / 8 Dec | On track | — |
+| 7 closed (0005, 0009, 0013–0015, 0030, 0031) | closed / no issue | created + 7 or 14 | Closed on time | — |
+
+First check: 10 steps, 3 due-soon notices, 13 notifications (north.field1 6, north.zonal 4, coimbatore.commissioner 2,
+north.electrical1 1), 10 audit rows (#9329–#9338); the second pass: 0 / 0 / 0. Scorecard: North 100 % on time (7 of 7),
+5 overdue, 3 due soon, 0.0 days to close (all closed the day they were made), 0 visits in the last 7 days, trend
+0 · 0 · 0 · 1 · 5; East, South, West, Central: no work orders. Timeline of w1252506220 (WO-N-0012): 8 events for Head
+office / zonal office, 6 for north.field1 (minimal, no numbers).
+
+**Limits.** In-app only (no SMS, e-mail or push); the app asks every 60 s. The check runs inside the API process: while
+the API is stopped nothing escalates, the next start catches up. The ladder's 1 / 3 / 7 days are in code. The demo's due
+dates are set values (marked `due_backfilled`), so on a later day the same orders drift towards overdue, like real ones.
+The first run's WO-N-0011 step-1 rows say "the field officer" though it went to the zonal office (nobody assigned) —
+fixed for later rows ("the zonal office (nobody assigned)"); the audit rows stay as written (append-only). "Owner
+responses" on the timeline = the objection window only: no owner response is recorded anywhere yet. The scorecard has
+one zone with orders in the test data, so its ranking and city average are trivially North.
+
+**Files.** New: `backend/app/{deadlines,scorecard,timeline}.py`, `backend/migrations/022_deadlines.sql`,
+`web/src/api/deadlines.ts`, `web/src/components/{DueChip,Notifications,TimelineView}.tsx`,
+`web/src/pages/{Scorecard,Timeline}.tsx`. Changed: `backend/app/{audit,auth,main,orgapi,workorders}.py`,
+`backend/tests/conftest.py` (`DEADLINE_CHECK=0`), `web/src/{App.tsx,index.css}`, `web/src/api/{auth,workorders}.ts`,
+`web/src/components/{EvidenceDrawer,Rail,TopBar,WorkOrder}.tsx`, `web/src/lib/fieldJobs.ts`,
+`web/src/pages/{Field,Settings,WorkOrders}.tsx`, `web/src/store/ui.ts`. Docs: this entry, DECISIONS D82,
+MANUAL_CHECK_UPDATES_3 section S, `study_docs/phase2` P2_01–P2_04 + COVERAGE.
+
+**Checks (26 Nov, production build after `start_phase2.ps1`; as the owner asked: no test suite, no screenshot rounds).**
+`tsc -b` clean; every route has a `POLICY` rule. API as coimbatore.commissioner, north.zonal, north.field1: chips,
+notifications, scorecard (Field 403), timelines (Field 403 on an object not in its orders; minimal on its own), due days
+(Field 403 on read and write). Headless click-through (DOM checks, no screenshots reviewed): Head office and Zonal at
+1366 × 768 — rail shows Zones and Timeline, the scorecard tile and its overdue drawer, the timeline (8 events, Field
+filter), the bell panel, 11 due chips in the Orders list, the detail's "View timeline" link, Settings "Due dates"
+(7 types, Head office); north.field1 at 390 × 844 — unread badge 5, chips "Overdue · 10 days late" / "Due in 2 days",
+the bell opens the job, "History of this place" 5 events; no page errors.
+
+**Cost.** Google $0 (no Street View photo or map load needed by the checks beyond the map pages opened). Amazon Nova $0.
+EC2 $0.
+
+---
+
 [← 07 Updates, part 2](07_updates_2.md) · [Start here](00_START_HERE.md) · [09 Plain words](09_plain_words_updates.md) →

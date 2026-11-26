@@ -35,7 +35,7 @@ from psycopg.rows import dict_row
 from psycopg.types.json import Jsonb
 from pydantic import BaseModel, Field
 
-from . import audit, auth, autoroute, fieldphoto, lighting, minimap, storage
+from . import audit, auth, autoroute, deadlines, fieldphoto, lighting, minimap, storage
 
 router = APIRouter(tags=["workorders"])
 IST = timezone(timedelta(hours=5, minutes=30))
@@ -67,7 +67,7 @@ PRIORITIES = ("High", "Medium", "Low")
 EVENT_WORDS = {"created": "Created", "sent_to_zone": "Sent to zone", "assigned": "Assigned", "unassigned": "Assignment cleared",
                "visited": "Field visit recorded",
                "notice_drafted": "Notice drafted", "fixed": "Marked fixed", "closed": "Closed", "no_issue": "Closed: no issue found",
-               "due_changed": "Due date changed"}
+               "due_changed": "Due date changed", "escalated": "Escalated"}
 NOTICE_HEADER = "Draft — for officer review. Register data is synthetic (demo)."
 USE_WORD = {"commercial": "shop / business", "residential": "house", "mixed": "mixed use", "institutional": "institution",
             "industrial": "industrial", "under_construction": "under construction", "other": "other use"}
@@ -178,6 +178,7 @@ def public(request, r, on=None):
         "object_type": r["object_type"], "object_id": r["object_id"], "street": r["street"], "lat": r["lat"], "lon": r["lon"],
         "title": r["title"], "priority": r["priority"], "priority_source": r["priority_source"],
         "status": r["status"], "status_label": STATUS_LABEL[r["status"]], "overdue": overdue(r, on),
+        "due": deadlines.due_state(r, on),                    # D82: On track / Due soon / N days late (+ the ladder step)
         "created_by": r["created_name"], "created_at": iso(r["created_at"]),
         "assigned_to": ({"id": r["assigned_to"], "name": r["assigned_name"], "title": r["assigned_title"],
                          "department": r.get("assigned_department")} if r["assigned_to"] else None),
@@ -294,11 +295,13 @@ def need_wo(request, wid, field_ok=True):
 
 
 def event(c, wid, p, action, frm, to, **details):
-    c.execute("""insert into work_order_events (work_order_id, user_id, user_name, action, from_status, to_status, details)
-                 values (%s, %s, %s, %s, %s, %s, %s)""",
-              (wid, getattr(p, "id", None), getattr(p, "name", None) or getattr(p, "username", None)
-               or ("automatic (ward + department)" if details.get("rule") else "system"), action, frm,
-               to, Jsonb(audit.clean(details))))
+    eid = c.execute("""insert into work_order_events (work_order_id, user_id, user_name, action, from_status, to_status, details)
+                       values (%s, %s, %s, %s, %s, %s, %s) returning id""",
+                    (wid, getattr(p, "id", None), getattr(p, "name", None) or getattr(p, "username", None)
+                     or ("automatic (ward + department)" if details.get("rule") else "system"), action, frm,
+                     to, Jsonb(audit.clean(details)))).fetchone()[0]
+    deadlines.on_event(c, wid, eid, action, details)          # D82: "assigned to you", "field visit done"
+    return eid
 
 
 # ------------------------------------------------------------------------------------------------ the object -> an order
@@ -449,11 +452,24 @@ def no_person_for_head(p, assignee):
         raise auth.forbidden("Head office sends a work order to a zone; the zonal office assigns its Field staff.")
 
 
-def _due(D, dept, due):
+def _due(D, dept, due, request=None, p=None, kinds=None, c=None):
+    """the chosen due date, else today + the corporation's days for the order's type (D82, Settings), else the
+    department's due_days"""
     if due is not None:
         if due < today():
             raise HTTPException(422, "the due date can't be in the past")
         return due
+    if request is not None and p is not None and kinds:
+        kind = next((k for k in kinds if k in dept["kinds"]), kinds[0])
+        if c is not None:                                      # inside the caller's connection (bulk)
+            return today() + timedelta(days=deadlines.rule_days(c, p.corporation_id, kind, dept))
+        try:
+            with _pool(request).connection() as c:
+                return today() + timedelta(days=deadlines.rule_days(c, p.corporation_id, kind, dept))
+        except HTTPException:
+            raise
+        except Exception:                                      # noqa: BLE001 - the department's days
+            pass
     return today() + timedelta(days=int(dept.get("due_days") or 7))
 
 
@@ -680,7 +696,7 @@ def wo_create(body: CreateIn, request: Request):
     obj = resolve(s, b, body.object_type, body.object_id)
     D = depts(request)
     dept = choose_department(D, obj["kinds"], body.department)
-    due = _due(D, dept, body.due_date)
+    due = _due(D, dept, body.due_date, request, p, obj["kinds"])
     try:
         with _pool(request).connection() as c:
             ward = autoroute.finding_ward(c, body.area, body.object_type, body.object_id)
@@ -790,7 +806,8 @@ def wo_bulk(body: BulkIn, request: Request):
         try:
             for (it, obj, dept, z, ward), rt in zip(plan, routes):
                 wid, number = insert_order(c, request, p, body.area, z, dept, obj, it.object_type, it.object_id,
-                                           rt["assignee"], _due(D, dept, body.due_date), test=is_test(request, p), route=rt)
+                                           rt["assignee"], _due(D, dept, body.due_date, request, p, obj["kinds"], c),
+                                           test=is_test(request, p), route=rt)
                 created.append({"id": wid, "number": number, "route_rule": rt["route_rule"]})
         except psycopg.errors.UniqueViolation:
             raise HTTPException(409, "Another officer created a work order for one of these objects just now. "

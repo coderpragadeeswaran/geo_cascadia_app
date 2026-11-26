@@ -13,8 +13,8 @@ export type LayerKey =
 export type MapTypeMode = 'map' | 'satellite'
 export type { Mode }
 export type Subject = 'buildings' | 'assets' | 'unmapped'
-export type Page = 'explore' | 'review' | 'hood' | 'trust' | 'jobs' | 'settings' | 'audit' | 'workorders' | 'field' | 'requests'   // D69: settings = Head office only; D70: audit; D71: work orders; D72: field = Field's own app
-export const PAGES: Page[] = ['explore', 'review', 'hood', 'trust', 'jobs', 'settings', 'audit', 'workorders', 'field', 'requests']   // D74: requests
+export type Page = 'explore' | 'review' | 'hood' | 'trust' | 'jobs' | 'settings' | 'audit' | 'workorders' | 'field' | 'requests' | 'scorecard' | 'timeline'   // D69: settings = Head office only; D70: audit; D71: work orders; D72: field = Field's own app; D82: scorecard, timeline
+export const PAGES: Page[] = ['explore', 'review', 'hood', 'trust', 'jobs', 'settings', 'audit', 'workorders', 'field', 'requests', 'scorecard', 'timeline']   // D74: requests
 /** D70: an object to open on the map once its area has loaded (a link on the Audit page) */
 export interface OpenRequest { area: string; kind: 'building' | 'asset' | 'unmapped'; id: string }
 
@@ -64,7 +64,7 @@ export const bandOf = (zoom: number): Band => (zoom < 13.5 ? 'city' : zoom < 16.
 
 /** #/trust/detector → page trust, section "detector" */
 export function routeFromHash(h = typeof location !== 'undefined' ? location.hash : ''): { page: Page; section: string | null } {
-  const m = /^#\/([a-z]+)(?:\/([\w-]+))?/.exec(h)
+  const m = /^#\/([a-z]+)(?:\/([\w~.-]+))?/.exec(h)        // D82: a timeline's object is kind~area~id
   const page = (m && (PAGES as string[]).includes(m[1]) ? m[1] : 'explore') as Page
   return { page, section: m?.[2] ?? null }
 }

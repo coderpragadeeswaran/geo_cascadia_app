@@ -15,6 +15,7 @@ import { useOrgWards, type WardRef } from '@/api/geo'
 import { Card } from '@/components/Detail'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { deptColor } from '@/api/workorders'
+import { saveDueDays, useDueDays } from '@/api/deadlines'
 import { shortArea } from '@/lib/labels'
 import { PASSWORD_RULE, passwordProblem } from '@/lib/password'
 import { cn } from '@/lib/utils'
@@ -157,6 +158,8 @@ export default function Settings() {
             )}
           </Card>
         )}
+
+        {!zonal && <DueDaysCard />}
 
         <Card id="users" title={zonal ? `Field staff of ${me?.zone_name} zone` : 'Users'} className="mb-8"
           lead={(zonal ? '' : 'Head office sees the whole corporation; a zonal office its zone; field staff only the work assigned to them. ')
@@ -415,5 +418,64 @@ function NewUser({ zones, wards, data, onDone, onError }: { zones: Zone[]; wards
         <button type="submit" disabled={busy} className="btn btn-sodium h-10 px-5">{busy ? <Loader2 className="size-4 animate-spin" /> : <UserPlus className="size-4" />} Add user</button>
       </div>
     </form>
+  )
+}
+
+/** D82: the default due days per work-order type (this corporation; orders created afterwards). The escalation ladder
+ *  is fixed: 1 day late a reminder to the field officer, 3 days the zonal office, 7 days Head office. */
+function DueDaysCard() {
+  const q = useDueDays()
+  const qc = useQueryClient()
+  const [edit, setEdit] = useState<Record<string, number>>({})
+  const [busy, setBusy] = useState(false)
+  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null)
+  const kinds = q.data?.kinds ?? []
+  const val = (k: string) => edit[k] ?? kinds.find((x) => x.kind === k)?.days ?? 7
+  const dirty = kinds.filter((k) => edit[k.kind] != null && edit[k.kind] !== k.days)
+  const bad = dirty.some((k) => !(edit[k.kind] >= 1 && edit[k.kind] <= 90))
+  const save = async () => {
+    setBusy(true); setMsg(null)
+    try {
+      const r = await saveDueDays(Object.fromEntries(dirty.map((k) => [k.kind, edit[k.kind]])))
+      qc.setQueryData(['due-days'], r)
+      setEdit({})
+      setMsg({ ok: true, text: `Saved. New work orders get these due dates; open ones keep theirs.` })
+    } catch (e) { setMsg({ ok: false, text: e instanceof ApiError ? e.message : 'The server didn’t answer. Try again.' }) } finally { setBusy(false) }
+  }
+  return (
+    <Card id="due-days" title="Due dates" className="mb-8"
+      lead={<>How many days a new work order gets, by type. Late work moves up by itself: <b className="font-[560] text-ink">1 day late</b> a reminder to the field officer, <b className="font-[560] text-ink">3 days</b> the zonal office, <b className="font-[560] text-ink">7 days</b> Head office (checked every hour).</>}>
+      {q.isPending ? <div className="space-y-2">{[0, 1, 2].map((i) => <div key={i} className="h-10 animate-pulse rounded-[var(--ns-r-control)] bg-line" />)}</div>
+        : q.isError ? <p className="t-small ink2">Couldn’t load the due dates. <button className="link" onClick={() => q.refetch()}>Try again</button></p> : (
+          <>
+            <table className="w-full table-fixed text-left">
+              <colgroup><col /><col className="w-[220px]" /><col className="w-[190px]" /></colgroup>
+              <thead><tr><th className={TH}>Work-order type</th><th className={TH}>Department</th><th className={TH}>Days to finish</th></tr></thead>
+              <tbody>
+                {kinds.map((k) => (
+                  <tr key={k.kind} className="rule-t">
+                    <td className="py-2.5 pr-4 align-middle text-[16px]">{k.label}</td>
+                    <td className="t-small ink2 py-2.5 pr-4 align-middle"><span className="inline-flex items-center gap-1.5"><span className="size-2.5 rounded-full" style={{ background: deptColor(k.department ?? '') }} />{k.department_name ?? '—'}</span></td>
+                    <td className="py-2 align-middle">
+                      <label className="inline-flex items-center gap-2">
+                        <input type="number" min={1} max={90} value={val(k.kind)} aria-label={`Days for ${k.label}`}
+                          onChange={(e) => setEdit((x) => ({ ...x, [k.kind]: Number(e.target.value) }))}
+                          className={cn(FIELD, 'w-[76px] text-right t-data')} style={RING} />
+                        <span className="t-small ink3">{val(k.kind) === k.default_days ? 'default' : `default ${k.default_days}`}</span>
+                      </label>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+            <div className="mt-4 flex flex-wrap items-center gap-3">
+              <button className="btn btn-solid" disabled={!dirty.length || bad || busy} onClick={save}>{busy ? <Loader2 className="animate-spin" /> : <Check />} Save due dates</button>
+              {dirty.length > 0 && <button className="btn" onClick={() => setEdit({})}>Undo changes</button>}
+              {bad && <span className="t-small" style={{ color: 'var(--ns-no-record)' }}>Choose between 1 and 90 days.</span>}
+              {msg && <span role="status" className="t-small" style={{ color: msg.ok ? 'var(--ns-discrepancy)' : 'var(--ns-no-record)' }}>{msg.text}</span>}
+            </div>
+          </>
+        )}
+    </Card>
   )
 }

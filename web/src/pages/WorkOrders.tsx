@@ -12,7 +12,8 @@ import {
   useWoMeta, whenText, woPhoto, type WoAction, type WoDetail, type WoFilters,
 } from '@/api/workorders'
 import { Card } from '@/components/Detail'
-import { DeptChip, PrioText, RouteLabel, StatusBadge, Timeline, useAssignees, whoHasIt, WoPlanMini } from '@/components/WorkOrder'
+import { DeptChip, PrioText, RouteLabel, StatusBadge, Timeline, TimelineLink, useAssignees, whoHasIt, WoPlanMini } from '@/components/WorkOrder'
+import { DueChip } from '@/components/DueChip'
 import { useOrgWards } from '@/api/geo'
 import { logOpen } from '@/lib/audit'
 import { cn, fmt, plural } from '@/lib/utils'
@@ -125,10 +126,11 @@ function List({ openId, focusConfirm = false }: { openId: number | null; focusCo
                     <td className="py-2.5 pr-3"><span className="line-clamp-2">{w.title}</span><span className="t-small ink3 block truncate">{w.street ?? '—'}{w.ward_name ? ` · ${w.ward_name}` : ''}</span></td>
                     <td className="py-2.5 pr-2">{openId == null && <span className="t-small">{w.department_name}</span>}</td>
                     <td className="py-2.5 pr-2"><PrioText p={w.priority} /></td>
-                    <td className="py-2.5 pr-2"><StatusBadge s={w.status} label={w.status_label} overdue={w.overdue} />
+                    <td className="py-2.5 pr-2"><StatusBadge s={w.status} label={w.status_label} noDue />
                       {w.onsite_label && <span className="t-small ink3 mt-0.5 block" data-onsite={w.onsite ? 'on' : 'off'}>{w.onsite ? 'on site' : 'off site'}</span>}</td>
                     <td className="py-2.5 pr-2">{openId == null && <><span className={cn('t-small block', !w.assigned_to && 'ink3')}>{whoHasIt(w)}</span><RouteLabel w={w} compact /></>}</td>
-                    <td className={cn('t-small py-2.5', w.overdue && 'font-[560]')} style={w.overdue ? { color: 'var(--ns-no-record)' } : undefined}>{dayText(w.due_date)}</td>
+                    <td className={cn('t-small py-2.5', w.overdue && 'font-[560]')} style={w.overdue ? { color: 'var(--ns-no-record)' } : undefined}>{dayText(w.due_date)}
+                      {w.due && w.due.state !== 'closed' && <DueChip due={w.due} className="mt-1" />}</td>
                   </tr>
                 ))}
                 {!list.data.rows.length && <tr className="rule-t"><td colSpan={7} className="t-small ink3 py-4">{active ? 'No work orders match these filters.' : 'No work orders yet. Create one from a building, pole or dark stretch on the map, or from a question’s answer.'}</td></tr>}
@@ -291,7 +293,7 @@ function DetailBody({ w }: { w: WoDetail }) {
     <div className="grid grid-cols-[104px_1fr] items-baseline gap-3 rule-t py-1.5"><span className="t-small ink3">{k}</span><span className="min-w-0">{children}</span></div>)
   return (
     <div>
-      <div className="flex flex-wrap items-center gap-2"><span className="t-data text-[15px] font-[600]">{w.number}</span><StatusBadge s={w.status} label={w.status_label} overdue={w.overdue} />
+      <div className="flex flex-wrap items-center gap-2"><span className="t-data text-[15px] font-[600]">{w.number}</span><StatusBadge s={w.status} label={w.status_label} overdue={w.overdue} due={w.due} />
         {w.demo && <span className="tag">demo</span>}</div>
       <h2 className="t-title mt-1.5" style={{ fontSize: 19 }}>{w.title}</h2>
       <p className="t-small ink2 mt-0.5">{w.street ?? '—'} · {w.zone_name} zone</p>
@@ -308,14 +310,18 @@ function DetailBody({ w }: { w: WoDetail }) {
           : w.confirm_ward ? ' · placed there; a person confirms it (below)' : ' · the ward holding the finding'}</span></>
           : <span className="ink3">no ward (outside every ward, or no ward boundaries)</span>}</Row>
         <Row k="Routing"><RouteLabel w={w} /></Row>
-        <Row k="Due"><span style={w.overdue ? { color: 'var(--ns-no-record)', fontWeight: 560 } : undefined}>{dayText(w.due_date)}{w.overdue ? ' · overdue' : ''}</span></Row>
+        <Row k="Due"><span style={w.overdue ? { color: 'var(--ns-no-record)', fontWeight: 560 } : undefined}>{dayText(w.due_date)}</span>
+          {w.due && <span className="t-small ink2 block">{w.due.state === 'overdue' ? `${w.due.label}${w.due.step_label ? ` · ${w.due.step_label.toLowerCase()}` : ''}` : w.due.state === 'on_track' ? `on track · ${w.due.hint}` : w.due.label}</span>}</Row>
         <Row k="Created">{whenText(w.created_at)} · {w.created_by ?? '—'}</Row>
       </div>
       <div className="mt-3 rounded-[var(--ns-r-control)] px-3 py-2" style={{ background: 'var(--ns-bg2)' }}>
         <div className="t-micro mb-0.5">What to check on site</div><p className="t-body">{w.check}</p>
       </div>
       <div className="mt-3"><WoPlanMini w={w} height={200} /></div>
-      <button className="btn btn-line mt-2 h-8" onClick={openOnMap}><MapPin className="size-4" /> Open on the map</button>
+      <div className="mt-2 flex flex-wrap items-center gap-4">
+        <button className="btn btn-line h-8" onClick={openOnMap}><MapPin className="size-4" /> Open on the map</button>
+        <TimelineLink area={w.area} kind={w.object_type} id={w.object_id} />
+      </div>
 
       {w.field_result && (
         <section className="mt-4"><h3 className="t-micro mb-1">Field visit</h3>

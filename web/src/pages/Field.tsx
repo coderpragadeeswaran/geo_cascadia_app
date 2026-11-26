@@ -24,6 +24,10 @@ import { useObjectDetail, useReviewRows } from '@/api/queries'
 import type { ReviewRow } from '@/api/types'
 import { deptColor, dayText, refreshWo, useWo, useWoList, whenText, type WoDetail, type WoResult, type WorkOrder } from '@/api/workorders'
 import { AccountMenu } from '@/components/AccountMenu'
+import { NotificationBell } from '@/components/Notifications'
+import { TimelineView } from '@/components/TimelineView'
+import { Skel } from '@/components/DueChip'
+import { useTimeline } from '@/api/deadlines'
 import { EvidenceViews } from '@/components/EvidenceViews'
 import { QuestionBlock } from '@/components/ReviewAsk'
 import { WoPlanMini } from '@/components/WorkOrder'
@@ -91,6 +95,7 @@ export default function Field() {
         <button className="btn tap-icon" aria-label="How this works" onClick={() => setTour(0)}><CircleHelp className="size-5" /></button>
         <button className="btn tap-icon" aria-label={mode === 'night' ? 'Switch to Daylight' : 'Switch to Night'}
           onClick={() => useUi.getState().setMode(mode === 'night' ? 'daylight' : 'night')}>{mode === 'night' ? <Sun className="size-5" /> : <MoonStar className="size-5" />}</button>
+        <NotificationBell big onOpen={(id) => { setOpen(null); setOpenWo(id) }} />
         <AccountMenu compact className="h-12" />
       </header>
       {queue.waiting > 0 && <WaitingStrip n={queue.waiting} onSend={queue.flush} />}
@@ -118,10 +123,11 @@ function WaitingStrip({ n, onSend }: { n: number; onSend: () => void }) {
 
 // ------------------------------------------------------------------------------------------------ 1 · my jobs
 type Chip = ReturnType<typeof chipOf>
-const CHIP_ICON: Record<ChipTone, typeof Clock> = { todo: MapPin, late: Clock, wait: CloudUpload, done: CheckCircle2, fail: XCircle }
+const CHIP_ICON: Record<ChipTone, typeof Clock> = { todo: MapPin, soon: Clock, late: Clock, wait: CloudUpload, done: CheckCircle2, fail: XCircle }
 const CHIP_STYLE: Record<ChipTone, React.CSSProperties> = {
   todo: { color: 'var(--ns-ink)', boxShadow: 'inset 0 0 0 1.5px var(--ns-line-strong)' },
-  late: { color: 'var(--ns-no-record)', boxShadow: 'inset 0 0 0 1.5px var(--ns-no-record)' },
+  soon: { color: 'var(--ns-sodium)', boxShadow: 'inset 0 0 0 1.5px var(--ns-sodium)' },
+  late: { color: 'var(--ns-bg0)', background: 'var(--ns-no-record)', boxShadow: 'inset 0 0 0 1.5px var(--ns-no-record)' },
   wait: { color: 'var(--ns-ink)', background: 'var(--ns-sodium-soft)', boxShadow: 'inset 0 0 0 1.5px var(--ns-sodium)' },
   done: { color: 'var(--ns-discrepancy)', boxShadow: 'inset 0 0 0 1.5px var(--ns-discrepancy)' },
   fail: { color: 'var(--ns-no-record)', background: 'color-mix(in srgb, var(--ns-no-record) 14%, transparent)', boxShadow: 'inset 0 0 0 1.5px var(--ns-no-record)' },
@@ -316,7 +322,7 @@ function Steps({ w, onBack }: { w: WoDetail; onBack: () => void }) {
       </div>
 
       <div className="mt-4">
-        {step === 0 && <Look w={w} />}
+        {step === 0 && <><Look w={w} /><History w={w} /></>}
         {step === 1 && <AnswerStep w={w} result={result} onAnswer={answer} />}
         {step === 2 && <AddStep photo={photo} preview={preview} busy={photoBusy} pick={pick} drop={dropPhoto} note={note} setNote={setNote} />}
         {step === 3 && <ConfirmStep w={w} result={result} loc={loc} preview={preview} note={note} go={setStep} />}
@@ -499,7 +505,29 @@ function Recorded({ w, onBack }: { w: WoDetail; onBack: () => void }) {
         ) : <p className="text-[18px]">{w.status_label}</p>}
         <p className="t-body ink2 mt-3">Your zonal office takes it from here.</p>
       </div>
+      <History w={w} />
     </div>
+  )
+}
+
+/** D82: the place's history, minimal: when it was found and this person's own steps (tap to open) */
+function History({ w }: { w: WoDetail }) {
+  const [open, setOpen] = useState(false)
+  const t = useTimeline(open ? { kind: w.object_type, area: w.area, id: w.object_id } : null)
+  return (
+    <section className="mt-5 mb-4">
+      <button className="btn btn-line tap-md w-full justify-between" aria-expanded={open} onClick={() => setOpen((o) => !o)} data-field-history>
+        <span className="inline-flex items-center gap-2"><Clock className="size-5" /> History of this place</span>
+        <ChevronRight className={cn('size-5 transition-transform', open && 'rotate-90')} />
+      </button>
+      {open && (
+        <div className="sheet mt-2 px-4 py-4">
+          {t.isPending ? <div className="space-y-3">{[0, 1, 2].map((i) => <Skel key={i} className="h-12" />)}</div>
+            : t.isError ? <p className="t-body ink2">Couldn’t load the history. <button className="link" onClick={() => t.refetch()}>Try again</button></p>
+              : <TimelineView t={t.data} big />}
+        </div>
+      )}
+    </section>
   )
 }
 

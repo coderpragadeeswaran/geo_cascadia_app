@@ -27,6 +27,8 @@ export interface Can {
   field_staff?: boolean; platform?: boolean
   /** D74: analysis requests (Head office decides; a zonal office asks for a street in its zone) */
   requests?: boolean; request_analysis?: boolean; decide_requests?: boolean
+  /** D82: the zone scorecard, the property timeline (Field: inside its app), the bell, the default due days */
+  scorecard?: boolean; timeline?: boolean; timeline_field?: boolean; notifications?: boolean; due_days?: boolean
 }
 /** D72: where this user's map opens and what it dims (GET /org/frame) */
 export interface Frame {

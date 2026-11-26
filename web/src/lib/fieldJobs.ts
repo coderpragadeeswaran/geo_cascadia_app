@@ -5,7 +5,7 @@ import type { QueuedVisit } from './visitQueue'
 
 export type Gps = { lat: number; lon: number; accuracy: number | null }
 export type Sort = 'nearest' | 'oldest'
-export type ChipTone = 'todo' | 'late' | 'wait' | 'done' | 'fail'
+export type ChipTone = 'todo' | 'soon' | 'late' | 'wait' | 'done' | 'fail'
 
 /** metres between two points (haversine) */
 export function metres(a: { lat: number; lon: number }, b: { lat: number; lon: number }) {
@@ -26,11 +26,13 @@ export function sortJobs<T extends Pick<WorkOrder, 'id' | 'lat' | 'lon' | 'assig
 }
 
 /** the card's status chip: what the person needs to know at a glance */
-export function chipOf(w: Pick<WorkOrder, 'status' | 'overdue' | 'field_result' | 'status_label'>, q: Pick<QueuedVisit, 'state'> | undefined):
+export function chipOf(w: Pick<WorkOrder, 'status' | 'overdue' | 'field_result' | 'status_label'> & Partial<Pick<WorkOrder, 'due'>>, q: Pick<QueuedVisit, 'state'> | undefined):
   { text: string; tone: ChipTone } {
   if (q?.state === 'failed') return { text: 'Not sent', tone: 'fail' }
   if (q) return { text: 'Waiting to send', tone: 'wait' }
   if (w.status !== 'assigned') return { text: w.field_result ? 'Sent' : w.status_label, tone: 'done' }
-  if (w.overdue) return { text: 'Overdue', tone: 'late' }
+  // D82: "Overdue · 3 days late" / "Due tomorrow" (the server's due chip)
+  if (w.overdue) return { text: w.due?.state === 'overdue' ? `Overdue · ${w.due.label}` : 'Overdue', tone: 'late' }
+  if (w.due?.state === 'due_soon') return { text: w.due.label, tone: 'soon' }
   return { text: 'To visit', tone: 'todo' }
 }

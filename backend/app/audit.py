@@ -80,6 +80,7 @@ ACTIONS = {
     ("POST", "/workorders/{wid}/visit"): ("workorder.visit", "work_order", "wid"),
     ("POST", "/workorders/{wid}/status"): ("workorder.status", "work_order", "wid"),
     ("PATCH", "/workorders/{wid}"): ("workorder.due", "work_order", "wid"),
+    ("PUT", "/org/due-days"): ("settings.due_days", None, None),                 # D82: due days per work-order type
     ("GET", "/workorders/{wid}/photo"): ("workorder.photo", "work_order", "wid"),
     ("POST", "/workorders/notices/draft"): ("workorder.notices_draft", None, None),
     ("GET", "/workorders/notices.pdf"): ("workorder.notices_export", None, None),
@@ -108,6 +109,7 @@ VERB = {
     "system.note": "noted",
     "workorder.create": "created work order", "workorder.bulk_create": "created work orders in bulk",
     "workorder.visit": "recorded the field visit for", "workorder.due": "changed the due date of",
+    "workorder.escalate": "escalated", "settings.due_days": "changed the default due days",
     "workorder.photo": "opened the field photo of", "workorder.notices_draft": "drafted notices",
     "access": "tried to",
     "settings.user_wards": "set the wards of the user", "auth.password": "changed their password",
@@ -134,6 +136,7 @@ ACTION_LABEL = {
     "workorder.assign": "Work order: assign", "workorder.route": "Work order: sent to zone",
     "workorder.visit": "Work order: field visit",
     "workorder.status": "Work order: status", "workorder.due": "Work order: due date",
+    "workorder.escalate": "Work order: escalated (deadline check)", "settings.due_days": "Settings: due days",
     "workorder.photo": "Work order: field photo", "workorder.notices_draft": "Notices: drafted",
     "workorder.notices_export": "Notices: download",
     "settings.user_wards": "Settings: a Field user's wards", "auth.password": "Password change",
@@ -620,6 +623,13 @@ def sentence(r):
             else "sent to a zone"
     elif a == "system.note":
         verb = d.get("text") or "noted a change"
+        target = ""
+    elif a == "workorder.escalate":                             # D82: the deadline check (actor "system")
+        verb = (f"sent a reminder to {d.get('to', 'the field officer')}" if d.get("step") == 1
+                else f"escalated to {d.get('to', '—')}") + (f" ({d['days_late']} days late, rule: {d['rule']})" if d.get("days_late") else "")
+    elif a == "settings.due_days":
+        ch = d.get("changed") or {}
+        verb = "changed the default due days" + (f" ({'; '.join(f'{k.replace(chr(95), chr(32))} {v} days' for k, v in ch.items())})" if ch else "")
         target = ""
     elif a == "workorder.status":
         verb = WO_STATUS.get(d.get("to"), "changed the status of")

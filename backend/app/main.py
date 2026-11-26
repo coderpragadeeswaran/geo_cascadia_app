@@ -756,6 +756,16 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
     app.include_router(demo_router)                                   # D75: demo photos, counted and capped
     from .gis import router as gis_router
     app.include_router(gis_router)                                    # D76: the GIS link (/ogc) and GIS access keys
+    from . import deadlines
+    from .scorecard import router as scorecard_router
+    from .timeline import router as timeline_router
+    app.include_router(deadlines.router)                              # D82: due days per type, notifications
+    app.include_router(scorecard_router)                              # D82: the zone scorecard
+    app.include_router(timeline_router)                               # D82: the property timeline
+
+    @app.on_event("startup")
+    def _deadlines():
+        deadlines.start(app)                                          # D82: the escalation check, now and hourly
     return app
 
 

@@ -6,6 +6,7 @@ import { lazy, Suspense, useEffect, useLayoutEffect, useState } from 'react'
 import { useCan, useFrame, useMe } from '@/api/auth'
 import { useAreas, useConfig, useFollowJobs } from '@/api/queries'
 import { AccountMenu } from '@/components/AccountMenu'
+import { NotificationBell } from '@/components/Notifications'
 import { CommandPalette } from '@/components/CommandPalette'
 import { Explore } from '@/components/Explore'
 import { Rail } from '@/components/Rail'
@@ -30,6 +31,8 @@ const PlatformApp = lazy(() => import('@/pages/Platform'))
 const ChangePassword = lazy(() => import('@/pages/ChangePassword'))
 const FieldApp = lazy(() => import('@/pages/Field'))
 const RequestsPage = lazy(() => import('@/pages/Requests'))
+const ScorecardPage = lazy(() => import('@/pages/Scorecard'))       // D82
+const TimelinePage = lazy(() => import('@/pages/Timeline'))         // D82
 const Landing = lazy(() => import('@/pages/Landing'))
 
 /** Maps JS channel. 'quarterly' (stable): deck.gl 9.4 interleaved rendering draws nothing on weekly 3.66 (checked 2026-09-25). */
@@ -185,9 +188,11 @@ function Pages() {
   const can = useCan()
   if (page === 'explore') return null
   // D69: a page the role may not open says so; D72: in one plain sentence (the API refuses it either way)
-  const allowed = { review: can.review, hood: can.hood, trust: can.trust, jobs: can.jobs, settings: can.settings, audit: can.audit, workorders: can.workorders, requests: can.requests, field: false }[page]
+  const allowed = { review: can.review, hood: can.hood, trust: can.trust, jobs: can.jobs, settings: can.settings, audit: can.audit, workorders: can.workorders, requests: can.requests, field: false,
+    scorecard: can.scorecard, timeline: can.timeline }[page]
   const P = page === 'review' ? ReviewPage : page === 'hood' ? HoodPage : page === 'trust' ? TrustPage : page === 'settings' ? SettingsPage
-    : page === 'audit' ? AuditPage : page === 'workorders' ? WorkOrdersPage : page === 'requests' ? RequestsPage : JobsPage
+    : page === 'audit' ? AuditPage : page === 'workorders' ? WorkOrdersPage : page === 'requests' ? RequestsPage
+      : page === 'scorecard' ? ScorecardPage : page === 'timeline' ? TimelinePage : JobsPage
   // geo-admin fix 1: a fixed top bar (page name, account menu) above the page; the page scrolls in the space below it,
   // so nothing on the page ever slides under the account badge
   return (
@@ -211,6 +216,7 @@ function PageBar({ page }: { page: string }) {
       <span className="t-micro ink2">{PAGE_NAME[page] ?? 'Page'}</span>
       {where && <span className="t-small ink3 truncate">{where}</span>}
       <span className="flex-1" />
+      <NotificationBell />
       <AccountMenu className="pr-2.5" />
     </header>
   )
@@ -227,13 +233,14 @@ function SessionEffects() {
 }
 
 const PAGE_NAME: Record<string, string> = { jobs: 'Jobs', settings: 'Settings', review: 'Review', hood: 'Under the Hood', trust: 'Trust',
-  audit: 'Audit', workorders: 'Work orders', requests: 'Analysis requests', field: 'My work' }
+  audit: 'Audit', workorders: 'Work orders', requests: 'Analysis requests', field: 'My work', scorecard: 'Zone scorecard', timeline: 'Property timeline' }
 /** who each page is for, in one plain sentence (the same rules as the API's, D72) */
 const PAGE_FOR: Record<string, string> = {
   jobs: 'This page is for Head office.', settings: 'This page is for Head office and zonal offices.', hood: 'This page is for Head office.',
   trust: 'This page is for Head office.', audit: 'This page is for Head office and zonal offices.',
   review: 'This page is for Head office and zonal offices.', workorders: 'This page is for Head office and zonal offices.',
   requests: 'This page is for Head office and zonal offices.',
+  scorecard: 'This page is for Head office and zonal offices.', timeline: 'This page is for Head office and zonal offices.',
   field: 'This page is for field staff, on their phones.',
 }
 

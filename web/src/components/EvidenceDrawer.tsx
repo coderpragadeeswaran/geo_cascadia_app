@@ -28,7 +28,7 @@ import { Fact, HowWeKnow } from './HowWeKnow'
 import { assetParts, buildingParts, KnowGate, KnowSummary } from './KnowSummary'
 import { PanelHead } from './Panel'
 import { ReviewerForm } from './ReviewerName'
-import { WorkOrderSection } from './WorkOrder'
+import { TimelineLink, WorkOrderSection } from './WorkOrder'
 
 /** D71: the findings a work order can be made for (backend workorders.DISC_KIND); none = nothing to act on */
 const DISC_KIND: Record<string, string> = { extra_floor: 'extra_floor', use_change: 'use_change', area_understated: 'bigger_area', location_shift: 'wrong_pin' }
@@ -222,6 +222,7 @@ function BuildingBody({ b }: { b: Building }) {
           </HowWeKnow>
         </Section>
         <WorkOrderSection area={area} type="building" id={b.id} kinds={woKinds(b)} />
+        <TimelineLink area={area} kind="building" id={b.id} className="mt-4" />
         <ReviewActions item={detail.data?.review_item ?? null} loading={detail.isPending} b={b as QBuilding} />
       </Body>
     </KnowGate>
@@ -271,6 +272,7 @@ function AssetBody({ a }: { a: Asset }) {
           </HowWeKnow>
         </Section>
         <WorkOrderSection area={area} type="asset" id={a.id} kinds={reg?.status === 'unrecorded_asset' ? ['asset_not_in_register'] : []} />
+        <TimelineLink area={area} kind="asset" id={a.id} className="mt-4" />
         <ReviewActions item={detail.data?.review_item ?? null} loading={detail.isPending} a={a as QAsset} />
       </Body>
     </KnowGate>
@@ -340,6 +342,7 @@ function GapBody({ p }: { p: GapProps }) {
         {p.display_mode === 'check' && <p className="t-small mt-2 border-l-2 pl-2 ink2" style={{ borderColor: 'var(--ns-sodium)' }}>Needs checking on the ground: the road bends here and some lights were seen part way along.</p>}
         <GapHow g={{ ...p }} />
         <WorkOrderSection area={area} type="dark_stretch" id={p.id} kinds={['dark_stretch']} />
+        <TimelineLink area={area} kind="dark_stretch" id={p.id} className="mt-4" />
       </Body>
     </>
   )

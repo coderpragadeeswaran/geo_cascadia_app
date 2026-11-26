@@ -559,6 +559,39 @@ Amazon Nova $0, EC2 $0.
 ---
 
 
+## S. Deadlines, escalation, the bell, Zone scorecard, Property timeline (D82, 26 Nov, branch gislink)
+
+Production build (`start_phase2.ps1`). Laptop `https://localhost:5173` at 1366 × 768; phone `https://10.171.166.146:5173`.
+Dates below are for 26 Nov 2026; on a later day the same orders are more days late.
+
+| # | Do | Expected | Result |
+|---|---|---|---|
+| S1 | coimbatore.commissioner → **Orders** | Due column: WO-N-0006 "10 days late", WO-N-0004 "7 days late", WO-N-0011 "4 days late", WO-N-0008 "2 days late", WO-N-0001 "1 day late" (red chips); WO-N-0012 "Due today", WO-N-0003 "Due tomorrow", WO-N-0010 "Due in 2 days" (orange); WO-N-0032, 0002, 0007 "On track" | |
+| S2 | Open WO-N-0006 | Next to its status a red "10 days late" chip; Due row: "16 Nov 2026 · 10 days late · escalated to head office"; Timeline shows "Escalated" three times (reminder to the field officer, to the zonal office, to Head office) by "system (deadline check)", and "Due date changed" by "system (demo backfill)" | |
+| S3 | Top bar → the **bell** | Red badge **2**; panel slides in from the right: "Escalated to Head office · 10 days late" (WO-N-0006) and "· 7 days late" (WO-N-0004); tap one → its work order opens and the badge drops by 1 | |
+| S4 | Bell → **Mark all read** | Badge disappears at once; reopen: "Nothing new — all good ✓", the two under "Earlier" | |
+| S5 | Rail → **Zones** | "How the zones are doing": city strip (100 % closed on time, 5.0 overdue per zone, 0.0 days to close); one ranked tile "1st · North zone" with a gauge counting up to 100 %, Overdue 5, Due soon 3, a sparkline; below "No work orders yet": East, South, West, Central | |
+| S6 | Click the North tile | A drawer "North zone · overdue" with 5 orders, most late first (WO-N-0006 … WO-N-0001); click one → its work order; Esc closes the drawer | |
+| S7 | Rail → **Timeline** | Left: "Recent activity" list; right: "Pick a property on the left" | |
+| S8 | Open w1252506220 (search "4th Street, Tatabad" or WO-N-0012) | 8 events, oldest first: Found in Street View photos · Not in the register · Put in the review queue · Work order WO-N-0012 created · Sent to North zone · Assigned to North Bill Collector 1 (demo) · Field visit: Yes, it's there · Due date changed; chips All 8 / AI 3 / Office 4 / Field 1 | |
+| S9 | Tap "Field visit: Yes, it's there" → **Show field photo** | Details expand (on site, note if any); the field photo loads | |
+| S10 | On the map open any building (e.g. w1252504250) → bottom of the drawer **View timeline** | The Timeline page opens on it: "Found in Street View photos: house, 2 floors" and "Matches the register" | |
+| S11 | **Settings** → "Due dates" | 7 types with their days (the 5 Revenue types 7, the 2 Electrical types 14), each marked "default"; set "Not in the property register" to 5 → **Save due dates** → "Saved…"; Audit page shows "changed the default due days (not in register 7 → 5 days)"; set it back to 7 and save | |
+| S12 | north.zonal → bell | 4 unread: "Escalated to you · 4 days late" (WO-N-0011), "Overdue · 4 days late" (WO-N-0011, nobody assigned), "Escalated to you · 10 / 7 days late" | |
+| S13 | north.zonal → **Zones** | "How your zone is doing": the North tile and "Your zone and the city average" (same as the city: North is the only zone with orders) | |
+| S14 | north.zonal → **Settings** | No "Due dates" card (Head office only) | |
+| S15 | Phone as north.field1 → **My jobs** | Bell with a red badge (5 on 26 Nov: one of the 6 was read during the D82 checks); chips "Overdue · 10 days late", "Overdue · 7 days late", "Overdue · 1 day late", "Due today", "Due tomorrow", "Due in 2 days"; no work-order numbers anywhere | |
+| S16 | Phone: bell → tap "Overdue · 10 days late" | The job opens (8th Street, Ganapathy) | |
+| S17 | In the job → **History of this place** | Opens a short list: Found in Street View photos, Work order created, Sent to North zone, Assigned to North Bill Collector 1 (demo), the three escalation steps, Due date changed — no numbers, no register details | |
+| S18 | Any browser signed in as north.field1: open `https://localhost:5173/api/scorecard` (or the API `/scorecard`) | "The zone scorecard is for Head office and zonal offices." (403) | |
+| S19 | Restart the API (`start_phase2.ps1`), wait 10 s, open the bell again | No new duplicate notifications; Audit page: no new "escalated" rows for the same orders | |
+| S20 | Turn on reduce motion (Windows: Settings → Accessibility → Visual effects → Animation effects off), reload Zones and Timeline | Numbers and lines appear at once, no slide / rise animations | |
+
+Cost of this section: Google — the map loads behind Explore and the drawer in S10 (≈ $0.01–0.02 list), one Street View
+photo if the drawer's photo loads (≈ $0.007). Amazon Nova $0, EC2 $0.
+
+---
+
 ## H. Not visible in the app (check the docs only)
 
 | # | Do | Expected | Result |

@@ -2,6 +2,7 @@
  *  one open order per object, the status steps, the photo for Visited); these hooks only fetch and send. */
 import { useQuery, type QueryClient } from '@tanstack/react-query'
 import { api, API_URL, ApiError, plainError } from './client'
+import type { DueState } from './deadlines'
 
 export type WoStatus = 'open' | 'zone' | 'assigned' | 'visited' | 'notice_drafted' | 'fixed' | 'closed' | 'no_issue'
 export type WoObject = 'building' | 'asset' | 'dark_stretch'
@@ -21,6 +22,8 @@ export interface WorkOrder {
   area: string; department: string; department_name: string; kind: string; kind_label: string; findings: string[]
   object_type: WoObject; object_id: string; street: string | null; lat: number; lon: number; title: string
   priority: 'High' | 'Medium' | 'Low'; priority_source: string | null; status: WoStatus; status_label: string; overdue: boolean
+  /** D82: On track / Due soon / N days late (+ the escalation step), computed by the server */
+  due?: DueState | null
   created_by: string | null; created_at: string; assigned_to: { id: number; name: string; title: string | null; department?: string | null } | null
   assigned_at: string | null; assigned_by: string | null; zone_assigned_by: string | null; zone_assigned_at: string | null
   due_date: string; field_result: WoResult | null; field_result_label: string | null

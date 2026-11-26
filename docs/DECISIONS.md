@@ -2921,3 +2921,31 @@ Details, numbers, limits and files: explainer 08, D79 entry.
   role, whatever the visitor chose on the landing page (kept for the landing page).
 
 Details, numbers, limits and files: explainer 08, D80 entry.
+
+## 2026-11-26 — deadlines, escalation, notifications; Zone scorecard; Property timeline (branch gislink, test copy)
+
+### D82. Late work moves up by a fixed rule; a bell for every role; two new pages built from existing rows
+- **Due dates:** a new order gets today + its corporation's days for its **work-order type** (`wo_due_rules`, Head
+  office edits them in Settings › "Due dates"; none = the department's `due_days`). A chosen date still wins.
+- **The chip** on every work order (`deadlines.due_state`, computed, never stored): On track / Due soon (0–2 days left) /
+  "N days late"; closed: on time or N days late.
+- **The ladder** (no AI): 1 day late → reminder to the assigned field officer (nobody assigned: the zonal office);
+  3 days → the zone's zonal office; 7 days → Head office. Checked 8 s after the API starts and then hourly
+  (`deadlines.start`, off with `DEADLINE_CHECK=0`). Idempotent: one `wo_escalations` row per order, step and due date
+  (a new due date starts again). Each step: a work-order event "Escalated", one audit row `workorder.escalate` by
+  `system`, notifications.
+- **Notifications** (the bell in every top bar and the Field app): assigned to you, due soon, overdue, escalated, field
+  visit done; one per user and event (`dedupe_key`); each opens its order; mark read / mark all read (a demo session:
+  on screen only). Field texts carry no work-order number (D72).
+- **Zone scorecard** (`#/scorecard`, Head office: every zone ranked; Zonal office: its zone vs the city average; Field:
+  403): % closed on time, overdue, average days to close, visits in the last 7 days, overdue at 5 weekly marks.
+- **Property timeline** (`#/timeline/<kind>~<area>~<id>`; "View timeline" in the drawer and on each order): the run,
+  the register check, the review queue and decisions, every work-order step, the field visit (note, photo on tap), the
+  owner's objection window; filters All / AI / Office / Field. Head office its city, zonal office its zone, Field only
+  its own work (minimal, no numbers) — enforced in `timeline._access`.
+- **Test database (migration 022 part 4):** the 18 orders' due dates were backfilled for the demo (`due_backfilled`):
+  closed = created + department days (on time); open spread around 26 Nov — 3 on track, 3 due soon, 5 overdue. First
+  check: 10 steps, 13 notifications; a second pass wrote nothing.
+- No finding number changed (Ward 29 373 · 22 · 54 · 11 · 168 · 221).
+
+Details, numbers, limits and files: explainer 08, D82 entry.

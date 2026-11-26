@@ -3,7 +3,7 @@
  *  "Create work orders for these N" button with its preview, the small plan and the timeline. */
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { AnimatePresence, motion } from 'framer-motion'
-import { ClipboardList, ClipboardPlus, Loader2, X } from 'lucide-react'
+import { ClipboardList, ClipboardPlus, History, Loader2, X } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { useCan, useMe } from '@/api/auth'
 import { useAreaWards } from '@/api/geo'
@@ -15,18 +15,34 @@ import {
 import { cn, fmt, plural } from '@/lib/utils'
 import { useUi } from '@/store/ui'
 import { GeoMini, type MiniLine, type MiniPoint, type MiniPolygon } from './GeoMini'
+import { tlSection, type DueState } from '@/api/deadlines'
+import { DueChip } from './DueChip'
 
 const TONE: Record<string, string> = {
   open: 'var(--ns-ink2)', zone: 'var(--ns-ink)', assigned: 'var(--ns-sodium)', visited: 'var(--ns-discrepancy)', notice_drafted: 'var(--ns-no-record)',
   fixed: 'var(--ns-discrepancy)', closed: 'var(--ns-ink3)', no_issue: 'var(--ns-ink3)',
 }
 
-export function StatusBadge({ s, label, overdue }: { s: string; label: string; overdue?: boolean }) {
+/** the status, and (D82) the due chip: On track / Due soon / N days late; `noDue` when the row shows it elsewhere */
+export function StatusBadge({ s, label, overdue, due, noDue = false }: { s: string; label: string; overdue?: boolean; due?: DueState | null; noDue?: boolean }) {
   return (
     <span className="inline-flex flex-wrap items-center gap-1">
       <span className="t-micro inline-block whitespace-nowrap rounded-[var(--ns-r-hairline)] px-1.5 py-0.5" style={{ color: TONE[s] ?? 'var(--ns-ink2)', boxShadow: `inset 0 0 0 1px ${TONE[s] ?? 'var(--ns-line-strong)'}` }}>{label}</span>
-      {overdue && <span className="t-micro inline-block whitespace-nowrap rounded-[var(--ns-r-hairline)] px-1.5 py-0.5" style={{ background: 'var(--ns-no-record)', color: 'var(--ns-bg0)' }}>Overdue</span>}
+      {!noDue && (due ? <DueChip due={due} />
+        : overdue && <span className="t-micro inline-block whitespace-nowrap rounded-[var(--ns-r-hairline)] px-1.5 py-0.5" style={{ background: 'var(--ns-no-record)', color: 'var(--ns-bg0)' }}>Overdue</span>)}
     </span>
+  )
+}
+
+/** D82: the small "View timeline" link (the drawer, a work order): opens the Property timeline page on this object */
+export function TimelineLink({ area, kind, id, className }: { area: string | null; kind: 'building' | 'asset' | 'dark_stretch'; id: string; className?: string }) {
+  const can = useCan()
+  if (!can.timeline || !area) return null
+  return (
+    <button className={cn('link t-small inline-flex items-center gap-1.5', className)} data-timeline-link
+      onClick={() => useUi.getState().go('timeline', tlSection(kind, area, id))}>
+      <History className="size-4" /> View timeline
+    </button>
   )
 }
 
@@ -108,7 +124,7 @@ function WoLink({ w }: { w: WorkOrder }) {
       className="flex w-full cursor-pointer items-start gap-3 rounded-[var(--ns-r-control)] px-3 py-2.5 text-left hover:bg-line" style={ring}>
       <ClipboardList className="mt-0.5 size-4 shrink-0" style={{ color: deptColor(w.department) }} />
       <span className="min-w-0 flex-1">
-        <span className="flex flex-wrap items-center gap-2"><span className="t-data font-[560]">{w.number}</span><StatusBadge s={w.status} label={w.status_label} overdue={w.overdue} /></span>
+        <span className="flex flex-wrap items-center gap-2"><span className="t-data font-[560]">{w.number}</span><StatusBadge s={w.status} label={w.status_label} overdue={w.overdue} due={w.due} /></span>
         <span className="t-small ink2 block">{w.department_name} · due {dayText(w.due_date)} · {whoHasIt(w)}</span>
       </span>
       <span className="t-small sodium">Open</span>
@@ -358,6 +374,7 @@ function eventDetail(e: TimelineEvent) {
   if (e.action === 'visited') return ` · answer: ${FIELD_WORD[String(d.result)] ?? String(d.result ?? '').replace('_', ' ')}`
     + (d.onsite === true ? ` · on site${d.onsite_m != null ? ` (${d.onsite_m} m)` : ''}` : d.onsite === false ? ` · off site${d.onsite_m != null ? ` (${d.onsite_m} m away)` : ' (no location)'}` : d.gps ? ' · location recorded' : '')
   if (e.action === 'notice_drafted' && d.notice_no) return ` · ${d.notice_no}, objection by ${dayText(String(d.objection_due ?? ''))}`
+  if (e.action === 'escalated') return ` · ${d.step === 1 ? 'reminder to' : 'to'} ${String(d.to_whom ?? '—')}${d.days_late != null ? ` (${d.days_late} days late)` : ''}`
   if (e.action === 'due_changed') return ` · ${dayText(String(d.from ?? ''))} → ${dayText(String(d.due ?? ''))}`
   if (e.action === 'created' && d.due_date) return ` · due ${dayText(String(d.due_date))}`
   return ''

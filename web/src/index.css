@@ -153,3 +153,14 @@ select option:checked {
 .ns .btn.tap-icon svg { width: 22px; height: 22px; }
 .ns .btn.tap-square { width: 56px; height: 56px; padding: 0; justify-content: center; }
 .ns .btn.tap-square svg { width: 24px; height: 24px; }
+
+/* D82: deadline pages — a sparkline draws itself in; list rows rise in one after another (off with reduced motion) */
+@keyframes gc-draw { to { stroke-dashoffset: 0; } }
+.gc-stagger > * { animation: gc-rise 420ms cubic-bezier(0.2, 0.7, 0.2, 1) both; }
+.gc-stagger > *:nth-child(2) { animation-delay: 40ms; } .gc-stagger > *:nth-child(3) { animation-delay: 80ms; }
+.gc-stagger > *:nth-child(4) { animation-delay: 120ms; } .gc-stagger > *:nth-child(5) { animation-delay: 160ms; }
+.gc-stagger > *:nth-child(6) { animation-delay: 200ms; } .gc-stagger > *:nth-child(n+7) { animation-delay: 240ms; }
+.gc-press { transition: transform 140ms cubic-bezier(0.2, 0.7, 0.2, 1), box-shadow 140ms, background 140ms; }
+.gc-press:hover { transform: translateY(-1px); }
+.gc-press:active { transform: scale(0.985); }
+@media (prefers-reduced-motion: reduce) { .gc-stagger > * { animation: none; } .gc-press:hover, .gc-press:active { transform: none; } }
