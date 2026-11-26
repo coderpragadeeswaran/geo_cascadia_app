@@ -215,10 +215,43 @@ def online(test_passwords):
             db.execute("delete from user_wards where user_id in (select id from users where username like 'pytest.%%')")
 
 
+def _map_state():
+    """D76: the module-wide map-data settings an app sets when it is created (mapdata's pool and caches, the pipeline's
+    map source). Every create_app overwrites them for the whole test session."""
+    from app import mapdata
+    import geo_cascadia.area as pipeline_area
+    return (mapdata._POOL, dict(mapdata._CITIES), dict(mapdata._DOWN), pipeline_area.MAP_SOURCE)
+
+
+def _set_map_state(st):
+    from app import mapdata
+    import geo_cascadia.area as pipeline_area
+    mapdata._POOL = st[0]
+    mapdata._CITIES.clear(); mapdata._CITIES.update(st[1])
+    mapdata._DOWN.clear(); mapdata._DOWN.update(st[2])
+    pipeline_area.MAP_SOURCE = st[3]
+
+
 @pytest.fixture(scope="session")
-def offline():
+def _offline_app():
+    """the offline app (database down), made once. D76: making it switched map data off for every later test of the
+    session (test_d72's /mapdata check failed after test_d69_roles.py); the state before it is put back at once and
+    the offline app's own state is kept for the tests that use it"""
+    before = _map_state()
     with TestClient(create_app(Settings(database_url=BAD_DB_URL))) as c:
-        yield c
+        own = _map_state()
+        _set_map_state(before)
+        yield c, own
+
+
+@pytest.fixture
+def offline(_offline_app):
+    """the offline app, with its own map-data state only while the test runs (then the session's state again)"""
+    c, own = _offline_app
+    before = _map_state()
+    _set_map_state(own)
+    yield c
+    _set_map_state(before)
 
 
 @pytest.fixture(params=["online", "offline"])
