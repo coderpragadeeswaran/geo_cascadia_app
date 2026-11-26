@@ -2838,3 +2838,24 @@ Details, numbers, limits and files: explainer 08, D73 entry.
 - No finding number changed (373 · 22 · 54 · 11 · 168 · 221); regression A B D ALL PASSED (67).
 
 Details, numbers, limits and files: explainer 08, D74 entry.
+
+## 2026-11-26 — landing page v2 (branch landing-v2, test copy)
+
+### D77. The landing page sells the product to any Tamil Nadu corporation; Ward 29 is the pilot; English + தமிழ்
+- One page, six sections that never repeat each other: hero (promise + ONE device with three role tabs — Commissioner ·
+  Zonal Officer · Field Officer — each its REAL screen, its job, three things it does and "Try as <role>"), a scroll
+  story following one real building (WO-N-0012, w1252506220: boxes → pin → "Not in register" → North zone · Ward 29 →
+  Verified), City → Zone → Ward → Field (work down, proof up), a bento grid (phone app, GIS link, audit log, photo
+  evidence, EN + தமிழ்), the pilot's numbers counting up + "Explore the pilot", the footer with the data credits.
+- The hero tabs are the one way into the demo (the separate "Try the demo" button and chooser are gone). Read only is
+  still enforced by the API for all three roles (D74; checked again: every write 403 "Demo mode — changes are not saved").
+- Role screens are captured from the running app by `tools/capture_landing_shots.mjs` (WebP, both themes). Street View
+  is blocked while capturing and the run writes nothing if a Street View request gets through; no photo is stored.
+- New public `GET /public/showcase/story`: the story building (boxes, outline, order number, zone, ward, department,
+  dates, result — no names, photo or panorama id) and the pilot corporation's zones / wards; `/public/showcase` gains
+  `assets`. Numbers on the page all come from these two calls.
+- EN / தமிழ்: `web/src/lib/i18n.ts` (store + `makeT(dict)`, kept in `gc.lang`); the landing page is the first screen in
+  both languages. The rest of the app is still English.
+- No new dependency (CSS + IntersectionObserver; WebP encoded by Chromium's canvas).
+
+Details, numbers, limits and files: explainer 08, D77 entry.

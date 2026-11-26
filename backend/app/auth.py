@@ -600,6 +600,7 @@ POLICY = {
     ("POST", "/auth/login"): PUBLIC, ("POST", "/auth/logout"): PUBLIC, ("GET", "/auth/me"): PUBLIC,
     # D74: the landing page (signed out): Ward 29's key numbers and drawing; "Try the demo" (a read-only session)
     ("GET", "/public/showcase"): PUBLIC, ("POST", "/auth/demo"): PUBLIC,
+    ("GET", "/public/showcase/story"): PUBLIC,                       # D77: the landing page's story building
     ("GET", "/docs"): PUBLIC, ("GET", "/docs/oauth2-redirect"): PUBLIC, ("GET", "/openapi.json"): PUBLIC, ("GET", "/redoc"): PUBLIC,
     ("GET", "/mapdata"): Rule(HZ, offline=True, why="Field users see only the review items assigned to them."),
     ("GET", "/model-card"): Rule(HZ, offline=True, why="Field users can't open Trust."),

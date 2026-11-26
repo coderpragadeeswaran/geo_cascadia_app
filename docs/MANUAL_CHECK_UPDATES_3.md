@@ -17,6 +17,8 @@ Covers everything logged in `docs/explainer/08_updates_3.md` on branch **fieldap
 - **D75** — the field app on the phone (5 steps, Yes / No / Not sure, on site / off site, own photo, waiting answers,
   installable), HTTPS (local; live prepared only), the version stamp, demo photos with caps, one "Confirm ward (N)" list
   (section M; rows in 0, I, J and L changed for it, marked "changed by D75")
+- **D77** — the landing page v2: role tabs with the real screens and "Try as <role>", the scroll story, the
+  organisation flow, capabilities, the pilot numbers, English + தமிழ் (section O; branch **landing-v2**)
 
 Fill the **Result** column: `OK`, or `PROBLEM: <what you saw>`. Paste the filled file back.
 
@@ -425,6 +427,35 @@ Restart `npm run dev` first. Ward 29. Phone rows: Chrome DevTools → toggle dev
 | N9 | Open **Trust** and **Under the Hood** as coimbatore.commissioner | Unchanged: their "How do we know?" sections show as before (no summary line) | |
 
 Cost of this section: about 4 map loads and 6 Street View photos (≈ $0.07 list). Amazon Nova $0, EC2 $0.
+
+---
+
+## O. Landing page v2 (D77, 26 Nov)
+
+Branch **landing-v2**. Signed out (Exit demo / sign out first). Laptop rows at 1366 × 768; phone rows on the phone at
+`https://10.171.166.146:5173` or Chrome DevTools → **390 × 844**.
+
+| # | Do | Expected | Result |
+|---|---|---|---|
+| O1 | Open the app signed out; don't move the mouse | Hero: "From street photos to verified city records / for every ward, every zone." Behind it, thin orange street lines and grey building outlines draw in (no Google map). Right: tabs **Commissioner · Zonal Officer · Field Officer** with a laptop showing the Commissioner's map of Ward 29 | |
+| O2 | Wait about 12 s | The tab changes to Zonal Officer (Work orders screen), then Field Officer (a phone with "3 jobs to visit"); a thin orange bar fills on the active tab; the frames fade into each other | |
+| O3 | Move the mouse over the device | The bar stops; nothing changes any more until you click a tab | |
+| O4 | Click a tab, then press → ← Home End | The tab moves with each key; the screen, the line ("See your whole city" / "Assign work in your zone" / "Visit, photograph, close") and the three ticks change with it | |
+| O5 | Field Officer tab → **Try as Field Officer** | The phone app "My jobs" as North Bill Collector 1 (demo), DEMO badge; nothing you do is saved | |
+| O6 | Exit; **Try as Zonal Officer**; Work orders → open **WO-N-0006** → try to assign or change anything | Either no change button is offered, or the change is refused: "Demo mode — changes are not saved." Nothing changes | |
+| O7 | Exit; **Try as Commissioner**; Settings → add a zone | "Demo mode — changes are not saved." | |
+| O8 | Back on the landing page, scroll slowly through **How it works** | One building (w1252506220): 1 a photo frame "Street View photo" with three boxes, 2 the boxes draw on ("This building"), 3 a map with a pin dropping, 4 a card flips to **Not in register** with "Synthetic register (demo)", 5 **WO-N-0012** flies to **North zone · Ward 29**, 6 a phone says **Verified** · 16 Oct 2026. The left text and "Step n of 6" follow the scroll | |
+| O9 | Scroll on: **Work travels down. Proof comes back up.** | "Coimbatore: 5 zones, 100 wards"; City → Zone · 5 → Ward · 100 → Field; orange dots move right (down the chain), blue dots move left | |
+| O10 | **Ready for a real office**: hover (laptop) or tap (phone) each tile | App: an icon lands on the home screen, "Installed"; GIS: three layers fan out with names; audit: rows link up in orange; photo: a box draws on the first photo; language: "Verified" flips to "சரிபார்க்கப்பட்டது" | |
+| O11 | **Piloted on Ward 29, Coimbatore** | 373 · 262 · 22 · 11 count up once (Buildings checked · Poles and streetlights found · Not in the register · Possible dark stretches); **Explore the pilot** opens the Commissioner demo | |
+| O12 | Click **தமிழ்** at the top | Every word on the page in Tamil (tabs ஆணையர் · மண்டல அலுவலர் · களப் பணியாளர்); no text cut off; reload: still Tamil. **EN** switches back | |
+| O13 | Moon / sun button | Daylight: the page and the device's screen switch to the light versions | |
+| O14 | Phone 390 × 844: scroll the whole page; swipe left on the device | No sideways scroll; the swipe changes the role; every button easy to tap; the story drawing stays at the top while the steps scroll under it | |
+| O15 | Windows: Settings → Accessibility → Visual effects → Animation effects **off**; reload | Nothing moves by itself: the tabs don't advance, lines and numbers appear at once, the story still changes step by step | |
+| O16 | 1920 × 1080 (or Ctrl + − to 70 %) | The page is centred with wide margins; nothing stretched | |
+
+Cost of this section: 3–4 map loads from the demos (≈ $0.03 list); Street View photos only if you open a photo in a demo
+(capped, 40 per session). Amazon Nova $0, EC2 $0.
 
 ---
 

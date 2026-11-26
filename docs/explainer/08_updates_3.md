@@ -1984,6 +1984,94 @@ exactly). Amazon Nova $0. EC2 $0 (nothing in `tools/deploy/` was run from this c
 `web/src/components/EvidenceDrawer.tsx` (building and asset bodies), `web/src/pages/Review.tsx` (`ReviewEvidence`); docs:
 this entry, `docs/MANUAL_CHECK_UPDATES_3.md` section N.
 
+
+## 26 Nov 2026 · D77 — Landing page v2: a product page for any Tamil Nadu corporation, the role tabs, the scroll story, English + தமிழ்
+
+**What.** The signed-out page is rebuilt as the product's own page — for any city corporation, with Coimbatore Ward 29
+as the pilot. Theme, colours, fonts, logo, Night / Daylight and the EN / தமிழ் switch kept (the switch now works).
+1. **Hero.** "From street photos to verified city records — for every ward, every zone." Behind it, our own street and
+   building lines (the pilot's OSM streets and outlines from `/public/showcase`) draw in as thin glowing lines; no
+   Google tiles. Right: ONE device with three tabs — **Commissioner** (laptop, Explore on Ward 29), **Zonal Officer**
+   (laptop, North zone's Work orders), **Field Officer** (phone, "My jobs") — each with its job in one line, three
+   bullets and **Try as <role>**. The tabs advance every 6 s (a thin bar fills on the active tab) until the visitor
+   hovers, focuses, taps or swipes; then they stay where the visitor put them. Arrow keys / Home / End move between
+   tabs; a swipe on the phone changes role; crossfade between the frames.
+2. **How it works — a scroll story** following one real building: w1252506220 (4th Street, Tatabad / Vinobaji Street),
+   work order **WO-N-0012**. Six steps: the street photo's frame with its **three real detection boxes** (the photo itself
+   is not shown — it opens live in the app), the boxes drawing on, a pin dropping on our own map of its neighbourhood,
+   the register card flipping to **Not in register** (labelled "Synthetic register (demo)"), the work-order card flying
+   to **North zone · Ward 29**, the phone saying **Verified** (visited 16 Oct 2026, photo taken). Sticky drawing, short
+   steps; the step in the middle of the screen drives it.
+3. **Work travels down. Proof comes back up.** City (Commissioner) → Zone (Zonal Officer) → Ward (placed automatically;
+   near a border a person decides — D74's rule) → Field (Field Officer); sodium packets go down, glacier packets come up.
+   The pilot's real counts: Coimbatore, **5 zones, 100 wards**.
+4. **Ready for a real office** (bento): app on every phone with no app store (D76), opens in QGIS / ArcGIS (D76), an
+   audit log that can't be quietly edited (D70's hash chain), a photo behind every record, English and தமிழ். Each tile
+   animates on hover, focus or tap (tap toggles).
+5. **Piloted on Ward 29, Coimbatore**: **373** buildings checked · **262** poles and streetlights found · **22** not in
+   the register · **11** possible dark stretches — from the API, counting up once when scrolled to; **Explore the
+   pilot** opens the read-only Commissioner demo.
+6. **Footer**: the data credits and the synthetic-register note.
+
+**Why.** The old page was a Ward 29 page with a separate demo chooser and six plain boxes. A Commissioner deciding
+whether to use it needs to see their own job, the real screens and one finding followed end to end, in their language.
+
+**How.**
+- `web/src/pages/Landing.tsx` (shell, top bar, Sign in panel, EN / தமிழ்) + `web/src/pages/landing/` — `Hero.tsx`,
+  `Story.tsx`, `Hierarchy.tsx`, `Bento.tsx`, `Proof.tsx` (+ footer), `data.ts` (queries, projection, reduced motion,
+  in-view, "Try as"), `strings.ts` (every word EN + Tamil), `landing.css` (only transform / opacity / stroke-dashoffset
+  animate; `prefers-reduced-motion` → final states, no auto-advance, no loops).
+- `web/src/lib/i18n.ts`: a small language store (`useLang`, `makeT(dict)`), kept in `gc.lang`, sets `<html lang>`.
+- Backend `showcase.py`: `GET /public/showcase/story` (public, cached 5 min) — the first not-in-register work order of
+  the pilot area that a field officer **confirmed** (ward set first), with its building's outline and the detection
+  boxes of its best photo (`evidence.evidence`, the same as the drawer's), order number, zone, ward, department, dates and
+  result; no names, no photo, no panorama id, no register fields. Plus the corporation's zones (without "Unassigned")
+  and wards with a shape, and the area's asset count. `/public/showcase` gains `assets`. Policy: PUBLIC.
+- Screens: `tools/capture_landing_shots.mjs` — signs in through the page's own "Try as <role>" buttons (demo, read
+  only), frames Ward 29 (zoom 16.05), opens Work orders / the phone list, **blocks every Street View request**, blurs any
+  Google photo element left, fails without writing if a Street View request got through, encodes WebP in Chromium's
+  canvas → `web/public/landing/{head,zonal,field}-{night,day}.webp` (46–113 kB each). The page shows a skeleton until
+  each image loads; the boxes have their size first (no layout shift); inactive frames load lazily.
+- The demo: unchanged on the server — `auth.guard` already refused every non-GET of a demo session (D74) for all three
+  roles. The page's separate "Try the demo" button and chooser are removed: the hero tabs (and "Explore the pilot") are
+  the way in.
+
+**Limits.**
+- Only the landing page is in Tamil. The Sign in panel's form and every page inside the app stay English (so the
+  captured screens are English too).
+- The story's street photo is drawn as a frame with the real boxes, not the photo (Google terms: no stored Street View
+  imagery; the landing page is signed out, so the capped demo-photo path, which needs a demo session, is not used).
+- The story building is chosen by the server (the first confirmed not-in-register order). If the test copy's orders
+  change, it can be a different building; with no such order or the database down, the story shows its steps without the
+  real numbers.
+- The role screens are a snapshot: re-run `node tools/capture_landing_shots.mjs` (dev server + API running) after UI
+  changes.
+- `web/scripts/landing-shots.ts` (D74) clicks the old "Try the demo" button; its landing / demo parts no longer run. The
+  checks for this page are in `web/scripts/landing-v2-shots.ts`.
+
+**Checks (26 Nov, test copy).**
+- `web/scripts/landing-v2-shots.ts`: 1366 × 768, 1920 × 1080, 390 × 844 × Night / Daylight × EN, the three sizes in
+  Tamil, reduced motion (desktop Night, phone Daylight), the six story steps → `docs/screenshots/landing-v2/`. Measured:
+  no sideways scroll, no cut-off text, every button / link ≥ 44 px on the phone, 0 Google requests from the page.
+- Tabs: Commissioner → Zonal Officer after 6.6 s; after a hover still Zonal Officer 13 s later; reduced motion: no
+  change in 7 s; → / End / → gave Zonal Officer / Field Officer / Commissioner with focus on the tab; a swipe left on the
+  phone: Commissioner → Zonal Officer. Proof numbers on the page = API: 373 · 262 · 22 · 11.
+- "Try as": each button signed in as coimbatore.commissioner / north.zonal / north.field1 (demo) and opened that role's
+  screen (the capture run). As each demo: `POST /org/zones`, `POST /requests`, `PATCH /review/1`,
+  `POST /workorders/323/visit`, `POST /workorders/323/assign` → all **403 "Demo mode — changes are not saved."**
+- Capture: 0 Street View requests got through (two runs).
+- `backend/tests/test_d77_landing_v2.py` (5) + `test_d74_landing.py`: 17 passed; full backend suite and `npm run
+  test:ui` (36) pass; `tsc -b` clean.
+
+**Usage.** Google Maps JS map loads: about 12 (the capture runs; the landing page itself loads none). Street View
+photos: 0. Amazon Nova $0. EC2 $0 (nothing in `tools/deploy_DISABLED/` was run).
+
+**Files changed.** New: `web/src/lib/i18n.ts`, `web/src/pages/landing/{Hero,Story,Hierarchy,Bento,Proof}.tsx`,
+`web/src/pages/landing/{data,strings}.ts`, `web/src/pages/landing/landing.css`, `web/public/landing/*.webp` (6),
+`tools/capture_landing_shots.mjs`, `web/scripts/landing-v2-shots.ts`, `backend/tests/test_d77_landing_v2.py`. Changed:
+`web/src/pages/Landing.tsx` (rewritten), `backend/app/showcase.py` (story endpoint, `assets`), `backend/app/auth.py`
+(policy line). Docs: this entry, `docs/DECISIONS.md` D77, `docs/MANUAL_CHECK_UPDATES_3.md` section O.
+
 ---
 
 [← 07 Updates, part 2](07_updates_2.md) · [Start here](00_START_HERE.md) · [09 Plain words](09_plain_words_updates.md) →
