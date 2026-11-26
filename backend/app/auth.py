@@ -127,6 +127,8 @@ class Principal:
     city_name: Optional[str] = None             # D72: the corporation's city ("Coimbatore")
     must_change: bool = False                   # geo-admin: signed in with a temporary password: choose a new one first
     demo: bool = False                          # D74: a "Try the demo" session (read only)
+    gis_key: Optional[int] = None               # D76: read through this GIS access key (gis.py), not a sign-in
+    gis_prefix: Optional[str] = None
 
     def public(self):
         return {"id": self.id, "username": self.username, "name": self.name, "title": self.title, "role": self.role,
@@ -557,6 +559,7 @@ class Rule:
     why: str = ""                        # the plain 403 message
     public: bool = False
     worker: bool = False
+    gis: bool = False                    # D76: the GIS link: a GIS access key or a sign-in (gis.guard)
 
 
 H, Z, F, P = "head", "zonal", "field", "platform"
@@ -578,6 +581,8 @@ AUDIT = Rule(HZ, why="Field users can't open the Audit log.")
 WO_ANY = Rule(HZF)
 WO_EDIT = Rule(HZ, why="Only Head office and Zonal office create and manage work orders.")
 WO_NOTICES = Rule(HZ, why="Field users can't open the notice list.")
+GIS = Rule(gis=True)                       # D76: Head office (its city) / zonal office (its zone), by key or sign-in
+GIS_KEYS = Rule(HZ, why="GIS access is for Head office and zonal offices.")
 
 
 def _view_obj(kind):
@@ -658,6 +663,11 @@ POLICY = {
     # D74: the border rule: a person confirms a work order's ward
     ("POST", "/workorders/{wid}/ward"): WO_EDIT,
     ("POST", "/workorders/ward-bulk"): WO_EDIT,          # D75: "Confirm ward (N)": the same ward for several
+    # D76: the GIS link (OGC API – Features, read only) and the personal GIS access keys
+    ("GET", "/ogc"): GIS, ("GET", "/ogc/conformance"): GIS, ("GET", "/ogc/collections"): GIS,
+    ("GET", "/ogc/collections/{cid}"): GIS, ("GET", "/ogc/collections/{cid}/items"): GIS,
+    ("GET", "/ogc/collections/{cid}/items/{fid}"): GIS, ("GET", "/ogc/geopackage"): GIS,
+    ("GET", "/gis/keys"): GIS_KEYS, ("POST", "/gis/keys"): GIS_KEYS, ("DELETE", "/gis/keys/{kid}"): GIS_KEYS,
     # the audit log (D70): Head office its corporation, Zonal office its zone (filtered in the handlers); Field never
     ("GET", "/audit"): AUDIT, ("GET", "/audit/options"): AUDIT, ("GET", "/audit/export.csv"): AUDIT,
     ("POST", "/audit/verify"): AUDIT,
@@ -709,6 +719,10 @@ def guard(request: Request):
     if rule is None:
         raise forbidden("this request is not open to any role.")
     if rule.public or rule.worker:
+        return
+    if rule.gis:                                         # D76: a GIS access key or the sign-in; checked in gis.guard
+        from . import gis
+        gis.guard(request)
         return
     p = current(request)
     if p is None:

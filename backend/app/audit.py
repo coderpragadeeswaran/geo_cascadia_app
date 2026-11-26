@@ -43,7 +43,14 @@ ACTIONS = {
     ("PATCH", "/org/zones/{zone_id}"): ("settings.zone_rename", "zone", "zone_id"),
     ("POST", "/workorders/{wid}/ward"): ("workorder.ward", "work_order", "wid"),
     ("POST", "/workorders/ward-bulk"): ("workorder.ward", "work_order", None),    # D75: one row per order (audit.also)
-    ("POST", "/demo/photo"): ("demo.photo", None, None),           # D75: logged only as "demo.photo_cap", once per session
+    ("POST", "/demo/photo"): ("demo.photo", None, None),
+    # D76: the GIS link: reads once per key / sign-in per hour (gis._log_read), every download, key changes
+    ("GET", "/ogc"): ("gis.read", None, None), ("GET", "/ogc/conformance"): ("gis.read", None, None),
+    ("GET", "/ogc/collections"): ("gis.read", None, None), ("GET", "/ogc/collections/{cid}"): ("gis.read", None, None),
+    ("GET", "/ogc/collections/{cid}/items"): ("gis.read", None, None),
+    ("GET", "/ogc/collections/{cid}/items/{fid}"): ("gis.read", None, None),
+    ("GET", "/ogc/geopackage"): ("gis.download", None, None),
+    ("POST", "/gis/keys"): ("gis.key_create", "gis_key", None), ("DELETE", "/gis/keys/{kid}"): ("gis.key_revoke", "gis_key", "kid"),           # D75: logged only as "demo.photo_cap", once per session
     ("POST", "/audit/open"): ("object.open", None, None),            # object from the body (the handler notes it)
     ("PATCH", "/review/{item_id}"): ("review.decide", "review_item", "item_id"),
     ("POST", "/review/{item_id}/undo"): ("review.undo", "review_item", "item_id"),
@@ -109,6 +116,8 @@ VERB = {
     "request.done": "marked done the analysis request for", "settings.zone_add": "added a zone",
     "settings.zone_rename": "renamed a zone", "workorder.ward": "confirmed the ward of",
     "demo.photo_cap": "reached the demo photo limit", "demo.photo": "asked for a demo photo",
+    "gis.read": "read the GIS link", "gis.download": "downloaded the GeoPackage of",
+    "gis.key_create": "created a GIS access key", "gis.key_revoke": "revoked a GIS access key",
 }
 ACTION_LABEL = {
     "auth.login": "Sign-in", "auth.logout": "Sign-out", "auth.session_expired": "Session expired",
@@ -133,6 +142,8 @@ ACTION_LABEL = {
     "request.done": "Analysis request: done", "settings.zone_add": "Settings: zone added",
     "settings.zone_rename": "Settings: zone renamed", "workorder.ward": "Work order: ward confirmed",
     "demo.photo_cap": "Demo: photo limit reached", "demo.photo": "Demo: photo",
+    "gis.read": "GIS link: read", "gis.download": "GIS link: GeoPackage", "gis.key_create": "GIS key: created",
+    "gis.key_revoke": "GIS key: revoked",
 }
 DECISION = {"approve": "approved", "reject": "rejected", "appeal": "sent back"}
 # what a refused request was trying to do (route -> plain words); anything else is named by its method + route
@@ -562,7 +573,9 @@ TRY = {"object.open": "tried to open", "review.decide": "tried to decide on", "r
        "workorder.route": "tried to send to a zone:",
        "workorder.photo": "tried to open the field photo of", "workorder.notices_draft": "tried to draft notices",
        "workorder.notices_export": "tried to download the notice list",
-       "demo.photo": "tried to ask for a demo photo (only a demo session does)"}
+       "demo.photo": "tried to ask for a demo photo (only a demo session does)",
+       "gis.read": "tried to read the GIS link", "gis.download": "tried to download the GeoPackage of",
+       "gis.key_create": "tried to create a GIS access key", "gis.key_revoke": "tried to revoke a GIS access key"}
 WO_STATUS = {"notice_drafted": "drafted the notice for", "fixed": "marked fixed", "closed": "closed",
              "no_issue": "closed (no issue found)"}
 FIELD_WORD = {"confirmed": "yes", "not_found": "no", "unsure": "not sure", "different": "different"}   # D75
@@ -640,6 +653,18 @@ def sentence(r):
         verb = f"confirmed {d['ward']} for" if d.get("ward") else VERB[a]
         if d.get("bulk"):
             d = {**d, "_tail": f" (one of {d['bulk']} confirmed together)"}
+    elif a == "gis.read":
+        verb = (f"read the GIS link (OGC API – Features) with the GIS key {d['key_prefix']}…" if d.get("key_prefix")
+                else "read the GIS link (OGC API – Features), signed in") + " — first read this hour; later reads this hour are not logged"
+        target = ""
+    elif a == "gis.key_create":
+        verb = f"created a GIS access key {d.get('key_prefix', '')}… (read only, expires {d.get('expires', '?')})"
+        target = ""
+    elif a == "gis.key_revoke":
+        verb = f"revoked the GIS access key {d.get('key_prefix', '')}…"
+        target = ""
+    elif a == "gis.download":
+        verb = f"downloaded the GeoPackage ({d.get('via', '')}) of"
     elif a == "demo.photo_cap":
         verb = ("reached the demo photo limit for one session; further photos show “Demo photo limit reached”"
                 if d.get("cap") == "session" else

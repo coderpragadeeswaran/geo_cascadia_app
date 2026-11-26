@@ -117,6 +117,9 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
     app.state.settings = settings
     app.state.data = Data(settings)
     app.state.model_card = ModelCard(os.path.join(settings.data_dir, "model_card.json"))
+    # D76: a GIS access key may arrive as ?key= (QGIS, GDAL): never in the access log
+    from .gis import install_log_redaction
+    install_log_redaction()
     # D75: the version stamp; refuses to start when the commit can't be read (never "unknown")
     from . import version as version_mod
     app.state.version = version_mod.read()
@@ -751,6 +754,8 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
     app.include_router(showcase_router)                               # D74: the landing page's numbers and drawing
     from .demophotos import router as demo_router
     app.include_router(demo_router)                                   # D75: demo photos, counted and capped
+    from .gis import router as gis_router
+    app.include_router(gis_router)                                    # D76: the GIS link (/ogc) and GIS access keys
     return app
 
 

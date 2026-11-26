@@ -60,8 +60,19 @@
 		file_server
 	}
 
+	# D76: a GIS access key may come as ?key= (QGIS): never written to the access log
 	log {
 		output file /var/log/caddy/geo-cascadia.log
-		format console
+		format filter {
+			wrap console
+			fields {
+				request>uri query {
+					replace key [hidden]
+				}
+				request>headers>X-Gis-Key delete
+				request>headers>Authorization delete
+				request>headers>Cookie delete
+			}
+		}
 	}
 }

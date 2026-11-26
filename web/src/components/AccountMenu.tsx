@@ -4,18 +4,21 @@
  *  D75: "About this build" (small, at the bottom): the app's and the server's version, commit, branch and build time, and
  *  the date of the current area's data. */
 import { useQueryClient } from '@tanstack/react-query'
-import { ChevronDown, Info, LogOut } from 'lucide-react'
-import { useState } from 'react'
+import { ChevronDown, Info, Layers, LogOut } from 'lucide-react'
+import { lazy, Suspense, useState } from 'react'
 import { initials, signOut, useMe } from '@/api/auth'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { buildLine, buildsDiffer, useServerVersion, WEB_BUILD } from '@/lib/build'
 import { cn } from '@/lib/utils'
 import { useUi } from '@/store/ui'
 
+const GisPanel = lazy(() => import('./GisPanel').then((m) => ({ default: m.GisPanel })))   // D76
+
 export function AccountMenu({ compact = false, className }: { compact?: boolean; className?: string }) {
   const u = useMe().data?.user
   const qc = useQueryClient()
   const [busy, setBusy] = useState(false)
+  const [gis, setGis] = useState(false)                       // D76: "Open in GIS"
   if (!u) return null
   // D74: a demo session: a "Demo" badge and "Exit demo" instead of the account menu (it is no one's own account)
   if (u.demo) return <DemoBadge compact={compact} className={className} busy={busy}
@@ -28,6 +31,7 @@ export function AccountMenu({ compact = false, className }: { compact?: boolean;
     ['Corporation', u.role === 'platform' ? 'All corporations (adds cities only)' : u.corporation_name],
   ]
   return (
+    <>
     <Popover>
       <PopoverTrigger asChild>
         <button className={cn('group flex h-10 min-w-0 shrink-0 cursor-pointer items-center gap-2 rounded-full pl-1 pr-2 transition-colors hover:bg-line', className)}
@@ -55,6 +59,10 @@ export function AccountMenu({ compact = false, className }: { compact?: boolean;
           ))}
         </dl>
         <div className="px-2 pb-2" style={{ borderTop: '1px solid var(--ns-line)' }}>
+          {(u.role === 'head' || u.role === 'zonal') && (
+            <button className="btn mt-2 h-11 w-full justify-start px-3 text-[15.5px]" onClick={() => setGis(true)} data-open-gis>
+              <Layers className="size-[18px]" /> Open in GIS</button>
+          )}
           <button className="btn mt-2 h-11 w-full justify-start px-3 text-[15.5px]" disabled={busy}
             onClick={async () => { setBusy(true); try { await signOut(qc) } finally { setBusy(false) } }}>
             <LogOut className="size-[18px]" /> Sign out
@@ -63,6 +71,8 @@ export function AccountMenu({ compact = false, className }: { compact?: boolean;
         <AboutBuild />
       </PopoverContent>
     </Popover>
+    {gis && <Suspense fallback={null}><GisPanel onClose={() => setGis(false)} /></Suspense>}
+    </>
   )
 }
 

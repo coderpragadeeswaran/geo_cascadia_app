@@ -19,4 +19,5 @@ uharfbuzz>=0.40      # D55: Tamil text shaping in the PDF (fpdf2 set_text_shapin
 openpyxl>=3.1        # D55 area report (Excel)
 pypdfium2>=4.0       # tests only: reads the report PDF back (tests/test_report.py) and renders pages to PNG for checks
 pyshp>=2.3           # extras: zipped Shapefile export of the report (pure Python)
+pyogrio>=0.7         # D76: the GeoPackage download (a wheel that bundles GDAL; no system install)
 bcrypt==4.2.1           # D69: password hashes (sign-in)

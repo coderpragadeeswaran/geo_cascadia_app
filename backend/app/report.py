@@ -269,10 +269,13 @@ REVIEW_COLS = ["Priority (1 = most urgent)", "Item", "Street", "Approx. location
                "Status", "Google Maps"]
 
 
-def _building_rows(bundle, street, mc=None, tags=None, shop_status=None):
+def _building_rows(bundle, street, mc=None, tags=None, shop_status=None, everything=False):
+    """the buildings with a finding (the PDF and the Excel sheet); D76: `everything` = every analysed building, same
+    columns, the ones without a finding after them (the GIS link's buildings layer)"""
     rank = {"no_record": 0, "discrepancy": 1}
-    B = [b for b in bundle["buildings"] if b.get("match_status") in rank and (not street or b.get("street") == street)]
-    B.sort(key=lambda b: (rank[b["match_status"]], b.get("street") or "", b["id"]))
+    B = [b for b in bundle["buildings"] if (everything or b.get("match_status") in rank) and (not street or b.get("street") == street)]
+    rank = {**rank, "matched": 2}
+    B.sort(key=lambda b: (rank.get(b.get("match_status"), 3), b.get("street") or "", b["id"]))
     rows, links = [], []
     for b in B:
         at = b.get("attributes") or {}
@@ -607,7 +610,7 @@ def _actions(bundle, street, s_rows, sh, k, recall, r_rows):
 
 
 # --------------------------------------------------------------------------------------------------------- content
-def content(store, bundle, F, model_card, areas_dir, street=None, today=None):
+def content(store, bundle, F, model_card, areas_dir, street=None, today=None, all_buildings=False):
     if street and street not in {b.get("street") for b in bundle["buildings"]} | {s["name"] for s in bundle["streets"]} \
             | {g.get("street") for g in bundle["streetlight_gaps"]} | {a.get("street") for a in bundle["assets"]}:
         raise KeyError(street)
@@ -712,7 +715,7 @@ def content(store, bundle, F, model_card, areas_dir, street=None, today=None):
     tags = osmref.load(bundle["slug"], areas_dir)
     shops = osmref.shops(bundle, tags, street)
     lv = osmref.levels(bundle, tags)
-    b_rows, b_links = _building_rows(bundle, street, mc, tags, osmref.shop_status_by_id(shops))
+    b_rows, b_links = _building_rows(bundle, street, mc, tags, osmref.shop_status_by_id(shops), everything=all_buildings)
     a_rows, a_links = _asset_rows(bundle, street)
     aa_rows, aa_links = _asset_rows(bundle, street, everything=True)
     s_rows, s_links = _stretch_rows(bundle, street, prio)

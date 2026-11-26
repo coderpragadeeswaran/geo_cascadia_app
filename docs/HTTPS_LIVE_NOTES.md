@@ -21,6 +21,15 @@ certificate for it like for any name (HTTP-01 challenge on port 80). If issuance
 Why Caddy rather than nginx + certbot: one file, the certificate and its renewal are built in (no cron / certbot timer),
 and the redirect and HTTPS defaults are automatic. The nginx + certbot alternative is at the end.
 
+## GIS access keys in access logs (D76)
+
+QGIS sends the personal GIS key in the address (`/api/ogc/…?key=gck_…`). The API hides it in its own log
+(`?key=[hidden]`, `gis.install_log_redaction`); `Caddyfile.https` hides it in Caddy's access log too (the `key` query
+value replaced, the `X-GIS-Key`, `Authorization` and `Cookie` headers dropped). **Today's nginx** writes the full request
+line to `/var/log/nginx/access.log`: before the GIS link is used on the live server, either switch to Caddy, or give
+nginx a log format without the query (`log_format gc '$remote_addr [$time_local] "$request_method $uri" $status';
+access_log /var/log/nginx/access.log gc;`). Keys already written to a log: revoke them in the app.
+
 ## Steps when going live (not now)
 
 1. **Security group** of the instance (EC2 → Security groups → the app's group → Inbound rules):
