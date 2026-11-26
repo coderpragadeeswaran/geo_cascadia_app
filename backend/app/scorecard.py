@@ -12,7 +12,7 @@ from datetime import timedelta
 from fastapi import APIRouter, Request
 
 from . import auth
-from .deadlines import today
+from .deadlines import load_ladder, today
 
 router = APIRouter(tags=["scorecard"])
 WEEKS = 4
@@ -23,7 +23,7 @@ select w.zone_id,
        count(*) filter (where w.status not in ('closed', 'no_issue'))                   as open,
        count(*) filter (where w.status not in ('closed', 'no_issue') and w.due_date < %(today)s) as overdue,
        count(*) filter (where w.status not in ('closed', 'no_issue') and w.due_date between %(today)s and %(soon)s) as due_soon,
-       count(*) filter (where w.status not in ('closed', 'no_issue') and w.due_date <= %(today)s - 3) as escalated,
+       count(*) filter (where w.status not in ('closed', 'no_issue') and w.due_date <= %(esc_by)s) as escalated,
        count(*) filter (where w.status in ('closed', 'no_issue'))                       as closed,
        count(*) filter (where w.status in ('closed', 'no_issue')
                         and (w.closed_at at time zone 'Asia/Kolkata')::date <= w.due_date) as closed_on_time,
@@ -74,6 +74,8 @@ def scorecard(request: Request):
     args = {"corp": p.corporation_id, "today": on, "soon": on + timedelta(days=2), "start": start}
     from psycopg.rows import dict_row
     with _pool(request).connection() as c:
+        # D83: "escalated" = at least the corporation's step-2 days late (reached the zonal office; default 3)
+        args["esc_by"] = on - timedelta(days=dict(load_ladder(c, p.corporation_id))[2])
         rows = {r["zone_id"]: r for r in c.cursor(row_factory=dict_row).execute(ZONE_SQL, args).fetchall()}
         trend = {}
         for z, t, n in c.execute(TREND_SQL, args).fetchall():

@@ -382,7 +382,7 @@ function Consistency({ detail }: { detail: string }) {
       ui.setFilter(kpiFilter(KPI_DEFS.find((d) => d.key === 'streetlight_gaps')!, street), { kpi: 'streetlight_gaps', frame: true })
     } else ui.go(r.jump.page, r.jump.section)
   }
-  const where = (r: ConsistencyRow) => r.jump.page === 'hood' ? `Under the hood › ${r.jump.section}` : r.jump.page === 'trust' ? `Trust › ${r.jump.section}` : 'on the map'
+  const where = (r: ConsistencyRow) => r.jump.page === 'hood' ? `System › ${r.jump.section}` : r.jump.page === 'trust' ? `Trust › ${r.jump.section}` : 'on the map'
   const areas = [...new Set(data.map((r) => r.area))]
   return (
     <div className="space-y-6">

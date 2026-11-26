@@ -2432,3 +2432,44 @@ EC2 $0.
 ---
 
 [← 07 Updates, part 2](07_updates_2.md) · [Start here](00_START_HERE.md) · [09 Plain words](09_plain_words_updates.md) →
+
+## 27 Nov 2026 · D83 — Morning briefing, first-login welcome, "Explain this screen", editable escalation steps, a calmer menu
+
+**What.** (1) A "Today" card for Head office and zonal offices, a simpler one for Field. (2) A three-step, per-role
+welcome on the first sign-in (replaces the 7-step tour). (3) "?" in every top bar: plain help per page and role.
+(4) Escalation steps editable in Settings. (5) Menu: five main items + Admin. (6) "Open in GIS" moved to Settings.
+(7) Pages no longer cut off at the bottom. (8) Believable demo work orders in all five Coimbatore zones (test DB).
+
+**Why.** Officers open the app and need to know at once what changed and what to do; new users needed a short start,
+not a seven-stop tour; the rail had 11 items and the GIS panel spoke in OGC terms; the scorecard showed one zone only.
+
+**How.**
+- `backend/app/briefing.py` (new): `GET /briefing` (lines + links, scope by role, test orders left out), `POST
+  /briefing/dismiss`, `GET/PUT /me/prefs` (briefing on / off, welcome done). A demo session writes nothing (the app keeps
+  its choices in the browser). Visit rule: the first call of a new IST day moves `last_visit_at` into `prev_visit_at`.
+- `backend/app/workorders.py`: list filters `visited_since`, `flagged` (`FLAGGED_SQL`: visited and off site, or "Not
+  sure" / "Different"), `escalated` (open and ≥ the corporation's step-2 days late).
+- `backend/app/deadlines.py`: `ladder_of` / `load_ladder` (cache per corporation, default `LADDER`), `ladder_problem`,
+  `PUT /org/escalation`; `run_check` reads each corporation's steps; `GET /org/due-days` returns the ladder with defaults.
+- `backend/app/scorecard.py`: "escalated" = due ≤ today − step 2. `timeline._access`: an object reached only through a
+  work order the user may see (the demo orders belong to no analysed area) opens its timeline.
+- `auth.POLICY`: `/briefing` + dismiss (Head office, zonal office), `/me/prefs` (all three roles, each only its own),
+  `PUT /org/escalation` (Head office). `can`: `briefing`, `escalation`, `gis`.
+- Migrations: 023 (`user_prefs`, `wo_escalation_rules`, demo users and work orders), 024 (three demo visits moved to
+  a few hours before, so the briefing has something to show).
+- Web: `components/Briefing.tsx` (TodayCard, TodayButton, Listen), `FieldToday.tsx`, `Welcome.tsx` (spotlight =
+  a box-shadow hole over the real element's box, re-read every 200 ms), `HelpPanel.tsx` + `lib/helpContent.ts`,
+  `Rail.tsx` (Admin flyout / sheet), `GisPanel.tsx` → `GisConnect` (inline), `pages/Settings.tsx` (EscalationCard,
+  MyPrefsCard, GIS card), `store/ui.ts` `openList` / `listPreset` (a list opened already filtered, with a "From Today"
+  chip), `index.css` (page bottom padding, rail scroll), `App.tsx` (grid row cap). Removed: `components/Tour.tsx`.
+
+**Numbers (27 Nov 2026, test DB).** Head office's card: 3 field visits done, 14 work orders overdue · 9 escalated
+(North 6 · West 4 · Central 2 · South 2), 1 visit flagged (WO-S-0013), 0 new mismatches, 0 requests. Scorecard: East
+89 % (8 / 9), Central 86 % (6 / 7), North 82 % (9 / 11), South 78 % (7 / 9), West 38 % (3 / 8); 4-week overdue trends
+North 0 → 6, West 0 → 4, Central 0 → 2. Settings at 1366 × 650: the page ends 103 px above the window's bottom (before:
+at 400 px high the page body ended 64 px below the window).
+
+**Limits.** Speech depends on the browser's voices (no Tamil). "New mismatches" counts only areas analysed since the
+last visit, so it is 0 until a new street is analysed. The demo orders are synthetic (demo, on real OSM buildings,
+findings invented for the demo); the demo users cannot sign in until Head office resets their password. The East zone
+got 13 of its 14 planned orders (one ward had no building near its middle).

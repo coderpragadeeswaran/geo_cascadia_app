@@ -164,3 +164,13 @@ select option:checked {
 .gc-press:hover { transform: translateY(-1px); }
 .gc-press:active { transform: scale(0.985); }
 @media (prefers-reduced-motion: reduce) { .gc-stagger > * { animation: none; } .gc-press:hover, .gc-press:active { transform: none; } }
+
+/* D83 (fix 6): every page scrolls to its very end with room to spare: the page's own scroll area (a direct child of the
+   page body, or one level down for the pages with a side index) gets a comfortable bottom padding */
+[data-page-body] > .overflow-y-auto,
+[data-page-body] > * > .overflow-y-auto {
+  padding-bottom: max(64px, calc(env(safe-area-inset-bottom) + 32px));
+}
+/* the rail scrolls by itself on a very short window; no visible bar */
+.gc-rail { scrollbar-width: none; }
+.gc-rail::-webkit-scrollbar { display: none; }

@@ -58,6 +58,14 @@ function List({ openId, focusConfirm = false }: { openId: number | null; focusCo
   const go = useUi((s) => s.go)
   const [f, setF] = useState<WoFilters>({})
   const [page, setPage] = useState(1)
+  // D83: a line of the "Today" card opens this list already filtered; the chip says so and clears it
+  const preset = useUi((s) => (s.listPreset?.page === 'workorders' ? s.listPreset : null))
+  const [from, setFrom] = useState<string | null>(null)
+  useEffect(() => {
+    if (!preset) return
+    setF(preset.filters as WoFilters); setPage(1); setFrom(preset.label)
+    useUi.setState({ listPreset: null })
+  }, [preset])
   const list = useWoList({ ...f, page, page_size: PAGE })
   const wards = useOrgWards().data
   const all = useWoList({ page_size: 200 })                        // the people the filter offers
@@ -81,6 +89,13 @@ function List({ openId, focusConfirm = false }: { openId: number | null; focusCo
             <CountTile label="Overdue" n={c.overdue} on={!!f.overdue} alert={c.overdue > 0} onClick={() => set('overdue', !f.overdue)} />
             <CountTile label="No person" title="Needs a person: with the zone office and nobody assigned: no field person covers the finding’s ward for its department (or more than one does)"
               n={c.needs_person ?? 0} on={!!f.needs_person} alert={(c.needs_person ?? 0) > 0} onClick={() => set('needs_person', !f.needs_person)} />
+          </div>
+        )}
+        {from && (f.visited_since || f.flagged || f.escalated || f.overdue) && (
+          <div className="gc-rise mb-3 flex flex-wrap items-center gap-2 rounded-[var(--ns-r-control)] px-3 py-2" style={{ background: 'var(--ns-sodium-soft)' }} role="status" data-from-today>
+            <span className="t-small">From Today: <b className="font-[600]">{from}</b></span>
+            <span className="flex-1" />
+            <button className="btn h-8" onClick={() => { setF({}); setFrom(null); setPage(1) }}><X className="size-4" /> Show all</button>
           </div>
         )}
         {(c?.confirm_ward ?? 0) > 0 && <ConfirmWardList n={c!.confirm_ward!} focus={focusConfirm} />}
@@ -108,7 +123,7 @@ function List({ openId, focusConfirm = false }: { openId: number | null; focusCo
           <Sel label="Assigned to" value={f.assignee ?? ''} onChange={(v) => set('assignee', v)} options={people.map(([id, n]) => [String(id), n])} />
           <div className="flex items-center gap-3">
             <label className="t-small flex h-9 cursor-pointer items-center gap-2 whitespace-nowrap"><input type="checkbox" checked={!!f.overdue} onChange={(e) => set('overdue', e.target.checked)} className="size-4 accent-[var(--ns-sodium)]" /> Overdue only</label>
-            <button type="button" className="btn h-9" disabled={!active} onClick={() => { setF({}); setPage(1) }}><X className="size-4" /> Clear</button>
+            <button type="button" className="btn h-9" disabled={!active} onClick={() => { setF({}); setFrom(null); setPage(1) }}><X className="size-4" /> Clear</button>
           </div>
         </form>
         {list.isPending ? <p className="t-small ink3 rule-t pt-3">Loading…</p> : list.isError ? <p className="t-small ink2 rule-t pt-3">{(list.error as Error).message}</p> : (

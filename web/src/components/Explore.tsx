@@ -22,6 +22,7 @@ import { PanoPins } from './PanoPins'
 import { Panel } from './Panel'
 import { TopBar } from './TopBar'
 import { RequestCard, RequestController } from './RequestAnalysis'
+import { TodayCard } from './Briefing'
 
 export function Explore() {
   const page = useUi((s) => s.page)
@@ -57,6 +58,7 @@ export function Explore() {
         <div className="scrim-top pointer-events-none absolute left-0 top-0 z-20 pb-10" style={{ right }} data-top-scrim>
           <TopBar />
           {!analyse && !drive && <div className="pt-0.5"><KpiRibbon /></div>}
+          {!analyse && !drive && <TodayCard />}
           {drive && <p className="sheet t-small ink2 mx-5 mt-1 inline-block px-3 py-1.5" style={{ background: 'color-mix(in srgb, var(--ns-bg1) 90%, transparent)' }}>Driving through the real camera stops. <span className="kbd">←</span> <span className="kbd">→</span> step · <span className="kbd">Esc</span> stops.</p>}
           {analyse && <p className="sheet t-small ink2 mx-5 mt-1 max-w-[760px] px-3 py-1.5" style={{ background: 'color-mix(in srgb, var(--ns-bg1) 90%, transparent)' }}>Analyse a new street: move the pointer over the map. Blue lines near the pointer are Google Street View coverage; click one to pick that street. <span className="kbd">Esc</span> leaves.</p>}
           <CoverageNotice />

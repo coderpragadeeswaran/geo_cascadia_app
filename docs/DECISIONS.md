@@ -2949,3 +2949,41 @@ Details, numbers, limits and files: explainer 08, D80 entry.
 - No finding number changed (Ward 29 373 · 22 · 54 · 11 · 168 · 221).
 
 Details, numbers, limits and files: explainer 08, D82 entry.
+
+## 2026-11-27 — morning briefing, first-login welcome, "Explain this screen", menu and layout clean-up (branch gislink)
+
+### D83. Say what changed and what to do, in plain words, without crowding any screen
+- **Morning briefing ("Today")**, Head office and zonal offices: on the first open of each day a card slides in at the
+  top of the map; × closes it until tomorrow (`user_prefs.briefing_dismissed`), the "Today" button in every top bar
+  reopens it. At most five lines, counted by `GET /briefing` since the last visit before today (`user_prefs.prev_visit_at`;
+  a first-ever visit: the last 24 h), each one tap to the exact list: field visits done → Orders "visited since";
+  overdue (+ escalated, by zone for Head office) → Orders "overdue"; visits flagged (off site, "Not sure", "Different")
+  → Orders "flagged"; new mismatches in areas analysed since → the map with "not in register"; analysis requests
+  waiting → Requests. "Listen" reads it with the browser's speech (English). Field: "Today: N jobs · M due soon ·
+  K overdue" on My jobs, counted on the phone. On / off per user: Settings › "Just for you" (Field: account menu).
+- **First-login welcome** replaces the 7-step tour (P7.5) and the Field app's 3-step tour: per role, three steps that
+  spotlight the real element (map → Orders + Zones → "?"; zone → Orders → "?"; jobs list → first job → "?"). Done is
+  saved on the server (`user_prefs.welcome_done_at`), so it shows once per user on any device; Skip at every step;
+  "Replay welcome" in the help panel.
+- **Explain this screen**: a "?" in every top bar opens a slide-in panel written per page and per role
+  (`web/src/lib/helpContent.ts`, static, no AI): what the page shows, colours, what you can do, tips. The rail's "Tour"
+  and the Field app's "How this works" are removed.
+- **Escalation steps editable** (Head office, Settings › "When late work moves up"): step 1 / 2 / 3 days late, default
+  1 / 3 / 7; rule: whole days, step 1 ≥ 1, each later than the one before, step 3 ≤ 60 (checked in the browser and in
+  `deadlines.ladder_problem`; table check too). `wo_escalation_rules`, read by the hourly check (`run_check`), the chip
+  (`due_state`) and the scorecard's "escalated". `PUT /org/escalation`, audit `settings.escalation`.
+- **Menu**: Map · Review · Orders · Zones · Requests, then one **Admin** item (flyout on a computer, sheet on a phone):
+  Settings · Audit · Trust · System (was "Under the hood") · Jobs, role-filtered. Timeline left the menu (it opens from
+  "View timeline").
+- **GIS link** moved from the account menu to Admin › Settings › "Connect GIS software" (Head office): one sentence,
+  Copy address, Create key, keys; QGIS / ArcGIS steps, the area filter and the GeoPackage under "How to connect ▸".
+  Same backend (zonal keys still work through the API; the app no longer offers them).
+- **Page cut-off fixed**: the shell's grid row could grow to the rail's height (11 items ≈ 750 px) and push every page's
+  bottom below a laptop browser window, out of reach of its scroll bar. Now `grid-rows-[minmax(0,1fr)]`, the rail
+  scrolls itself, and every page's scroll area has ≥ 64 px bottom padding.
+- **Demo data (test DB, migrations 023 + 024)**: 11 zone demo users with no usable password, 58 demo work orders
+  (`demo_set = 'D83 scorecard'`) on real OpenStreetMap buildings in each zone's wards: East 89 % on time, Central 86 %,
+  North 82 %, South 78 %, West 38 %; 14 overdue (9 escalated) on 27 Nov.
+- No finding number changed (Ward 29 373 · 22 · 54 · 11 · 168 · 221).
+
+Details, numbers, limits and files: explainer 08, D83 entry.

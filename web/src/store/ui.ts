@@ -15,6 +15,8 @@ export type { Mode }
 export type Subject = 'buildings' | 'assets' | 'unmapped'
 export type Page = 'explore' | 'review' | 'hood' | 'trust' | 'jobs' | 'settings' | 'audit' | 'workorders' | 'field' | 'requests' | 'scorecard' | 'timeline'   // D69: settings = Head office only; D70: audit; D71: work orders; D72: field = Field's own app; D82: scorecard, timeline
 export const PAGES: Page[] = ['explore', 'review', 'hood', 'trust', 'jobs', 'settings', 'audit', 'workorders', 'field', 'requests', 'scorecard', 'timeline']   // D74: requests
+/** D83: a list to open already filtered (a line of the "Today" card): the page reads it once and clears it */
+export interface ListPreset { page: Page; filters: Record<string, string | boolean>; label: string }
 /** D70: an object to open on the map once its area has loaded (a link on the Audit page) */
 export interface OpenRequest { area: string; kind: 'building' | 'asset' | 'unmapped'; id: string }
 
@@ -101,6 +103,9 @@ interface UiState {
   section: string | null
   reviewFocus: ReviewFocus | null
   openRequest: OpenRequest | null
+  listPreset: ListPreset | null
+  /** D83: open a page with its list filtered (the page shows the filter as a chip and can clear it) */
+  openList: (p: ListPreset) => void
   /** who is reviewing: asked once, remembered in this browser, saved with every decision (no login) */
   reviewer: string | null
   /** Plain / Technical on Under the Hood and Trust, remembered in this browser */
@@ -183,6 +188,8 @@ export const useUi = create<UiState>((set, get) => ({
   ...routeFromHash(),
   reviewFocus: null,
   openRequest: null,
+  listPreset: null,
+  openList: (listPreset) => { get().go(listPreset.page); set({ listPreset }) },
   reviewer: stored<string | null>('reviewer', null),
   detail: stored<string>('detail', 'plain') === 'technical' ? 'technical' : 'plain',
   frameTick: 0,
@@ -257,7 +264,7 @@ export const useUi = create<UiState>((set, get) => ({
     if (location.hash) history.replaceState(null, '', location.pathname + location.search)
     set({ camera: null, band: 'area', page: 'explore', section: null, hovered: null, selected: null, filter: EMPTY_FILTER,
       kpi: null, query: null, queryBusy: false, builder: false, panelOpen: false, dive: null, svCam: null, analyse: false,
-      drive: null, paletteOpen: false, reviewFocus: null, openRequest: null, wardFilter: null })
+      drive: null, paletteOpen: false, reviewFocus: null, openRequest: null, wardFilter: null, listPreset: null })
   },
 }))
 

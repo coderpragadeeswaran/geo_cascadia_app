@@ -119,10 +119,10 @@ export function CommandPalette() {
                   {(['city', 'area', 'street', 'object'] as Band[]).map((b) => <Item key={b} value={`go ${b} level`} icon={<Zap />} onSelect={done(() => map && goToBand(map, b, areas))}>{b[0].toUpperCase() + b.slice(1)} level</Item>)}
                 </Group>
                 <Group heading="Pages">
-                  <Item value="page explore map" icon={<Zap />} onSelect={done(() => ui().go('explore'))}>Explore (the map)</Item>
+                  <Item value="page explore map" icon={<Zap />} onSelect={done(() => ui().go('explore'))}>Map</Item>
                   {can.review && <Item value="page review queue" icon={<Zap />} onSelect={done(() => ui().go('review'))}>Review</Item>}
                   {can.workorders && <Item value="page work orders orders" icon={<Zap />} onSelect={done(() => ui().go('workorders'))}>Work orders</Item>}
-                  {can.hood && <Item value="page under the hood pipeline story" icon={<Zap />} onSelect={done(() => ui().go('hood'))}>Under the Hood</Item>}
+                  {can.hood && <Item value="page system under the hood pipeline story" icon={<Zap />} onSelect={done(() => ui().go('hood'))}>System (how results were made)</Item>}
                   {can.trust && <Item value="page trust model card accuracy" icon={<Zap />} onSelect={done(() => ui().go('trust'))}>Trust</Item>}
                   {can.jobs && <Item value="page jobs analyses" icon={<Zap />} onSelect={done(() => ui().go('jobs'))}>Jobs</Item>}
                   {can.settings && <Item value="page settings zones users" icon={<Zap />} onSelect={done(() => ui().go('settings'))}>Settings</Item>}

@@ -53,7 +53,7 @@ export default function Jobs() {
               </div>
               <div className="flex gap-1.5">
                 <button className="btn btn-line" onClick={() => open(a.slug, 'explore')}>Open on the map</button>
-                <button className="btn" onClick={() => open(a.slug, 'hood')}>Under the hood</button>
+                <button className="btn" onClick={() => open(a.slug, 'hood')}>System</button>
               </div>
             </li>
           ))}
@@ -217,7 +217,7 @@ function JobDetail({ id, online, onOpen, onDelete }: { id: string; online: boole
         </>}
         {j.status === 'done' && j.area_slug && <>
           <button className="btn btn-solid" onClick={() => onOpen(j.area_slug!, 'explore')}>Open the area <ArrowRight className="size-3.5" /></button>
-          <button className="btn" onClick={() => onOpen(j.area_slug!, 'hood')}>Under the hood</button>
+          <button className="btn" onClick={() => onOpen(j.area_slug!, 'hood')}>System</button>
           {!ORIGINAL_AREAS.includes(j.area_slug) && <button className="btn" onClick={() => onDelete({ slug: j.area_slug!, name: j.street ?? 'this street', job: j.id })}><Trash2 /> Delete this analysed area…</button>}
         </>}
       </div>

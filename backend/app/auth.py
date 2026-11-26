@@ -694,6 +694,12 @@ POLICY = {
     ("GET", "/notifications"): Rule(HZF), ("POST", "/notifications/read"): Rule(HZF),
     ("GET", "/scorecard"): Rule(HZ, why="The zone scorecard is for Head office and zonal offices."),
     ("GET", "/timeline"): Rule(HZF), ("GET", "/timeline/{kind}/{area}/{obj_id}"): Rule(HZF),
+    # D83: the escalation steps (Head office), the morning briefing (Head office, zonal office; Field counts its own
+    # card on the phone), each user's own preferences (briefing on / off, first-login welcome done)
+    ("PUT", "/org/escalation"): Rule(HO, why="Only Head office sets when late work moves up."),
+    ("GET", "/briefing"): Rule(HZ, why="Field staff see their day on the My jobs screen."),
+    ("POST", "/briefing/dismiss"): Rule(HZ, why="Field staff see their day on the My jobs screen."),
+    ("GET", "/me/prefs"): Rule(HZF), ("PUT", "/me/prefs"): Rule(HZF),
     # analyses (Analyse, the cost cap and its approval, the Jobs page)
     ("POST", "/jobs/preview"): JOBS, ("POST", "/jobs/plan-estimate"): JOBS, ("GET", "/jobs/plan-estimate/{key}"): JOBS,
     ("POST", "/jobs"): JOBS, ("GET", "/jobs"): JOBS, ("POST", "/jobs/clear-test"): JOBS, ("GET", "/jobs/{job_id}"): JOBS,
@@ -711,7 +717,8 @@ POLICY = {
 # order request is refused in its handler unless it is only a preview); "opened an object" and the integrity check
 # write nothing for a demo session (audit.build_event skips it)
 DEMO_READS = {("POST", "/auth/logout"), ("POST", "/query"), ("POST", "/audit/open"), ("POST", "/audit/verify"),
-              ("POST", "/workorders/bulk"), ("POST", "/demo/photo")}
+              ("POST", "/workorders/bulk"), ("POST", "/demo/photo"),
+              ("PUT", "/me/prefs"), ("POST", "/briefing/dismiss")}          # D83: they save nothing for a demo session
 
 
 def demo_refuse(p):

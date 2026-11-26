@@ -592,6 +592,40 @@ photo if the drawer's photo loads (≈ $0.007). Amazon Nova $0, EC2 $0.
 
 ---
 
+## T. Morning briefing, welcome, "?" help, escalation steps, menu, GIS in Settings, page scroll (D83, 27 Nov, branch gislink)
+
+Production build (`start_phase2.ps1`), laptop `https://localhost:5173` at 1366 × 768, phone 390 × 844. Numbers are for
+27 Nov 2026. To see the welcome again: help panel › Replay welcome.
+
+| # | Do | Expected | Result |
+|---|---|---|---|
+| T1 | First sign-in as coimbatore.commissioner | After ~2 s "Welcome · 1 of 3 — Your city map" over the map; Next → "Work orders and zones" with Orders + Zones lit in the rail; Next → "Help is always in “?”" around the ? button; Got it | |
+| T2 | Sign out, sign in again (or another browser) | No welcome | |
+| T3 | Same session, map | "Today" card under the key numbers: 3 field visits done · 14 work orders overdue · 9 escalated (North 6 · West 4 · Central 2 · South 2) · 1 visit flagged · 0 new mismatches · 0 requests | |
+| T4 | Tap "14 work orders overdue" | Orders opens with "From Today: 14 work orders overdue · 9 escalated" and only overdue orders; Show all clears it | |
+| T5 | Tap "1 visit flagged" (reopen Today first) | Orders shows only WO-S-0013 | |
+| T6 | Today card → Listen | The card is read aloud in English; Stop ends it | |
+| T7 | Close the card (×), reload | It stays closed today; the sun "Today" button in the top bar opens it | |
+| T8 | Rail | Map · Review · Orders · Zones · Requests · Admin; no Timeline; hover shows a tooltip | |
+| T9 | Admin | Flyout: Settings, Audit, Trust, System, Jobs; System opens the old Under the Hood page titled "System" | |
+| T10 | ? on any page (e.g. Zones) | Panel slides in from the right: what it shows, colours, what you can do, a tip; Esc closes | |
+| T11 | Zones | East 89 % 1st, Central 86 %, North 82 %, South 78 %, West 38 % 5th; sparklines rise for North, West, Central | |
+| T12 | Settings › "When late work moves up" → step 2 = 1 | Red "Each step must come later than the one before." and Save disabled; Undo changes | |
+| T13 | Set 2 / 4 / 8 → Save steps, then "Back to 1 / 3 / 7" → Save | "Saved…"; Audit shows "changed the escalation steps (days late: 1/3/7 → 2/4/8)" and back | |
+| T14 | Settings › "Connect GIS software" | One sentence, the address with Copy address, Create key, the key list; "How to connect" opens QGIS / ArcGIS steps and the GeoPackage | |
+| T15 | Account menu | No "Open in GIS" | |
+| T16 | Settings at a short window (browser zoomed to 150 %) | Scrolls to "Add a user" with space below it; nothing cut | |
+| T17 | north.zonal first sign-in | Welcome: Your zone → Assign work (Orders lit) → ?; Today card: 6 overdue · 4 escalated; Admin = Settings, Audit | |
+| T18 | north.zonal → Settings | Field staff, "Just for you" (Today on / off); no escalation or GIS card | |
+| T19 | Phone, north.field1 first sign-in | Welcome: Today’s jobs → Open a job and visit → ?; then "Today: 3 jobs · 1 due soon · 2 overdue" above the list | |
+| T20 | Phone: account menu → Today card Off | The card disappears; On brings it back | |
+| T21 | Settings › Just for you → Today card off (commissioner) | The Today button and the card disappear | |
+
+Cost of this section: Google — the map loads behind the map pages (≈ $0.01–0.02 list); no Street View photo is needed.
+Amazon Nova $0, EC2 $0.
+
+---
+
 ## H. Not visible in the app (check the docs only)
 
 | # | Do | Expected | Result |

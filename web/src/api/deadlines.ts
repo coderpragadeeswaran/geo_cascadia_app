@@ -35,10 +35,14 @@ export function readLocally(qc: QueryClient, ids: number[] | 'all') {
 }
 
 export interface DueKind { kind: string; label: string; department: string | null; department_name: string | null; default_days: number; days: number; custom: boolean }
-export interface DueDays { kinds: DueKind[]; due_soon_days: number; ladder: { step: number; days_late: number; to: string }[]; changed?: Record<string, string> }
+export interface DueDays { kinds: DueKind[]; due_soon_days: number; ladder: { step: number; days_late: number; to: string; default?: number }[]; changed?: Record<string, string> }
 export const useDueDays = (enabled = true) => useQuery({ queryKey: ['due-days'], queryFn: () => api<DueDays>('/org/due-days'), enabled, staleTime: 60_000 })
 export const saveDueDays = (days: Record<string, number>) =>
   api<DueDays>('/org/due-days', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ days }) })
+
+/** D83: the escalation steps (days late), Head office */
+export const saveEscalation = (step1: number, step2: number, step3: number) =>
+  api<DueDays>('/org/escalation', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ step1, step2, step3 }) })
 
 export interface ZoneMetrics {
   total: number; open: number; overdue: number; due_soon: number; escalated: number; closed: number; closed_on_time: number

@@ -177,7 +177,9 @@ def can(p):
             # D82: the zone scorecard, the property timeline (Field: inside its own app, its own work only), the bell,
             # the default due days per work-order type (Head office edits them)
             "scorecard": r in ("head", "zonal"), "timeline": r in ("head", "zonal"), "timeline_field": r == "field",
-            "notifications": r in ("head", "zonal", "field"), "due_days": r == "head"} | (
+            "notifications": r in ("head", "zonal", "field"), "due_days": r == "head",
+            # D83: the morning briefing ("Today"), the escalation steps, Settings -> "Connect GIS software"
+            "briefing": r in ("head", "zonal"), "escalation": r == "head", "gis": r == "head"} | (
             {"settings": True} if r == "zonal" else {})
 
 

@@ -64,7 +64,7 @@ export default function Hood() {
     <div ref={scroller} className="h-full min-w-0 overflow-y-auto px-10 py-8" id="hood-scroll">
       <div className="mx-auto max-w-[960px]">
         <div className="flex flex-wrap items-start justify-between gap-3">
-          <div className="t-micro">Under the hood · how the results were produced</div>
+          <div className="t-micro">System · how the results were produced</div>
         </div>
         <h1 className="t-display mt-2 mb-2">{compare ? `${sorted.length === 1 ? 'One run' : `All ${sorted.length} runs`}, side by side` : h ? `How ${shortArea(h.name)} was analysed` : 'Loading the run…'}</h1>
         <p className="t-small ink2 mb-4 max-w-[700px]">

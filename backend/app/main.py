@@ -762,6 +762,8 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
     app.include_router(deadlines.router)                              # D82: due days per type, notifications
     app.include_router(scorecard_router)                              # D82: the zone scorecard
     app.include_router(timeline_router)                               # D82: the property timeline
+    from .briefing import router as briefing_router
+    app.include_router(briefing_router)                               # D83: the "Today" card, welcome / briefing prefs
 
     @app.on_event("startup")
     def _deadlines():

@@ -15,7 +15,10 @@ import { useOrgWards, type WardRef } from '@/api/geo'
 import { Card } from '@/components/Detail'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { deptColor } from '@/api/workorders'
-import { saveDueDays, useDueDays } from '@/api/deadlines'
+import { saveDueDays, saveEscalation, useDueDays } from '@/api/deadlines'
+import { usePrefs, useSavePrefs } from '@/api/briefing'
+import { GisConnect } from '@/components/GisPanel'
+import { useToday } from '@/components/Briefing'
 import { shortArea } from '@/lib/labels'
 import { PASSWORD_RULE, passwordProblem } from '@/lib/password'
 import { cn } from '@/lib/utils'
@@ -160,6 +163,7 @@ export default function Settings() {
         )}
 
         {!zonal && <DueDaysCard />}
+        {!zonal && <EscalationCard />}
 
         <Card id="users" title={zonal ? `Field staff of ${me?.zone_name} zone` : 'Users'} className="mb-8"
           lead={(zonal ? '' : 'Head office sees the whole corporation; a zonal office its zone; field staff only the work assigned to them. ')
@@ -214,6 +218,14 @@ export default function Settings() {
             </table>
           )}
         </Card>
+
+        {!zonal && (
+          <Card id="gis" title="Connect GIS software" className="mb-8">
+            <GisConnect />
+          </Card>
+        )}
+
+        <MyPrefsCard />
 
         {users.data && !zonal && (
           <Card id="add-user" title="Add a user" lead="Give the new person their password yourself; it isn’t shown again. The engineering and building-inspection titles are placeholders to confirm with the corporation.">
@@ -421,8 +433,8 @@ function NewUser({ zones, wards, data, onDone, onError }: { zones: Zone[]; wards
   )
 }
 
-/** D82: the default due days per work-order type (this corporation; orders created afterwards). The escalation ladder
- *  is fixed: 1 day late a reminder to the field officer, 3 days the zonal office, 7 days Head office. */
+/** D82: the default due days per work-order type (this corporation; orders created afterwards). D83: the escalation
+ *  steps are their own card below (EscalationCard). */
 function DueDaysCard() {
   const q = useDueDays()
   const qc = useQueryClient()
@@ -444,7 +456,7 @@ function DueDaysCard() {
   }
   return (
     <Card id="due-days" title="Due dates" className="mb-8"
-      lead={<>How many days a new work order gets, by type. Late work moves up by itself: <b className="font-[560] text-ink">1 day late</b> a reminder to the field officer, <b className="font-[560] text-ink">3 days</b> the zonal office, <b className="font-[560] text-ink">7 days</b> Head office (checked every hour).</>}>
+      lead="How many days a new work order gets, by type. Open orders keep their own date.">
       {q.isPending ? <div className="space-y-2">{[0, 1, 2].map((i) => <div key={i} className="h-10 animate-pulse rounded-[var(--ns-r-control)] bg-line" />)}</div>
         : q.isError ? <p className="t-small ink2">Couldn’t load the due dates. <button className="link" onClick={() => q.refetch()}>Try again</button></p> : (
           <>
@@ -476,6 +488,97 @@ function DueDaysCard() {
             </div>
           </>
         )}
+    </Card>
+  )
+}
+
+/** D83: when late work moves up (days late per step), Head office, its corporation; the hourly check reads them.
+ *  Rules (the same on the server): whole days, the reminder at least 1 day late, each step later than the one before,
+ *  Head office within 60 days. */
+const STEP_WORDS = ['Reminder to the field officer', 'Escalated to the zonal office', 'Escalated to Head office']
+function EscalationCard() {
+  const q = useDueDays()
+  const qc = useQueryClient()
+  const cur = (q.data?.ladder ?? []).map((l) => l.days_late)
+  const def = (q.data?.ladder ?? []).map((l) => l.default ?? l.days_late)
+  const [edit, setEdit] = useState<(number | null)[] | null>(null)
+  const [busy, setBusy] = useState(false)
+  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null)
+  const v = edit ?? cur
+  const problem = (() => {
+    if (v.length !== 3) return null
+    if (v.some((x) => x == null || !Number.isInteger(x))) return 'Use whole days.'
+    const [a, b, c] = v as number[]
+    if (a < 1) return 'The reminder needs at least 1 day late.'
+    if (!(a < b && b < c)) return 'Each step must come later than the one before.'
+    if (c > 60) return 'Head office should hear about late work within 60 days.'
+    return null
+  })()
+  const dirty = !!edit && edit.some((x, i) => x !== cur[i])
+  const save = async () => {
+    setBusy(true); setMsg(null)
+    try {
+      const [a, b, c] = v as number[]
+      qc.setQueryData(['due-days'], await saveEscalation(a, b, c))
+      setEdit(null)
+      setMsg({ ok: true, text: `Saved. From the next hourly check: ${a} / ${b} / ${c} days late.` })
+      qc.invalidateQueries({ queryKey: ['wo'] }); qc.invalidateQueries({ queryKey: ['scorecard'] })
+    } catch (e) { setMsg({ ok: false, text: e instanceof ApiError ? e.message : 'The server didn’t answer. Try again.' }) } finally { setBusy(false) }
+  }
+  return (
+    <Card id="escalation" title="When late work moves up" className="mb-8"
+      lead="Late work orders move up by themselves, checked every hour. Each step happens once per order.">
+      {q.isPending ? <div className="space-y-2">{[0, 1, 2].map((i) => <div key={i} className="h-10 animate-pulse rounded-[var(--ns-r-control)] bg-line" />)}</div>
+        : q.isError ? <p className="t-small ink2">Couldn’t load the steps. <button className="link" onClick={() => q.refetch()}>Try again</button></p> : (
+          <>
+            <ol className="grid gap-2 sm:grid-cols-3" aria-label="Escalation steps">
+              {STEP_WORDS.map((w, i) => (
+                <li key={w} className="rounded-[var(--ns-r-control)] px-3 py-3" style={RING}>
+                  <span className="t-micro block">Step {i + 1}</span>
+                  <span className="mt-1 block text-[15.5px] font-[560]">{w}</span>
+                  <label className="mt-2 inline-flex items-center gap-2">
+                    <span className="t-small ink2">after</span>
+                    <input type="number" min={i + 1} max={60} value={v[i] ?? ''} aria-label={`${w}: days late`} data-escalation-step={i + 1}
+                      onChange={(e) => { const n = e.target.value === '' ? null : Number(e.target.value); setEdit((x) => { const y = [...(x ?? cur)]; y[i] = n; return y }) }}
+                      className={cn(FIELD, 'w-[72px] text-right t-data')} style={problem && dirty ? { boxShadow: 'inset 0 0 0 1.5px var(--ns-no-record)' } : RING} />
+                    <span className="t-small ink2">days late</span>
+                  </label>
+                  <span className="t-small ink3 block">{v[i] === def[i] ? 'default' : `default ${def[i]}`}</span>
+                </li>
+              ))}
+            </ol>
+            <div className="mt-4 flex flex-wrap items-center gap-3">
+              <button className="btn btn-solid" disabled={!dirty || !!problem || busy} onClick={save}>{busy ? <Loader2 className="animate-spin" /> : <Check />} Save steps</button>
+              {dirty && <button className="btn" onClick={() => setEdit(null)}>Undo changes</button>}
+              {!dirty && cur.some((x, i) => x !== def[i]) && <button className="btn" onClick={() => setEdit(def)}>Back to 1 / 3 / 7</button>}
+              {dirty && problem && <span className="t-small" role="alert" style={{ color: 'var(--ns-no-record)' }}>{problem}</span>}
+              {msg && <span role="status" className="t-small" style={{ color: msg.ok ? 'var(--ns-discrepancy)' : 'var(--ns-no-record)' }}>{msg.text}</span>}
+            </div>
+          </>
+        )}
+    </Card>
+  )
+}
+
+/** D83: the signed-in person's own choices (Head office, zonal office): the morning "Today" card on or off */
+function MyPrefsCard() {
+  const p = usePrefs()
+  const save = useSavePrefs()
+  const on = p.data?.briefing_on !== false
+  return (
+    <Card id="my-prefs" title="Just for you" className="mb-8" lead="These only change what you see.">
+      <div className="flex flex-wrap items-center gap-4">
+        <span className="min-w-0 flex-1">
+          <span className="block text-[16px] font-[560]">Morning “Today” card</span>
+          <span className="t-small ink2 block">On the first open of each day: what changed since your last visit. Reopen it any time with “Today” in the top bar.</span>
+        </span>
+        <button role="switch" aria-checked={on} disabled={p.isPending} data-briefing-switch
+          onClick={() => { save({ briefing_on: !on }); if (on) useToday.getState().set(false) }}
+          className="relative h-8 w-14 shrink-0 cursor-pointer rounded-full transition-colors"
+          style={{ background: on ? 'var(--ns-sodium)' : 'var(--ns-line-strong)' }} aria-label="Morning Today card">
+          <span className="absolute top-1 size-6 rounded-full transition-all" style={{ left: on ? 28 : 4, background: 'var(--ns-bg0)' }} />
+        </button>
+      </div>
     </Card>
   )
 }

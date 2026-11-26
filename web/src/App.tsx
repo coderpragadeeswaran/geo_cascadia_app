@@ -10,7 +10,9 @@ import { NotificationBell } from '@/components/Notifications'
 import { CommandPalette } from '@/components/CommandPalette'
 import { Explore } from '@/components/Explore'
 import { Rail } from '@/components/Rail'
-import { Tour } from '@/components/Tour'
+import { Welcome } from '@/components/Welcome'
+import { HelpButton, HelpPanel } from '@/components/HelpPanel'
+import { TodayButton } from '@/components/Briefing'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { MapView } from '@/map/MapView'
 import { useUi } from '@/store/ui'
@@ -95,7 +97,7 @@ function FieldRoute() {
     window.addEventListener('popstate', fix)
     return () => { window.removeEventListener('hashchange', fix); window.removeEventListener('popstate', fix) }
   }, [])
-  return <FieldApp />
+  return <TooltipProvider><FieldApp /></TooltipProvider>       // D83: the "?" button's tooltip
 }
 
 /** D72: nothing loads for an area this user may not see. The area remembered in this browser (perhaps from another
@@ -120,7 +122,9 @@ function Shell({ mapsKey, mapIdCfg }: { mapsKey: string; mapIdCfg: string }) {
 
   const shell = (
     <TooltipProvider>
-      <main className="grid h-full grid-cols-[64px_minmax(0,1fr)]">
+      {/* D83 (fix 6): the one row is the window's height, never taller: a tall rail used to stretch it, so every page's
+          bottom slid below the window where no scroll bar could reach it */}
+      <main className="grid h-full grid-cols-[64px_minmax(0,1fr)] grid-rows-[minmax(0,1fr)]">
         <SessionEffects />
         <Rail />
         {/* the map is home: one map instance stays mounted under every page (D3) */}
@@ -130,7 +134,8 @@ function Shell({ mapsKey, mapIdCfg }: { mapsKey: string; mapIdCfg: string }) {
           <Pages />
         </div>
         <CommandPalette />
-        <Tour />
+        <Welcome />
+        <HelpPanel />
         <ApiLost />
         <PerfMeter />
       </main>
@@ -172,7 +177,7 @@ function NoMap() {
         <p className="t-small ink2 mt-2">Everything else still works from the saved results:</p>
         <div className="mt-3 flex flex-wrap gap-2">
           <button className="btn btn-line" onClick={() => go('review')}>Review</button>
-          <button className="btn btn-line" onClick={() => go('hood')}>Under the hood</button>
+          <button className="btn btn-line" onClick={() => go('hood')}>System</button>
           <button className="btn btn-line" onClick={() => go('trust')}>Trust</button>
           <button className="btn btn-line" onClick={() => go('jobs')}>Jobs</button>
         </div>
@@ -216,6 +221,8 @@ function PageBar({ page }: { page: string }) {
       <span className="t-micro ink2">{PAGE_NAME[page] ?? 'Page'}</span>
       {where && <span className="t-small ink3 truncate">{where}</span>}
       <span className="flex-1" />
+      <TodayButton />
+      <HelpButton />
       <NotificationBell />
       <AccountMenu className="pr-2.5" />
     </header>
@@ -232,8 +239,8 @@ function SessionEffects() {
   return null
 }
 
-const PAGE_NAME: Record<string, string> = { jobs: 'Jobs', settings: 'Settings', review: 'Review', hood: 'Under the Hood', trust: 'Trust',
-  audit: 'Audit', workorders: 'Work orders', requests: 'Analysis requests', field: 'My work', scorecard: 'Zone scorecard', timeline: 'Property timeline' }
+const PAGE_NAME: Record<string, string> = { jobs: 'Jobs', settings: 'Settings', review: 'Review', hood: 'System', trust: 'Trust',
+  audit: 'Audit', workorders: 'Work orders', requests: 'Analysis requests', field: 'My work', scorecard: 'Zones', timeline: 'Property timeline' }
 /** who each page is for, in one plain sentence (the same rules as the API's, D72) */
 const PAGE_FOR: Record<string, string> = {
   jobs: 'This page is for Head office.', settings: 'This page is for Head office and zonal offices.', hood: 'This page is for Head office.',
@@ -253,7 +260,7 @@ function NotAllowed({ page }: { page: string }) {
       <div className="sheet max-w-lg p-6" role="alert">
         <div className="flex items-center gap-2.5"><ShieldAlert className="size-5" style={{ color: 'var(--ns-sodium)' }} />
           <h1 className="t-title" style={{ fontSize: 20 }}>{PAGE_NAME[page] ?? 'This page'}</h1></div>
-        <p className="t-body mt-3">{offline ? 'The database isn’t reachable, so nobody is signed in: only the map, Under the Hood and Trust can be opened, read only.' : PAGE_FOR[page] ?? 'This page is for another role.'}</p>
+        <p className="t-body mt-3">{offline ? 'The database isn’t reachable, so nobody is signed in: only the map, System and Trust can be opened, read only.' : PAGE_FOR[page] ?? 'This page is for another role.'}</p>
         <button className="btn btn-line mt-4" onClick={() => go('explore')}>Back to the map</button>
       </div>
     </div>

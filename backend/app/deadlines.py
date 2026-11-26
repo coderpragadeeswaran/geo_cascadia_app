@@ -32,7 +32,9 @@ log = logging.getLogger("geo_cascadia")
 IST = timezone(timedelta(hours=5, minutes=30))
 CLOSED = ("closed", "no_issue")
 DUE_SOON_DAYS = 2                       # "Due soon" = due today, tomorrow or the day after
-LADDER = ((1, 1), (2, 3), (3, 7))       # (step, at least this many days late)
+LADDER = ((1, 1), (2, 3), (3, 7))       # (step, at least this many days late): the default; D83: Head office edits
+                                        # them per corporation in Settings (wo_escalation_rules)
+_LADDERS = {}                           # D83: corporation -> ladder, refreshed by every check and every save
 STEP_TO = {1: "the field officer", 2: "the zonal office", 3: "Head office"}
 STEP_LABEL = {1: "Reminder sent", 2: "Escalated to the zonal office", 3: "Escalated to Head office"}
 CHECK_EVERY_S = 3600
@@ -69,13 +71,46 @@ def due_state(r, on=None):
     left = (due - on).days
     if left < 0:
         n = -left
-        step = max((s for s, at in LADDER if n >= at), default=0)
+        step = max((s for s, at in ladder_of(r.get("corporation_id")) if n >= at), default=0)
         return {"state": "overdue", "days_late": n, "days_left": left, "label": f"{days(n)} late",
                 "step": step, "step_label": STEP_LABEL.get(step)}
     if left <= DUE_SOON_DAYS:
         return {"state": "due_soon", "days_left": left,
                 "label": "Due today" if left == 0 else "Due tomorrow" if left == 1 else f"Due in {left} days"}
     return {"state": "on_track", "days_left": left, "label": "On track", "hint": f"due in {days(left)}"}
+
+
+# ------------------------------------------------------------------------------------------------ D83: the ladder's steps
+def ladder_of(corp):
+    """the escalation steps of a corporation (cached; the default 1 / 3 / 7 until its row is read)"""
+    return _LADDERS.get(corp, LADDER)
+
+
+def load_ladder(c, corp):
+    """read the corporation's steps (wo_escalation_rules) into the cache and return them"""
+    try:
+        with c.transaction():
+            row = c.execute("select step1_days, step2_days, step3_days from wo_escalation_rules where corporation_id = %s",
+                            (corp,)).fetchone()
+    except Exception:                                          # noqa: BLE001 - before migration 023: the default
+        row = None
+    lad = tuple(zip((1, 2, 3), row)) if row else LADDER
+    if corp:
+        _LADDERS[corp] = lad
+    return lad
+
+
+def ladder_problem(a, b, c):
+    """plain-words check of three steps (None = fine)"""
+    if any(not isinstance(x, int) for x in (a, b, c)):
+        return "Use whole days."
+    if a < 1:
+        return "The reminder needs at least 1 day late."
+    if not a < b < c:
+        return "Each step must come later than the one before: reminder, then zonal office, then Head office."
+    if c > 60:
+        return "Head office should hear about late work within 60 days."
+    return None
 
 
 # ------------------------------------------------------------------------------------------------ due days per type
@@ -111,9 +146,42 @@ def due_days_get(request: Request):
     p = auth.need_principal(request)
     with _pool(request).connection() as c:
         rows = dict(c.execute("select kind, days from wo_due_rules where corporation_id = %s", (p.corporation_id,)).fetchall())
+        lad = load_ladder(c, p.corporation_id)
     kinds = [{**k, "days": rows.get(k["kind"], k["default_days"]), "custom": k["kind"] in rows} for k in _kinds(request)]
     return {"offline": False, "corporation_id": p.corporation_id, "kinds": kinds, "due_soon_days": DUE_SOON_DAYS,
-            "ladder": [{"step": s, "days_late": at, "to": STEP_TO[s]} for s, at in LADDER]}
+            "ladder": [{"step": s, "days_late": at, "to": STEP_TO[s], "default": dict(LADDER)[s]} for s, at in lad]}
+
+
+class LadderIn(BaseModel):
+    step1: int = Field(description="days late for the reminder to the field officer (default 1)")
+    step2: int = Field(description="days late for the zonal office (default 3)")
+    step3: int = Field(description="days late for Head office (default 7, at most 60)")
+
+
+@router.put("/org/escalation")
+def escalation_put(body: LadderIn, request: Request):
+    """D83, Head office: when late work moves up (days late per step) for its corporation; the hourly check reads them"""
+    p = auth.need_principal(request)
+    bad = ladder_problem(body.step1, body.step2, body.step3)
+    if bad:
+        raise HTTPException(422, bad)
+    new = (body.step1, body.step2, body.step3)
+    with _pool(request).connection() as c:
+        before = tuple(at for _, at in load_ladder(c, p.corporation_id))
+        if new == tuple(at for _, at in LADDER):
+            c.execute("delete from wo_escalation_rules where corporation_id = %s", (p.corporation_id,))
+        else:
+            c.execute("""insert into wo_escalation_rules (corporation_id, step1_days, step2_days, step3_days, updated_by)
+                         values (%s, %s, %s, %s, %s) on conflict (corporation_id) do update set step1_days = excluded.step1_days,
+                         step2_days = excluded.step2_days, step3_days = excluded.step3_days, updated_by = excluded.updated_by,
+                         updated_at = now()""", (p.corporation_id, *new, p.id))
+        load_ladder(c, p.corporation_id)
+    if before == new:
+        audit.skip(request)
+    else:
+        audit.note(request, changed={"steps": f"{'/'.join(map(str, before))} → {'/'.join(map(str, new))}"},
+                   object_corporation=p.corporation_id)
+    return due_days_get(request)
 
 
 class DueDaysIn(BaseModel):
@@ -268,7 +336,10 @@ def run_check(app, on=None):
             """select w.*, ua.name as assigned_name from work_orders w left join users ua on ua.id = w.assigned_to
                where not w.is_test and w.status not in ('closed', 'no_issue') and w.due_date <= %s
                order by w.id""", (on + timedelta(days=DUE_SOON_DAYS),)).fetchall()
+        ladders = {}
         for r in rows:
+            if r["corporation_id"] not in ladders:                 # D83: this corporation's steps
+                ladders[r["corporation_id"]] = load_ladder(c, r["corporation_id"])
             wid, left = r["id"], (r["due_date"] - on).days
             zonal = lambda: _people(c, "zonal", zone=r["zone_id"])            # noqa: E731
             what = f"{r['number']} · {r['title']}"
@@ -282,7 +353,7 @@ def run_check(app, on=None):
                 out["notified"] += n
                 continue
             late = -left
-            for step, at in LADDER:
+            for step, at in ladders[r["corporation_id"]]:
                 if late < at:
                     break
                 new = c.execute("""insert into wo_escalations (work_order_id, level, due_date, days_late) values (%s, %s, %s, %s)

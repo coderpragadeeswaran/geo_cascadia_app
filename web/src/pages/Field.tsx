@@ -14,7 +14,7 @@
  *  Review items assigned by the zonal office are listed below the jobs, with Yes / No / Not sure. */
 import { useQueryClient } from '@tanstack/react-query'
 import {
-  ArrowLeft, ArrowRight, Building2, Camera, Check, ChevronRight, CircleHelp, ClipboardList, CloudUpload, HelpCircle, Home, Lightbulb,
+  ArrowLeft, ArrowRight, Building2, Camera, Check, ChevronRight, CloudUpload, HelpCircle, Home, Lightbulb,
   Loader2, LocateFixed, MapPin, MoonStar, Navigation, RotateCcw, Send, Sun, Trash2, Undo2, X, XCircle, CheckCircle2, Clock,
 } from 'lucide-react'
 import { useEffect, useState } from 'react'
@@ -25,6 +25,9 @@ import type { ReviewRow } from '@/api/types'
 import { deptColor, dayText, refreshWo, useWo, useWoList, whenText, type WoDetail, type WoResult, type WorkOrder } from '@/api/workorders'
 import { AccountMenu } from '@/components/AccountMenu'
 import { NotificationBell } from '@/components/Notifications'
+import { HelpButton, HelpPanel } from '@/components/HelpPanel'
+import { Welcome } from '@/components/Welcome'
+import { FieldToday } from '@/components/FieldToday'
 import { TimelineView } from '@/components/TimelineView'
 import { Skel } from '@/components/DueChip'
 import { useTimeline } from '@/api/deadlines'
@@ -44,7 +47,6 @@ import { useUi } from '@/store/ui'
 import { Clip } from '@/components/ui/clip'
 
 const ANSWER: Record<string, string> = { approved: 'Yes', rejected: 'No', appealed: 'Not sure' }
-const TOUR_SEEN = 'gc.fieldTourSeen'
 const SORT_KEY = 'gc.fieldSort'
 type Loc = { state: 'idle' | 'asking' } | { state: 'ok'; gps: Gps } | { state: 'off'; why: string }
 
@@ -73,15 +75,8 @@ export default function Field() {
   const queue = useVisitQueue(me?.id)
   const [openWo, setOpenWo] = useState<number | null>(null)
   const [open, setOpen] = useState<number | null>(null)
-  const [tour, setTour] = useState<number | null>(null)
   useEffect(() => { if (openWo != null) logOpen({ kind: 'work_order', id: String(openWo) }) }, [openWo])   // D71
   useEffect(() => { if (open != null) logOpen({ kind: 'review_item', id: String(open) }) }, [open])        // D70
-  useEffect(() => {                                                // the short tour opens once, on the first visit
-    let seen = true
-    try { seen = localStorage.getItem(TOUR_SEEN) === '1' } catch { /* storage blocked: never auto-open */ }
-    if (!seen) { const t = setTimeout(() => setTour(0), 700); return () => clearTimeout(t) }
-  }, [])
-  const closeTour = () => { try { localStorage.setItem(TOUR_SEEN, '1') } catch { /* private mode */ } setTour(null) }
   useEffect(() => { window.scrollTo?.(0, 0); document.getElementById('field-scroll')?.scrollTo({ top: 0 }) }, [openWo, open])
   return (
     <div id="field-scroll" className="h-full overflow-y-auto" style={{ background: 'var(--ns-bg0)' }}>
@@ -92,7 +87,7 @@ export default function Field() {
         </svg>
         <span className="ml-1 shrink-0 whitespace-nowrap text-[18px] font-[640]" style={{ fontStretch: '85%' }}>My jobs</span>
         <span className="flex-1" />
-        <button className="btn tap-icon" aria-label="How this works" onClick={() => setTour(0)}><CircleHelp className="size-5" /></button>
+        <HelpButton big />
         <button className="btn tap-icon" aria-label={mode === 'night' ? 'Switch to Daylight' : 'Switch to Night'}
           onClick={() => useUi.getState().setMode(mode === 'night' ? 'daylight' : 'night')}>{mode === 'night' ? <Sun className="size-5" /> : <MoonStar className="size-5" />}</button>
         <NotificationBell big onOpen={(id) => { setOpen(null); setOpenWo(id) }} />
@@ -104,7 +99,8 @@ export default function Field() {
           : open != null ? <ReviewItem id={open} onBack={() => setOpen(null)} />
             : <HomeList onWo={setOpenWo} onItem={setOpen} queue={queue.items} onDrop={queue.drop} />}
       </main>
-      {tour != null && <FieldTour step={tour} onStep={setTour} onClose={closeTour} />}
+      <HelpPanel />
+      <Welcome />
     </div>
   )
 }
@@ -159,6 +155,7 @@ function HomeList({ onWo, onItem, queue, onDrop }: { onWo: (id: number) => void;
       <p className="t-small ink2">{me?.name}{me?.department_name ? ` · ${me.department_name}` : ''}</p>
       <h1 className="t-title mt-1" style={{ fontSize: 24 }}>{wos.isPending ? 'Loading your jobs…' : toVisit ? `${plural(toVisit, 'job')} to visit` : 'Nothing to visit'}</h1>
       {wos.isError && <p className="t-small mt-3">Couldn’t load your jobs. <button className="link" onClick={() => wos.refetch()}>Try again</button></p>}
+      {wos.data && <FieldToday rows={todo} />}
       {failed.map((q) => (
         <div key={q.key} role="alert" className="sheet mt-3 flex items-start gap-3 px-4 py-3" style={{ boxShadow: 'inset 0 0 0 1.5px var(--ns-no-record)' }}>
           <XCircle className="mt-0.5 size-5 shrink-0" style={{ color: 'var(--ns-no-record)' }} />
@@ -176,8 +173,8 @@ function HomeList({ onWo, onItem, queue, onDrop }: { onWo: (id: number) => void;
       )}
       {sort === 'nearest' && loc.state === 'asking' && <p className="t-small ink2 mt-2">Finding where you are…</p>}
       {sort === 'nearest' && loc.state === 'off' && <p className="t-small ink2 mt-2">{loc.why} Showing the oldest first.</p>}
-      <ul className="mt-3 space-y-3" aria-label="Jobs to visit">
-        {todo.map((w) => <li key={w.id}><JobCard w={w} chip={chipOf(w, byWo.get(w.id))} dist={you ? metres(you, w) : null} onOpen={() => onWo(w.id)} /></li>)}
+      <ul className="mt-3 space-y-3" aria-label="Jobs to visit" data-field-jobs>
+        {todo.map((w, i) => <li key={w.id} data-field-job={i === 0 ? '' : undefined}><JobCard w={w} chip={chipOf(w, byWo.get(w.id))} dist={you ? metres(you, w) : null} onOpen={() => onWo(w.id)} /></li>)}
       </ul>
       {wos.data && !todo.length && (
         <div className="sheet mt-4 flex items-center gap-3 px-4 py-5"><Check className="size-6 shrink-0" style={{ color: 'var(--ns-discrepancy)' }} />
@@ -601,35 +598,4 @@ function Item({ row, onBack }: { row: ReviewRow; onBack: () => void }) {
   )
 }
 
-// ------------------------------------------------------------------------------------------------ the short tour
-const TOUR: { title: string; body: string; Icon: typeof ClipboardList }[] = [
-  { title: 'Your jobs', body: 'Each card is a place to check. Sort by nearest or oldest. Tap one to start.', Icon: ClipboardList },
-  { title: 'Four short steps', body: 'Look at the photo, answer Yes, No or Not sure, add a photo or note if you like, then send.', Icon: Navigation },
-  { title: 'No signal?', body: 'Your answer waits on the phone and goes by itself when the network is back. Tap ? to see this again.', Icon: CloudUpload },
-]
-
-function FieldTour({ step, onStep, onClose }: { step: number; onStep: (n: number) => void; onClose: () => void }) {
-  const s = TOUR[step]
-  useEffect(() => { const k = (e: KeyboardEvent) => e.key === 'Escape' && onClose(); window.addEventListener('keydown', k); return () => window.removeEventListener('keydown', k) }, [onClose])
-  return (
-    <div className="fixed inset-0 z-40 flex items-end justify-center p-4 sm:items-center" style={{ background: 'color-mix(in srgb, var(--ns-bg0) 60%, transparent)' }}>
-      <section role="dialog" aria-modal="true" aria-labelledby="ft-title" className="sheet w-full max-w-[460px] p-5"
-        style={{ background: 'var(--ns-bg2)', boxShadow: '0 0 0 1px var(--ns-sodium), 0 18px 48px rgba(0,0,0,.45)' }}>
-        <div className="flex items-center gap-2">
-          <span className="t-micro" style={{ color: 'var(--ns-sodium)' }}>How it works · {step + 1} of {TOUR.length}</span>
-          <span className="flex-1" />
-          <button className="btn tap-icon" onClick={onClose} aria-label="Close"><X className="size-5" /></button>
-        </div>
-        <s.Icon className="mt-1 size-8" style={{ color: 'var(--ns-sodium)' }} aria-hidden />
-        <h2 id="ft-title" className="t-title mt-2" style={{ fontSize: 22 }}>{s.title}</h2>
-        <p className="t-body ink2 mt-1.5">{s.body}</p>
-        <div className="mt-5 flex gap-3">
-          {step > 0 && <button className="btn btn-line tap flex-1 justify-center" onClick={() => onStep(step - 1)}>Back</button>}
-          <button className="btn btn-solid tap flex-[2] justify-center" autoFocus onClick={() => (step < TOUR.length - 1 ? onStep(step + 1) : onClose())}>
-            {step < TOUR.length - 1 ? 'Next' : 'Start'}</button>
-        </div>
-      </section>
-    </div>
-  )
-}
 

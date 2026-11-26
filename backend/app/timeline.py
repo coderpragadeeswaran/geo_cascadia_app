@@ -229,7 +229,18 @@ def _access(request, p, kind, area, oid):
         if not ok:
             raise auth.forbidden("Field staff see the timeline only of the work assigned to them.")
         return
-    if p.role not in ("head", "zonal") or not auth.can_area(request, p, area):
+    if p.role not in ("head", "zonal"):
+        raise auth.forbidden(auth.outside(p))
+    if auth.can_area(request, p, area):
+        return
+    # D83: an object known only through a work order this user may see (e.g. the scorecard demo orders, which belong
+    # to no analysed area): its timeline shows that order's history
+    from .workorders import _pool, scope_sql
+    where, args = scope_sql(p)
+    with _pool(request).connection() as c:
+        ok = c.execute(f"""select 1 from work_orders w where {where} and w.area_slug = %(a)s and w.object_type = %(k)s
+                           and w.object_id = %(o)s limit 1""", {**args, "a": area, "k": kind, "o": oid}).fetchone()
+    if not ok:
         raise auth.forbidden(auth.outside(p))
 
 

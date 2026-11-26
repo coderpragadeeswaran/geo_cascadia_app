@@ -81,6 +81,7 @@ ACTIONS = {
     ("POST", "/workorders/{wid}/status"): ("workorder.status", "work_order", "wid"),
     ("PATCH", "/workorders/{wid}"): ("workorder.due", "work_order", "wid"),
     ("PUT", "/org/due-days"): ("settings.due_days", None, None),                 # D82: due days per work-order type
+    ("PUT", "/org/escalation"): ("settings.escalation", None, None),            # D83: the escalation steps
     ("GET", "/workorders/{wid}/photo"): ("workorder.photo", "work_order", "wid"),
     ("POST", "/workorders/notices/draft"): ("workorder.notices_draft", None, None),
     ("GET", "/workorders/notices.pdf"): ("workorder.notices_export", None, None),
@@ -110,6 +111,7 @@ VERB = {
     "workorder.create": "created work order", "workorder.bulk_create": "created work orders in bulk",
     "workorder.visit": "recorded the field visit for", "workorder.due": "changed the due date of",
     "workorder.escalate": "escalated", "settings.due_days": "changed the default due days",
+    "settings.escalation": "changed the escalation steps",
     "workorder.photo": "opened the field photo of", "workorder.notices_draft": "drafted notices",
     "access": "tried to",
     "settings.user_wards": "set the wards of the user", "auth.password": "changed their password",
@@ -137,6 +139,7 @@ ACTION_LABEL = {
     "workorder.visit": "Work order: field visit",
     "workorder.status": "Work order: status", "workorder.due": "Work order: due date",
     "workorder.escalate": "Work order: escalated (deadline check)", "settings.due_days": "Settings: due days",
+    "settings.escalation": "Settings: escalation steps",
     "workorder.photo": "Work order: field photo", "workorder.notices_draft": "Notices: drafted",
     "workorder.notices_export": "Notices: download",
     "settings.user_wards": "Settings: a Field user's wards", "auth.password": "Password change",
@@ -630,6 +633,10 @@ def sentence(r):
     elif a == "settings.due_days":
         ch = d.get("changed") or {}
         verb = "changed the default due days" + (f" ({'; '.join(f'{k.replace(chr(95), chr(32))} {v} days' for k, v in ch.items())})" if ch else "")
+        target = ""
+    elif a == "settings.escalation":                            # D83
+        ch = (d.get("changed") or {}).get("steps")
+        verb = "changed the escalation steps" + (f" (days late: {ch})" if ch else "")
         target = ""
     elif a == "workorder.status":
         verb = WO_STATUS.get(d.get("to"), "changed the status of")

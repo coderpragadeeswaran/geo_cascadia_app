@@ -63,6 +63,8 @@ export interface WoList { total: number; page: number; page_size: number; rows: 
     confirm_ward?: number } }
 export interface WoFilters { status?: string; department?: string; zone?: string; assignee?: string; overdue?: boolean; area?: string
   ward?: string; needs_person?: boolean; confirm?: boolean
+  /** D83: the "Today" card's lists: visits recorded since (ISO time), flagged visits, escalated orders */
+  visited_since?: string; flagged?: boolean; escalated?: boolean
   object_type?: string; object_id?: string; page?: number; page_size?: number }
 export interface MapOrder { id: number; number: string; department: string; department_name: string; kind_label: string; object_type: WoObject
   object_id: string; street: string | null; lat: number; lon: number; title: string; priority: string; status: WoStatus; status_label: string

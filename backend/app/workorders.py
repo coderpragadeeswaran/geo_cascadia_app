@@ -576,11 +576,15 @@ def wo_meta(request: Request):
             "results": [{"id": k, "label": v} for k, v in RESULT_LABEL.items()], "today": today().isoformat()}
 
 
+FLAGGED_SQL = "w.visited_at is not null and (w.onsite is false or w.field_result in ('unsure', 'different'))"
+
+
 @router.get("/workorders")
 def wo_list(request: Request, status: Optional[str] = None, department: Optional[str] = None, zone: Optional[str] = None,
             assignee: Optional[int] = None, overdue_only: bool = Query(False, alias="overdue"), area: Optional[str] = None,
             object_type: Optional[str] = None, object_id: Optional[str] = None, page: int = 1, page_size: int = 50,
-            ward: Optional[str] = None, needs_person: bool = False, confirm: bool = False):
+            ward: Optional[str] = None, needs_person: bool = False, confirm: bool = False,
+            visited_since: Optional[datetime] = None, flagged: bool = False, escalated: bool = False):
     """the user's work orders (Head office its corporation, Zonal office its zone, Field the ones assigned to it), filtered,
     with counts by status, department and zone plus overdue (over everything the user may see, not the filters)"""
     p = auth.need_principal(request)
@@ -613,6 +617,15 @@ def wo_list(request: Request, status: Optional[str] = None, department: Optional
         w.append("w.status = 'zone' and w.assigned_to is null")
     if confirm:                                              # D75: the zonal office's one "Confirm ward (N)" list
         w.append(CONFIRM_SQL)
+    # D83: the morning briefing's lists: visits recorded since a time; visits flagged (answered off site, or "Not sure" /
+    # "Different"); escalated (open and at least the corporation's step-2 days late, i.e. with the zonal office or above)
+    if visited_since is not None:
+        w.append("w.visited_at >= %(vsince)s"); args["vsince"] = visited_since
+    if flagged:
+        w.append(FLAGGED_SQL)
+    if escalated:
+        w.append("w.status not in ('closed', 'no_issue') and w.due_date <= %(esc_by)s")
+        args["esc_by"] = today() - timedelta(days=dict(deadlines.ladder_of(p.corporation_id))[2])
     args["today"] = today()
     page, page_size = max(1, page), max(1, min(page_size, 200))
     with _pool(request).connection() as c:

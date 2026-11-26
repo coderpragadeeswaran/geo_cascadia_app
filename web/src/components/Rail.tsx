@@ -1,28 +1,47 @@
-/** The slim left rail (docs/DESIGN.md "App structure"): the map is home (Explore + Analyse are modes of the map); the rail
- *  reaches Review, Under the Hood, Trust and Jobs. Active item = sodium bar. Night / Daylight toggle at the bottom. */
-import { Activity, ChartNoAxesColumn, CircleHelp, ClipboardList, History, Inbox, ListChecks, Map as MapIcon, MapPinPlus, Moon, ScrollText, Settings2, ShieldCheck, Sun } from 'lucide-react'
+/** The slim left rail (docs/DESIGN.md "App structure"). D83: five main items, role-filtered — Map · Review · Orders ·
+ *  Zones · Requests — and one "Admin" item that opens a sub-menu (a flyout beside the rail on a computer, a sheet from
+ *  the bottom on a phone): Settings · Audit · Trust · System (was "Under the hood") · Jobs, only what the role can open.
+ *  The Property timeline is no longer in the menu: it opens from "View timeline" on a building, pole or work order.
+ *  Help moved to the "?" in every top bar (the old "Tour" button is gone). Active item = sodium bar; tooltips on hover;
+ *  everything reachable with Tab / Enter / Esc. Night / Daylight toggle at the bottom. */
+import { AnimatePresence, motion } from 'framer-motion'
+import { Activity, ChartNoAxesColumn, ChevronRight, ClipboardList, Inbox, ListChecks, Map as MapIcon, MapPinPlus, Moon, ScrollText, Settings2, ShieldCheck, SlidersHorizontal, Sun, X } from 'lucide-react'
 import { useMap } from '@vis.gl/react-google-maps'
+import { useEffect, useState } from 'react'
 import { useCan, useMe } from '@/api/auth'
 import { useActiveJobs, useReviewRows } from '@/api/queries'
 import { useRequests } from '@/api/requests'
-import { useTour } from '@/components/Tour'
+import { REDUCED } from '@/components/DueChip'
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { Tip } from '@/components/ui/tooltip'
+import { cn } from '@/lib/utils'
 import { switchMode } from '@/map/bands'
 import { useUi, type Page } from '@/store/ui'
 
-const ITEMS: { k: Page; label: string; short: string; Icon: typeof MapIcon; hint: string }[] = [
-  { k: 'explore', label: 'Explore', short: 'Explore', Icon: MapIcon, hint: 'The map: findings, questions, analyse a street' },
+type Item = { k: Page; label: string; short: string; Icon: typeof MapIcon; hint: string }
+const MAIN: Item[] = [
+  { k: 'explore', label: 'Map', short: 'Map', Icon: MapIcon, hint: 'The city map: findings, questions, analyse a street' },
   { k: 'review', label: 'Review', short: 'Review', Icon: Inbox, hint: 'Items waiting for a person to check (A / R / E)' },
-  { k: 'workorders', label: 'Work orders', short: 'Orders', Icon: ClipboardList, hint: 'Field checks by department, and the Revenue notice list' },
-  { k: 'scorecard', label: 'Zone scorecard', short: 'Zones', Icon: ChartNoAxesColumn, hint: 'How each zone keeps up with its work orders: on time, overdue, days to close' },
-  { k: 'timeline', label: 'Property timeline', short: 'Timeline', Icon: History, hint: 'Everything that happened to one building, pole or dark stretch' },
-  { k: 'requests', label: 'Analysis requests', short: 'Requests', Icon: MapPinPlus, hint: 'Zonal offices ask Head office to analyse a street in their zone' },
-  { k: 'hood', label: 'Under the hood', short: 'Hood', Icon: Activity, hint: 'How the pipeline turned photos into findings' },
-  { k: 'trust', label: 'Trust', short: 'Trust', Icon: ShieldCheck, hint: 'Measured accuracy, limits and what we dropped' },
-  { k: 'jobs', label: 'Jobs', short: 'Jobs', Icon: ListChecks, hint: 'Analyses: pre-computed runs and new streets' },
-  { k: 'settings', label: 'Settings', short: 'Settings', Icon: Settings2, hint: 'Head office: areas, zones and users · zonal office: its field staff’s wards' },
-  { k: 'audit', label: 'Audit', short: 'Audit', Icon: ScrollText, hint: 'Who did what, when: the tamper-evident log' },
+  { k: 'workorders', label: 'Work orders', short: 'Orders', Icon: ClipboardList, hint: 'Site visits by department, and the Revenue notice list' },
+  { k: 'scorecard', label: 'Zones', short: 'Zones', Icon: ChartNoAxesColumn, hint: 'How each zone keeps up with its work orders' },
+  { k: 'requests', label: 'Analysis requests', short: 'Requests', Icon: MapPinPlus, hint: 'Zonal offices ask Head office to analyse a street' },
 ]
+export const ADMIN: Item[] = [
+  { k: 'settings', label: 'Settings', short: 'Settings', Icon: Settings2, hint: 'Zones, users, due dates, GIS — or your field staff’s wards' },
+  { k: 'audit', label: 'Audit', short: 'Audit', Icon: ScrollText, hint: 'Who did what, when' },
+  { k: 'trust', label: 'Trust', short: 'Trust', Icon: ShieldCheck, hint: 'Measured accuracy, limits and what we dropped' },
+  { k: 'hood', label: 'System', short: 'System', Icon: Activity, hint: 'How the photos of a street became findings' },
+  { k: 'jobs', label: 'Jobs', short: 'Jobs', Icon: ListChecks, hint: 'Every analysis: status, time and cost' },
+]
+const LBL = 'text-[13px] leading-none'
+const LBL_STYLE = { fontStretch: '85%', fontWeight: 560 } as const
+
+function usePhone() {
+  const q = '(max-width: 639px)'
+  const [p, setP] = useState(() => typeof window !== 'undefined' && !!window.matchMedia?.(q).matches)
+  useEffect(() => { const m = window.matchMedia?.(q); if (!m) return; const f = () => setP(m.matches); m.addEventListener('change', f); return () => m.removeEventListener('change', f) }, [])
+  return p
+}
 
 export function Rail() {
   const page = useUi((s) => s.page)
@@ -37,50 +56,132 @@ export function Rail() {
   const reqs = useRequests().data
   const waiting = can.decide_requests ? reqs?.waiting ?? 0 : 0                    // D74: Head office: requests to decide
   const running = jobs?.jobs.length ?? 0
+  const admin = ADMIN.filter(({ k }) => can[k as keyof typeof can])
   return (
-    <nav className="surface relative z-50 flex flex-col items-center gap-0.5 py-3" style={{ borderRight: '1px solid var(--ns-line)' }} aria-label="Sections">
-      <button onClick={() => go('explore')} className="mb-4 cursor-pointer" aria-label="GEO-CASCADIA home (Explore)">
+    <nav className="gc-rail surface relative z-50 flex min-h-0 flex-col items-center gap-0.5 overflow-y-auto overflow-x-hidden py-3" style={{ borderRight: '1px solid var(--ns-line)' }} aria-label="Sections">
+      <button onClick={() => go('explore')} className="mb-4 cursor-pointer" aria-label="GEO-CASCADIA home (Map)">
         <svg width="24" height="24" viewBox="0 0 32 32" aria-hidden>
           <path d="M16 2 29 9.5v13L16 30 3 22.5v-13z" fill="none" stroke="var(--ns-sodium)" strokeWidth="2.4" />
           <circle cx="16" cy="16" r="4" fill="var(--ns-sodium)" />
         </svg>
       </button>
-      {ITEMS.filter(({ k }) => k === 'explore' || can[k as keyof typeof can]).map(({ k, label, short, Icon, hint }) => {
-        const on = page === k
-        const badge = k === 'review' && pending ? (pending > 999 ? '999+' : String(pending)) : k === 'requests' && waiting ? String(waiting) : null
-        return (
-          <Tip key={k} side="right" label={<><b className="font-semibold">{label}</b><br /><span className="ink2">{hint}</span></>}>
-            <button onClick={() => go(k)} aria-current={on ? 'page' : undefined} aria-label={label}
-              className="relative flex w-full cursor-pointer flex-col items-center gap-1 py-2.5 transition-colors hover:text-ink"
-              style={{ color: on ? 'var(--ns-ink)' : 'var(--ns-ink3)' }}>
-              {on && <span className="absolute bottom-2 left-0 top-2 w-[2px]" style={{ background: 'var(--ns-sodium)' }} />}
-              <span className="relative">
-                <Icon className="size-[18px]" strokeWidth={1.6} />
-                {badge && <span className="t-data absolute -right-3.5 -top-2 rounded-[3px] px-[3px] text-[13px] leading-[13px]" style={{ background: 'var(--ns-sodium)', color: 'var(--ns-bg0)' }}>{badge}</span>}
-                {k === 'jobs' && running > 0 && <span className="absolute -right-1 -top-1 size-2 animate-pulse rounded-full" style={{ background: 'var(--ns-sodium)' }} />}
-              </span>
-              <span className="text-[13px] leading-none" style={{ fontStretch: '85%', fontWeight: 560 }}>{short}</span>
-            </button>
-          </Tip>
-        )
+      {MAIN.filter(({ k }) => k === 'explore' || can[k as keyof typeof can]).map((it) => {
+        const badge = it.k === 'review' && pending ? (pending > 999 ? '999+' : String(pending)) : it.k === 'requests' && waiting ? String(waiting) : null
+        return <RailButton key={it.k} it={it} on={page === it.k} badge={badge} onClick={() => go(it.k)} />
       })}
+      {admin.length > 0 && <AdminMenu items={admin} page={page} running={running} />}
       <div className="flex-1" />
       <Offline />
-      <Tip side="right" label={<><b className="font-semibold">Guided tour</b><br /><span className="ink2">A few short steps through the pages you can open, on the real data</span></>}>
-        <button onClick={() => useTour.getState().start()} aria-label="Guided tour"
-          className="flex w-full cursor-pointer flex-col items-center gap-1 py-2.5 text-ink3 transition-colors hover:text-ink">
-          <CircleHelp className="size-[18px]" strokeWidth={1.6} />
-          <span className="text-[13px] leading-none" style={{ fontStretch: '85%', fontWeight: 560 }}>Tour</span>
-        </button>
-      </Tip>
       <Tip side="right" label={mode === 'night' ? 'Daylight: paper and ink, for projectors' : 'Night: the default'}>
         <button onClick={() => switchMode(map)} aria-label={mode === 'night' ? 'Switch to Daylight' : 'Switch to Night'}
           className="flex w-full cursor-pointer flex-col items-center gap-1 py-2.5 text-ink3 transition-colors hover:text-ink">
           {mode === 'night' ? <Sun className="size-[17px]" strokeWidth={1.6} /> : <Moon className="size-[17px]" strokeWidth={1.6} />}
-          <span className="text-[13px] leading-none" style={{ fontStretch: '85%', fontWeight: 560 }}>{mode === 'night' ? 'Daylight' : 'Night'}</span>
+          <span className={LBL} style={LBL_STYLE}>{mode === 'night' ? 'Daylight' : 'Night'}</span>
         </button>
       </Tip>
     </nav>
+  )
+}
+
+function RailButton({ it, on, badge, onClick }: { it: Item; on: boolean; badge?: string | null; onClick: () => void }) {
+  const { Icon } = it
+  return (
+    <Tip side="right" label={<><b className="font-semibold">{it.label}</b><br /><span className="ink2">{it.hint}</span></>}>
+      <button onClick={onClick} aria-current={on ? 'page' : undefined} aria-label={it.label} data-rail={it.k}
+        className="group relative flex w-full cursor-pointer flex-col items-center gap-1 py-2.5 transition-colors hover:text-ink focus-visible:text-ink"
+        style={{ color: on ? 'var(--ns-ink)' : 'var(--ns-ink3)' }}>
+        <RailBar on={on} />
+        <span className="relative transition-transform group-hover:-translate-y-px group-active:scale-95">
+          <Icon className="size-[18px]" strokeWidth={1.6} />
+          {badge && <span className="t-data absolute -right-3.5 -top-2 rounded-[3px] px-[3px] text-[13px] leading-[13px]" style={{ background: 'var(--ns-sodium)', color: 'var(--ns-bg0)' }}>{badge}</span>}
+        </span>
+        <span className={LBL} style={LBL_STYLE}>{it.short}</span>
+      </button>
+    </Tip>
+  )
+}
+
+function RailBar({ on }: { on: boolean }) {
+  return (
+    <AnimatePresence>
+      {on && <motion.span layoutId={REDUCED ? undefined : 'rail-bar'} className="absolute bottom-2 left-0 top-2 w-[2px]" style={{ background: 'var(--ns-sodium)' }}
+        initial={REDUCED ? false : { opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ type: 'spring', stiffness: 500, damping: 40 }} />}
+    </AnimatePresence>
+  )
+}
+
+/** D83: Admin: a flyout beside the rail (computer) or a sheet from the bottom (phone) */
+function AdminMenu({ items, page, running }: { items: Item[]; page: Page; running: number }) {
+  const [open, setOpen] = useState(false)
+  const phone = usePhone()
+  const go = useUi((s) => s.go)
+  const on = items.some((x) => x.k === page)
+  const cur = items.find((x) => x.k === page)
+  useEffect(() => { setOpen(false) }, [page])
+  const pick = (k: Page) => { setOpen(false); go(k) }
+  const trigger = (
+    <button aria-label={`Admin${cur ? `: ${cur.label}` : ''}`} aria-haspopup="menu" aria-expanded={open} aria-current={on ? 'page' : undefined} data-rail="admin"
+      className="group relative flex w-full cursor-pointer flex-col items-center gap-1 py-2.5 transition-colors hover:text-ink focus-visible:text-ink"
+      style={{ color: on || open ? 'var(--ns-ink)' : 'var(--ns-ink3)' }} onClick={phone ? () => setOpen(true) : undefined}>
+      <RailBar on={on} />
+      <span className="relative transition-transform group-hover:-translate-y-px group-active:scale-95">
+        <SlidersHorizontal className="size-[18px]" strokeWidth={1.6} />
+        {running > 0 && <span className="absolute -right-1 -top-1 size-2 animate-pulse rounded-full" style={{ background: 'var(--ns-sodium)' }} />}
+      </span>
+      <span className={LBL} style={LBL_STYLE}>{cur ? cur.short : 'Admin'}</span>
+    </button>
+  )
+  const list = (big: boolean) => (
+    <ul role="menu" aria-label="Admin" className={cn('gc-stagger', big ? 'space-y-1' : 'space-y-0.5')}>
+      {items.map((it) => {
+        const active = it.k === page
+        return (
+          <li key={it.k} role="none">
+            <button role="menuitem" onClick={() => pick(it.k)} aria-current={active ? 'page' : undefined} data-admin-item={it.k}
+              className={cn('group flex w-full cursor-pointer items-center gap-3 rounded-[var(--ns-r-control)] px-2.5 text-left transition-colors hover:bg-line focus-visible:bg-line',
+                big ? 'min-h-[56px]' : 'min-h-[48px]')}
+              style={active ? { background: 'var(--ns-sodium-soft)' } : undefined}>
+              <it.Icon className="size-[18px] shrink-0" style={{ color: active ? 'var(--ns-sodium)' : 'var(--ns-ink2)' }} strokeWidth={1.7} />
+              <span className="min-w-0 flex-1">
+                <span className="block text-[15px] font-[580] leading-tight">{it.label}{it.k === 'jobs' && running > 0 && <span className="t-small ml-1.5" style={{ color: 'var(--ns-sodium)' }}>· {running} running</span>}</span>
+                <span className="t-small ink3 block truncate">{it.hint}</span>
+              </span>
+              <ChevronRight className="size-4 shrink-0 ink3 opacity-0 transition-opacity group-hover:opacity-100" aria-hidden />
+            </button>
+          </li>
+        )
+      })}
+    </ul>
+  )
+  if (phone) return (
+    <>
+      {trigger}
+      <AnimatePresence>
+        {open && (
+          <motion.div className="fixed inset-0 z-[70]" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>
+            <div className="absolute inset-0" style={{ background: 'color-mix(in srgb, var(--ns-bg0) 55%, transparent)' }} onClick={() => setOpen(false)} aria-hidden />
+            <motion.section role="dialog" aria-label="Admin" className="absolute inset-x-0 bottom-0 rounded-t-[18px] px-4 pb-6 pt-3"
+              style={{ background: 'var(--ns-bg1)', boxShadow: '0 -12px 40px rgba(0,0,0,.35)' }}
+              initial={REDUCED ? false : { y: 60 }} animate={{ y: 0 }} exit={REDUCED ? { opacity: 0 } : { y: 80 }} transition={{ type: 'spring', stiffness: 380, damping: 36 }}>
+              <div className="mx-auto mb-2 h-1 w-10 rounded-full" style={{ background: 'var(--ns-line-strong)' }} aria-hidden />
+              <div className="mb-2 flex items-center"><h2 className="t-micro flex-1">Admin</h2><button className="btn tap-icon" aria-label="Close" onClick={() => setOpen(false)}><X className="size-5" /></button></div>
+              {list(true)}
+            </motion.section>
+          </motion.div>
+        )}
+      </AnimatePresence>
+    </>
+  )
+  return (
+    <Popover open={open} onOpenChange={setOpen}>
+      <Tip side="right" label={<><b className="font-semibold">Admin</b><br /><span className="ink2">{items.map((x) => x.label).join(' · ')}</span></>}>
+        <PopoverTrigger asChild>{trigger}</PopoverTrigger>
+      </Tip>
+      <PopoverContent side="right" align="start" sideOffset={10} className="w-[300px] p-1.5" aria-label="Admin" data-admin-menu>
+        <div className="t-micro px-2.5 pb-1 pt-1.5">Admin</div>
+        {list(false)}
+      </PopoverContent>
+    </Popover>
   )
 }
 

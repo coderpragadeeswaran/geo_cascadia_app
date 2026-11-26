@@ -12,6 +12,8 @@ import { flyToArea } from '@/map/MapView'
 import { usePanel, useUi } from '@/store/ui'
 import { AccountMenu } from './AccountMenu'
 import { NotificationBell } from './Notifications'
+import { HelpButton } from './HelpPanel'
+import { TodayButton } from './Briefing'
 import { AskBar } from './AskBar'
 import { LayerPanel } from './LayerPanel'
 import { RequestButton } from './RequestAnalysis'
@@ -44,7 +46,7 @@ export function TopBar() {
 /** D72: the account menu at the far right; with a side panel open it keeps its badge and drops the name (fits 1366 px) */
 function Account() {
   const panel = usePanel()
-  return <><NotificationBell /><AccountMenu compact={!!panel} className="-mr-2" /></>
+  return <><TodayButton /><HelpButton /><NotificationBell /><AccountMenu compact={!!panel} className="-mr-2" /></>
 }
 
 function AreaSwitcher() {

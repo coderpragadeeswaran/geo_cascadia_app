@@ -29,6 +29,8 @@ export interface Can {
   requests?: boolean; request_analysis?: boolean; decide_requests?: boolean
   /** D82: the zone scorecard, the property timeline (Field: inside its app), the bell, the default due days */
   scorecard?: boolean; timeline?: boolean; timeline_field?: boolean; notifications?: boolean; due_days?: boolean
+  /** D83: the morning briefing (Today card), the escalation steps, Settings → Connect GIS software */
+  briefing?: boolean; escalation?: boolean; gis?: boolean
 }
 /** D72: where this user's map opens and what it dims (GET /org/frame) */
 export interface Frame {
