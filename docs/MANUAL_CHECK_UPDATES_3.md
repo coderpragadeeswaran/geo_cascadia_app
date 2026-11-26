@@ -74,7 +74,9 @@ Fill the **Result** column: `OK`, or `PROBLEM: <what you saw>`. Paste the filled
   **Since D78 the landing page loads ONE Street View image per visit** (the story's photo, step 1): counted on the
   server under the same 300-a-day cap (demo + landing together; 40 a day per visitor address), ≈ $0.007 list each, so at
   most ≈ $2.10 list a day for demo + landing together. Section P adds about 4–6 images (≈ $0.04 list). The D78 build and
-  checks used the number of Street View images given in the explainer 08 D78 entry.
+  checks used **14** Street View Static images (≈ $0.10 list; 5 more were refused with 403 from the phone origin,
+  not billed) and about 3 Maps JS map loads (≈ $0.02 list). On the phone URL the photo needs `https://10.171.166.146:5173/*`
+  allowed on the browser key (until then: the drawn frame).
 - **OpenStreetMap / OpenCity (free public servers):** K19 ("Add a city") asks them for one city; nothing is billed.
 - **Amazon Nova:** $0. Nothing in this check calls the cloud model (no new analysis is started).
 - **EC2:** $0. Everything runs on the laptop; the AWS server is not used (D75's live HTTPS is notes only).
@@ -473,7 +475,7 @@ Open `https://localhost:5173` signed out (laptop) and `https://10.171.166.146:51
 | P1 | Look at the top of the page, then scroll slowly to the bottom | A thin orange bar under the top bar grows with the scroll; on a wide screen the links **How it works · Zones & wards · Features · Pilot** sit in the top bar and the one on screen is underlined | |
 | P2 | Click **How it works** in the top bar (or "Scroll to see how it works" under the hero text) | The page glides to the story | |
 | P3 | Scroll into the story with the mouse wheel / touchpad | The screen stays pinned; left: all six steps (**A street photo · Boxes on what matters · A pin on your map · Checked against the register · Work goes to the right zone · Verified on site**) joined by a line that fills as you scroll; the current one big and bright with its text, done ones ticked, next ones dimmed but readable; right: **Step 1 of 6** and a thin bar | |
-| P4 | Step 1 | The **real Street View photo** of building w1252506220 (4th Street, Tatabad / Vinobaji Street) with "The real Street View photo" and **Imagery © Google**; an orange line sweeps across once | |
+| P4 | Step 1 (laptop URL; on the phone URL only once `https://10.171.166.146:5173/*` is allowed on the browser key) | The **real Street View photo** of building w1252506220 (4th Street, Tatabad / Vinobaji Street) with "The real Street View photo" and **Imagery © Google**; an orange line sweeps across once | |
 | P5 | Step 2 | The real boxes draw on the photo: **This building** (orange) and two white **Building** boxes | |
 | P6 | Step 3 | The photo shrinks to the bottom-left corner (still "© Google"); our map of the street appears and a pin drops on the building | |
 | P7 | Steps 4, 5, 6 | 4: "Property register · Not in register · Synthetic register (demo)", the building turns pink; 5: **WO-N-0012** flies to **North zone · Ward 29**, the register card steps back; 6: the phone says **Verified · Site visit · photo taken · 16 Oct 2026**, the work order steps back | |

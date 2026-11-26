@@ -35,6 +35,9 @@ async function context(size: Size, theme: Theme, lang: Lang, o: { reduced?: bool
   await ctx.addInitScript('window.__name = (f) => f')
   await ctx.route('**/*', (r) => {
     const u = new URL(r.request().url())
+    // without Google, answer the photo's counting call as "no photo" (the drawn frame) — it does not spend the caps
+    if (!o.google && u.pathname.endsWith('/public/showcase/story/photo'))
+      return r.fulfill({ status: 200, contentType: 'application/json', headers: { 'cache-control': 'no-store' }, body: '{"url":null,"capped":null,"attribution":"Google"}' })
     if (/google|gstatic|ggpht/.test(u.hostname)) {
       if (o.google && u.pathname.includes('/streetview')) { streetView++; return r.continue() }
       return r.abort()

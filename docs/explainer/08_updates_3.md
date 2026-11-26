@@ -2155,7 +2155,38 @@ Hierarchy}.tsx`, `{data,strings}.ts`, `landing.css`, `web/src/lib/pwa.ts`, `web/
 `web/scripts/landing-v2-shots.ts` (story steps through the pinned track). Docs: this entry, DECISIONS D78,
 MANUAL_CHECK_UPDATES_3 section P.
 
-**Checks (26 Nov, test copy, production build).** CHECKS_PLACEHOLDER
+**Checks (26 Nov, test copy, production build).** Build `6547b1e`, `npm run preview:https`, API on 8000.
+- `web/scripts/landing-v3-checks.ts` → `docs/screenshots/landing-v3/` (git-ignored, on disk): 1366 × 768, 1920 × 1080,
+  390 × 844 × Night / Daylight × English / Tamil + reduced motion (desktop Night EN, phone Daylight TA): each hero tab and
+  the story at steps 1, 3, 6, plus the other sections at 1366. Measured on every one: **no text under 13 px, no body
+  text under 16 px (15 phone), no contrast under 4.5 : 1 (3 : 1 large), no cut-off text without its full text on hover,
+  no sideways scroll, no phone touch target under 44 px** — 0 problems (the first run found 2 real ones, fixed: the
+  phone's "Thu, 26 Nov · 4 visits" at 11 px, and the Daylight "Verified" chip at 3.9 : 1).
+- Story: the mouse wheel went 1 → 2 → 3 → 4 → 5 → 6; PageDown + Space with no click scrolled 1,344 px; 6 × PageDown in
+  the story reached step 6; a touch drag on the phone moved step 1 → 3; a click on step 2 and ↓ gave steps 2 and 3 with
+  2 ticks; tapping dot 6 on the phone gave step 6; the rail shows 6 titles.
+- Tabs: Commissioner → Zonal Officer after 6.6 s, no change after a hover, → / End / → = Zonal / Field / Commissioner,
+  no auto-advance with reduced motion, a swipe changed the role (Tamil). Lightbox: each tab's screenshot loads; Zoom in
+  = 1,366 px wide; Esc, a click outside and ✕ each close it.
+- Demo, production build with the service worker: **Explore the pilot** and **Try as Commissioner / Zonal Officer /
+  Field Officer**, each at 1366 and 390 — 8 of 8 opened the app, still open 2.5 s later, `/auth/me` = that demo role. A
+  refused start (503) showed "The demo didn't open · The demo isn't available right now. Try again later. · Try again"
+  and Try again opened it; a session the browser did not keep showed (Tamil) "டெமோ திறக்கவில்லை · உங்கள் பிரவுசர் டெமோ
+  உள்நுழைவைச் சேமிக்கவில்லை…".
+- Photo: two page loads with the service worker active → the counting answer `Cache-Control: no-store` both times; the
+  Google request a **fetch from the network** both times (never the disk cache); 0 Google entries in Cache Storage;
+  no `<img>` asks Google; the photo shown from a `blob:` URL. The caps work: this laptop's address reached its 40 a day
+  during the runs and got `{"url": null, "capped": "session"}` with the drawn frame and no error (those 45 test rows —
+  all from these checks, the endpoint is new today — were deleted to finish the photo check).
+- **The phone URL:** Google refuses the photo from `https://10.171.166.146:5173` — "This IP, site or mobile application
+  is not authorized to use this API key" (403, not billed) — so the phone shows the drawn frame until that origin is
+  allowed on the browser key; from `https://localhost:5173` it loads.
+- `backend/tests/test_d78_landing_v3.py` (5) + `test_d77_landing_v2.py` (5): 10 passed; `test_d75_fieldapp.py -k demo`
+  (2) passed; `npm run test:ui` 36 passed; `tsc -b` clean. The full backend suite was not run (only the files touched).
+
+**Usage.** Street View Static: 14 images loaded (≈ $0.10 list) + 5 refused with 403 from the phone origin (not billed).
+Maps JS: about 3 map loads while reproducing the demo bug in Chrome (≈ $0.02 list); the checks block Google otherwise.
+Amazon Nova $0. EC2 $0.
 
 ---
 
