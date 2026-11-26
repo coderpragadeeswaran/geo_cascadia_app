@@ -12,19 +12,18 @@ def test_story_is_public_real_and_carries_no_names(online):
     assert r.status_code == 200, r.text
     d = r.json()
     s = d["story"]
-    assert s is not None
-    assert s["match_status"] == "no_record"
-    assert s["order"]["result"] == "confirmed" and s["order"]["number"].startswith("WO-")
+    assert s is not None                                            # D79: a random approved candidate of the pool
+    assert s["match_status"] in ("no_record", "discrepancy", "matched") and s["register"]["status"] == s["match_status"]
     assert any(x["target"] for x in s["boxes"]) and all(len(x["box"]) == 4 for x in s["boxes"])
     assert len(s["footprint"]) >= 3
     # public: no person, no photo path, no panorama id, no register record
     text = r.text
     for word in ("Collector", "(demo)", "pano_id", "field_photo", "property_id", "assigned_to", "visited_by"):
         assert word not in text, word
-    with online.app.state.data.pool.connection() as c:
-        row = c.execute("select object_id, zone_id, field_result from work_orders where number = %s and not is_test",
-                        (s["order"]["number"],)).fetchone()
-    assert row[0] == s["building"] and row[2] == "confirmed"
+    if s["order"]:                                                  # a real order is the building's own
+        with online.app.state.data.pool.connection() as c:
+            row = c.execute("select object_id from work_orders where number = %s and not is_test", (s["order"]["number"],)).fetchone()
+        assert row[0] == s["building"]
     assert d["org"]["zones"] and "Unassigned" not in d["org"]["zones"]
     assert d["org"]["wards"] == online.app.state.org.corps["ccmc"]["wards_with_shape"]
 

@@ -99,7 +99,7 @@ export function MiniHead({ sc, st, run }: { sc?: Showcase; st?: Story; run: bool
               {g.wc && (
                 <span className="lp-ward-label" data-on={beat >= Math.min(6, g.zones.length + 1)}
                   style={{ left: `${((g.wc[0] + 20) / (g.P.W + 40)) * 100}%`, top: `${((g.wc[1] + 20) / (g.P.H + 40)) * 100}%` }}>
-                  {t('mini.pilot', { area: st?.story?.order.ward != null ? t('v.ward', { n: st.story.order.ward }) : st?.area ?? '' })}
+                  {t('mini.pilot', { area: st?.orders?.[0]?.ward != null ? t('v.ward', { n: st.orders[0].ward }) : st?.area ?? '' })}
                 </span>
               )}
             </div>
@@ -119,7 +119,7 @@ export function MiniZonal({ st, run }: { st?: Story; run: boolean }) {
   const open = orders.filter((o) => o.status === 'assigned')
   const cards = (open.length >= 3 ? open : orders).slice(0, 3)
   const names = useNames()
-  const zone = names.zone(st?.org?.pilot_zone ?? st?.story?.order.zone ?? '')
+  const zone = names.zone(st?.org?.pilot_zone ?? st?.story?.route.zone ?? '')
   return (
     <div className="lp-mini" data-run={run}>
       <div className="lp-mini-bar">

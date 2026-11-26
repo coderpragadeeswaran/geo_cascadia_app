@@ -121,8 +121,9 @@
 .lp-secnav a[aria-current="true"]::after { content: ''; position: absolute; left: 12px; right: 12px; bottom: 6px; height: 2px; border-radius: 2px; background: var(--ns-sodium); }
 
 /* ---------- D78 scroll story: a tall track, one pinned screen ---------- */
-.lp-track { position: relative; --lp-step: 56svh; height: calc(var(--n) * var(--lp-step) + 100svh - 64px); }
-@media (min-width: 1024px) { .lp-track { --lp-step: 64svh; } }
+/* D79: a shorter pinned stretch (≈ 2.2 screens for all six steps on a phone, 2.4 on a laptop) — scrolling past is quick */
+.lp-track { position: relative; --lp-step: 36svh; height: calc(var(--n) * var(--lp-step) + 100svh - 64px); }
+@media (min-width: 1024px) { .lp-track { --lp-step: 40svh; } }
 .lp-pinned { position: sticky; top: 64px; height: calc(100svh - 64px); display: flex; align-items: center; overflow: hidden; }
 .lp-pin-grid { width: 100%; display: grid; gap: 10px; }
 @media (min-width: 1024px) { .lp-pin-grid { grid-template-columns: minmax(0, 0.8fr) minmax(0, 1.2fr); gap: 56px; align-items: center; } }
@@ -409,3 +410,25 @@ li[data-state="now"] .lp-rail-body > div { padding: 2px 0 14px; }
 @media (max-width: 1023px) { .lp-scrollcue { display: none; } }
 .lp-short { display: none; }
 @container (max-width: 460px) { .lp-mini-card .lp-long { display: none; } .lp-mini-card .lp-short { display: inline; } }
+
+/* ---------- D79: never trapped in the story ---------- */
+.lp-skip { flex: none; display: inline-flex; align-items: center; gap: 6px; min-height: 44px; padding: 0 14px; border-radius: 999px;
+  font-size: 15px; font-weight: 600; color: var(--ns-ink); background: var(--ns-bg2); box-shadow: inset 0 0 0 1px var(--ns-line-strong);
+  cursor: pointer; white-space: nowrap; transition: background 160ms, box-shadow 160ms; }
+.lp-skip:hover { background: var(--ns-line); box-shadow: inset 0 0 0 1px var(--ns-ink3); }
+.lp-skip:focus-visible { outline: 2px solid var(--ns-sodium); outline-offset: 2px; }
+.lp[lang="ta"] .lp-skip { font-size: 14.5px; }
+.lp-recap-steps { display: flex; flex-wrap: nowrap; gap: 6px; overflow-x: auto; max-width: 100%; padding: 2px 2px 6px; scroll-snap-type: x proximity; }
+.lp-recap-steps li { flex: none; display: inline-flex; align-items: center; gap: 8px; padding: 6px 12px 6px 6px; border-radius: 999px;
+  font-size: 15px; font-weight: 560; color: var(--ns-ink2); background: var(--ns-bg0); box-shadow: inset 0 0 0 1px var(--ns-line); scroll-snap-align: start; }
+.lp-recap-steps .lp-rail-dot { width: 26px; height: 26px; font-size: 12.5px; }
+.lp-example { display: inline-block; padding: 5px 11px; border-radius: 999px; font-size: 14px; font-weight: 640; line-height: 1.25; text-align: center;
+  color: var(--ns-ink); background: color-mix(in srgb, var(--ns-bg0) 86%, transparent); box-shadow: inset 0 0 0 1.5px var(--ns-ink3);
+  border: 1px dashed transparent; backdrop-filter: blur(6px); }
+.lp-example-sm { padding: 3px 8px; font-size: 13px; }
+@media (max-width: 639px) {           /* the phone: the six short titles in one line, "›" between them */
+  .lp-recap-steps { flex-wrap: wrap; gap: 6px 0; overflow: visible; }
+  .lp-recap-steps li { padding: 0; gap: 0; background: none; box-shadow: none; font-size: 15.5px; color: var(--ns-ink); }
+  .lp-recap-steps li:not(:last-child)::after { content: '›'; margin: 0 5px; color: var(--ns-ink3); }
+  .lp-recap-steps .lp-rail-dot { display: none; }
+}

@@ -1,5 +1,5 @@
 /** D78 (landing v2 fixes) checks + screenshots → docs/screenshots/landing-v3/. Run against the PRODUCTION build
- *  (npm run preview:https, API on :8000):  npx tsx scripts/landing-v3-checks.ts [shots] [story] [tabs] [demo] [photo]
+ *  (npm run preview:https, API on :8000):  npx tsx scripts/landing-v3-checks.ts [shots] [story] [tabs] [demo] [photo] [pool]
  *  - shots: 1366 × 768, 1920 × 1080, 390 × 844 × Night / Daylight × English / Tamil (+ reduced motion): each hero tab and
  *    the story at steps 1, 3 and 6; measured on every one: text under 13 px, body text under 16 px (15 on a phone),
  *    WCAG AA contrast (4.5:1, 3:1 for ≥ 24 px / bold ≥ 18.7 px), text cut off without its full text on hover, the page
@@ -11,12 +11,15 @@
  *  - demo: "Explore the pilot" and each "Try as <role>" open the demo (the landing page goes, the role's app comes);
  *    a refused start shows the sentence + "Try again", and Try again opens it.
  *  - photo: the counting answer is no-store; the image is read with fetch (no <img> to Google), never from the HTTP
- *    cache, never in Cache Storage; the service worker leaves it to the network. */
+ *    cache, never in Cache Storage; the service worker leaves it to the network.
+ *  - pool (D79): a reload never shows the same story candidate twice in a row; every drawn box sits at the API's pixel
+ *    box, inside the same transform as the photo; "Skip story" lands on the next section (focus too); a returning
+ *    visitor gets the folded story and no photo request; "Replay story" opens it. */
 import { chromium, type Browser, type BrowserContext, type Page } from 'playwright'
 import { mkdirSync } from 'node:fs'
 
 const APP = process.env.APP_URL ?? 'https://localhost:5173/'
-const OUT = '../docs/screenshots/landing-v3'
+const OUT = process.env.OUT ?? '../docs/screenshots/landing-v3'
 mkdirSync(OUT, { recursive: true })
 const SIZES = { d1366: { width: 1366, height: 768 }, d1920: { width: 1920, height: 1080 }, p390: { width: 390, height: 844 } } as const
 type Size = keyof typeof SIZES
@@ -252,6 +255,53 @@ async function story() {
   await ph.context().close()
 }
 
+// ------------------------------------------------------------------------------------------------ D79 story pool
+async function pool() {
+  for (const size of ['d1366', 'p390'] as Size[]) {
+    const page = await open(size, 'night', 'en')
+    const ids: string[] = []
+    for (let k = 0; k < 4; k++) {
+      if (k) { await page.reload(); await page.locator('[data-landing]').waitFor(); await page.waitForTimeout(1200) }
+      const id = await page.locator('#how').getAttribute('data-candidate')
+      if (!id) { problems.push(`pool ${size}: no candidate`); break }
+      if (ids.at(-1) === id) problems.push(`pool ${size}: reload ${k} showed ${id} again`)
+      ids.push(id)
+      // every box is drawn inside the photo's own 640×640 frame (one transform for the photo and its boxes)
+      const drawn = await page.evaluate(() => Array.from(document.querySelectorAll('[data-box] > rect')).map((r) => ({
+        x: +r.getAttribute('x')!, y: +r.getAttribute('y')!, same: r.closest('[data-photo-frame]') !== null })))
+      if (!drawn.length || drawn.some((d) => !d.same)) problems.push(`pool ${size}: boxes not inside the photo's frame (${id})`)
+    }
+    console.log(`  ${size} reloads: ${ids.join(' → ')}`)
+    // Skip story: from step 3 straight to the next section
+    await toStep(page, 2)
+    await page.waitForTimeout(500)
+    await page.locator('.lp-skip').first().click()
+    await page.waitForTimeout(1500)
+    const at = await page.$eval('#org', (e) => Math.round(e.getBoundingClientRect().top))
+    const focus = await page.evaluate(() => document.activeElement?.id)
+    console.log(`  ${size} Skip story → #org at ${at} px, focus #${focus}`)
+    if (Math.abs(at - 64) > 4 || focus !== 'org') problems.push(`pool ${size}: Skip story landed at ${at} px, focus ${focus}`)
+    // a returning visitor: folded, no photo asked; Replay opens it
+    const asked: string[] = []
+    page.on('request', (r) => { if (r.url().includes('story/photo')) asked.push(r.url()) })
+    await page.reload(); await page.locator('[data-landing]').waitFor(); await page.waitForTimeout(1500)
+    await page.locator('#how').evaluate((e) => e.scrollIntoView({ block: 'start', behavior: 'instant' as ScrollBehavior }))
+    await page.waitForTimeout(800)
+    const folded = await page.locator('#how').getAttribute('data-folded')
+    console.log(`  ${size} returning visitor: folded ${folded}, photo requests ${asked.length}`)
+    if (folded !== 'true' || asked.length) problems.push(`pool ${size}: returning visitor folded=${folded}, photo requests ${asked.length}`)
+    await probe(page, `pool ${size} folded`)
+    await page.screenshot({ path: `${OUT}/story_folded_${size}_night_en.png` })
+    await page.getByRole('button', { name: 'Replay story' }).click()
+    await page.waitForTimeout(900)
+    if (await page.locator('#how').getAttribute('data-folded') !== 'false' || !(await page.locator('.lp-track').isVisible()))
+      problems.push(`pool ${size}: Replay story did not open the story`)
+    const screens = await page.$eval('.lp-track', (e) => (e as HTMLElement).offsetHeight / innerHeight)
+    console.log(`  ${size} story length: ${screens.toFixed(2)} screens`)
+    await page.context().close()
+  }
+}
+
 // ------------------------------------------------------------------------------------------------ hero tabs + lightbox
 const selected = (page: Page) => page.locator('[role="tab"][aria-selected="true"]').textContent()
 async function tabs() {
@@ -454,6 +504,7 @@ async function main() {
     if (want('tabs')) { console.log('tabs'); await tabs() }
     if (want('demo')) { console.log('demo'); await demo() }
     if (want('photo')) { console.log('photo'); await photo() }
+    if (want('pool')) { console.log('pool'); await pool() }
   } finally {
     await browser.close()
   }

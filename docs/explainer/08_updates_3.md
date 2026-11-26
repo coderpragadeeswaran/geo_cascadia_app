@@ -2190,4 +2190,90 @@ Amazon Nova $0. EC2 $0.
 
 ---
 
+## 26 Nov 2026 · D79 — The landing story's photo pool (clean views, boxes that line up, a new building per visit); never trapped in the story
+
+**What.** (1) "Follow one real building" no longer shows one fixed building: each visit picks one APPROVED candidate of a
+curated pool at random (never the one this browser saw last), each a clean Street View view of a Ward 29 building with
+2–3 confident boxes — the building, a shop sign with its OCR text, a pole / streetlight. (2) Steps 4–6 follow that
+building's real chain: its real register result (not in it / differs and what / matches), its real work order and field
+visit when it has them, otherwise steps 5–6 are labelled **Example flow** (on the picture, on the work-order card, on
+the phone and in the step text). (3) A temporary review page on this laptop to approve / reject candidates. (4) The
+story can't trap anyone: **Skip story ↓** on the story, a shorter pinned stretch, and a returning visitor sees it
+folded into one row of the six steps with **Replay story**.
+
+**Why.** The D78 story building (w1252506220, WO-N-0012) was the only not-in-register order with a field visit, but its
+best photo is a wall: its "this building" box was the real detection, 0.37 confident, filling x 248→640, y 44→635 of the
+photo — it looked like a box that didn't match the picture. None of the 14 Ward 29 buildings with a real work order has
+a clean view (each is cut off at the photo edge, tiny, under 0.6 confident, or has no box), so a good story needs other
+buildings, and an honest one must say when steps 5–6 are only an example.
+
+**How.**
+- `tools/build_story_pool.py` → `data/landing/story_pool.json` (committed; no image, no URL). From the stored run files
+  only: every building's evidence view as the app shows it (`evidence.evidence`, so the same planned 640×640 view and
+  the same boxes); kept when the building box is ≥ 0.6 confident, 4–50 % of the photo and not touching the photo's side
+  or top, and the view also has a readable sign box (≥ 0.5, ≥ 40×14 px, three letters in a row, OCR text) and/or a
+  pole / streetlight box (≥ 0.5, ≥ 70 px tall). Only those 2–3 boxes are drawn. Google must still serve the panorama:
+  the free metadata check (the app's 30-day cache, D60) dropped **16 retired panoramas**; a D61 verified re-issue of the
+  same image would count. Each candidate also stores the frame's window (`crop.wide` = the 640×480 band of a 4:3 frame,
+  `crop.square` = the 480×480 square of a phone) placed round its boxes. Re-running keeps the approved flags; approved
+  candidates always stay in the file.
+- **Why the boxes line up:** the photo is requested at exactly the view the detector ran on (same pano, heading, pitch,
+  fov 90, 640×640 — the pipeline's own `streetview.image` parameters), and the photo and its boxes are drawn in that
+  photo's own pixels under ONE SVG transform (`data-photo-frame`); only the window moves. A test checks every pool box
+  against `detections.json` of that view (±0.06 px).
+- `GET /public/showcase/story?not=<id>` (no-store): a random approved candidate other than `not` (when there is another)
+  + the hero's zones and orders (cached 5 min as before; the hero's Field screen still ticks the first confirmed
+  not-in-register order, WO-N-0012). A candidate's public story (cached 5 min): id, building, street, position,
+  outline, its 2–3 boxes, the windows, `register {status, differs}` (no register fields), `order` (the building's real
+  work order, else null), `example` (true unless a real field visit exists), `route` (the order's zone / ward, else the
+  building's real placement, D73). No panorama id, no names.
+- `POST /public/showcase/story/photo {id}`: an approved candidate's live Google URL, counted exactly as in D78 (300 a
+  day with the demo, 40 a day per visitor address, nothing stored, no-store); an unknown or unapproved id →
+  `{"url": null}` and nothing counted.
+- Review: `https://localhost:5173/story-review` (a lazy page opened before the app; `web/src/pages/StoryReview.tsx`).
+  `GET /local/story-pool` and `PUT /local/story-pool/{id} {approved}` answer only a loopback address (the phone or a
+  tunnel get 403; a `cf-connecting-ip` header too). The page draws each candidate's live photo (only when its card is
+  on screen; fetch no-store → blob, like the landing page) with its boxes and both frame windows (long dashes laptop,
+  short dashes phone), the register result, the route and whether steps 5–6 are real; Approve / Reject writes only the
+  `approved` flag. Not counted under the landing caps (the owner's own check).
+- Browser memory (`localStorage`, every access in try/catch): `gc.story.last` (the candidate shown, sent as `?not=`),
+  `gc.story.seen` (set by Skip or by scrolling to the story's end → folded on the next visit). A folded story asks for
+  no photo.
+- Story length: 36 svh per step on a phone, 40 svh on a laptop (was 56 / 64): the whole story is ≈ 3.1 / 3.3 screens.
+  Skip scrolls to the next section (`#org`) and moves the focus there. Rail, step jump, ↑ ↓, the phone's step bar and
+  reduced motion unchanged.
+
+**Numbers.** 37 views passed the box rules → 24 after the retired-panorama check → 20 kept in the file; **8 approved**
+after looking at every photo (Sathy Main Road block with its sign and pole, the SBI ATM building, S.M. Motors, Hitech
+Gears — the one not in the register —, Chitra Tex with its Tamil sign read right, Happy Bikes, a streetlight view, a
+house with its pole); rejected for a wall, a van, a car, trees or a pole in front, garbled sign text, a duplicate view
+or a 50 % pole. All 8 have steps 5–6 as **Example flow** (none has a work order); all are placed in North zone · Ward 29.
+
+**Limits.** Walls, vehicles and trees are not detector classes: "clean" is judged by eye on the review page, not by the
+tool. OCR text is shown as read (e.g. "TONOTA", "CHRU"): real, sometimes imperfect. The review page is temporary
+(remove `StoryReview.tsx`, its two routes and auth rules when the pool is settled). The "last" candidate is per browser;
+a private window starts fresh.
+
+**Files.** New: `tools/build_story_pool.py`, `data/landing/story_pool.json`, `web/src/pages/StoryReview.tsx`,
+`backend/tests/test_d79_story_pool.py`. Changed: `backend/app/showcase.py`, `backend/app/auth.py` (two loopback-only
+routes), `web/src/pages/landing/{Story.tsx,data.ts,strings.ts,landing.css,MiniScreens.tsx}`, `web/src/main.tsx`,
+`web/scripts/landing-v3-checks.ts` (+ `pool`, `OUT=`), `backend/tests/test_d77_landing_v2.py`,
+`backend/tests/test_d78_landing_v3.py`. Docs: this entry, DECISIONS D79, MANUAL_CHECK_UPDATES_3 section Q (P4, P5, P7
+point to it), `docs/landing_tamil_strings.md`.
+
+**Checks (26 Nov, test copy).** `test_d79_story_pool.py` (5) + `test_d78` (5) + `test_d77` (5): 15 passed;
+`test_d69_roles.py -k every_route` passed; `tsc -b` clean. Production build + `landing-v3-checks.ts` (all sections,
+screenshots to a scratch folder, not the repo): **No problems found** — wheel 1→6, keyboard, touch, tabs, 8/8 demos,
+photo no-store / fetch / blob / 0 Cache Storage entries, and the new `pool` section: 4 reloads never repeated the
+previous candidate (1366: w1252504509-75 → w1251626159-341 → w1252505489-325 → w1252505260-21), Skip story → `#org` at
+64 px with focus, a returning visitor folded with 0 photo requests, Replay opens it; story 3.32 screens (1366 × 768) /
+3.08 (390 × 844). The boxes of the candidates were checked on the live photo by eye at 1366 and 390 (exact).
+
+**Cost.** Google Street View Static: each story view that reaches the photo = 1 image ≈ $0.007 list (capped at 300 a
+day with the demo ≈ $2.10 list a day); a returning visitor's folded story = 0. Review page ≈ $0.007 per card shown
+(20 cards ≈ $0.14). Metadata checks free. This change's runs: ≈ 85 Static images (≈ $0.60 list; the first review run's
+13 retired panoramas answered 404, not billed). Amazon Nova $0. EC2 $0.
+
+---
+
 [← 07 Updates, part 2](07_updates_2.md) · [Start here](00_START_HERE.md) · [09 Plain words](09_plain_words_updates.md) →

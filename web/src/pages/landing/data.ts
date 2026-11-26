@@ -12,14 +12,26 @@ export interface Showcase {
   numbers: { key: string; label: string; value: number }[]
   drawing: { outline: number[][][]; streets: number[][][]; buildings: { s: 'n' | 'd' | 'm'; p: number[][] }[]; dark: number[][][] }
 }
+/** D79: one candidate of the story pool. Every box is the detector's own, in pixels of the 640×640 view it ran on
+ *  (the same view the photo is loaded at). `crop` = the top-left corner of the window the frame shows: `wide` the
+ *  640×480 band (4:3 frame), `square` the 480×480 square (phone). */
+export interface StoryBox { role: 'building' | 'sign' | 'pole' | 'streetlight'; cls: string; target: boolean; conf: number
+  box: [number, number, number, number]; text?: string }
+export interface StoryOrder { number: string; kind: string; zone: string | null; ward: number | null; department: string
+  created: string | null; assigned: string | null; visited: string | null; result: string | null; photo: boolean }
+export interface StoryItem {
+  id: string; building: string; street: string; lat: number; lon: number; footprint: number[][]; match_status: string
+  boxes: StoryBox[]; crop: { wide: [number, number]; square: [number, number] }
+  register: { status: string; differs: string[] }
+  /** the building's REAL work order, or null; example = steps 5–6 are labelled "Example flow" (no real visit) */
+  order: StoryOrder | null; example: boolean
+  /** where the building is really placed (its order's zone / ward, else the ward boundaries) */
+  route: { zone: string | null; ward: number | null }
+  date?: string | null
+}
 export interface Story {
   offline: boolean; area: string; assets: number
-  story: null | {
-    building: string; street: string; lat: number; lon: number; footprint: number[][]; match_status: string
-    boxes: { cls: string; target: boolean; box: [number, number, number, number] }[]
-    order: { number: string; zone: string | null; ward: number | null; department: string; created: string | null
-      assigned: string | null; visited: string | null; result: string; photo: boolean }
-  }
+  story: null | StoryItem
   org: null | { corporation: string; city: string; zones: string[]; wards: number | null
     /** D78: each zone's outline (lon/lat rings, simplified) and the pilot's zone */
     shapes?: { name: string; rings: number[][][] }[]; pilot_zone?: string | null }
@@ -34,18 +46,55 @@ export interface Order {
 
 export const useShowcase = () =>
   useQuery({ queryKey: ['showcase'], queryFn: () => api<Showcase>('/public/showcase'), staleTime: 5 * 60_000, retry: 1 })
-export const useStory = () =>
-  useQuery({ queryKey: ['showcase-story'], queryFn: () => api<Story>('/public/showcase/story'), staleTime: 5 * 60_000, retry: 1 })
+/** D79: browser memory for the story (wrapped: private mode / blocked storage just forgets) */
+const LAST = 'gc.story.last', SEEN = 'gc.story.seen'
+const get = (k: string) => { try { return localStorage.getItem(k) } catch { return null } }
+const set = (k: string, v: string) => { try { localStorage.setItem(k, v) } catch { /* not kept */ } }
+export const storyMemory = {
+  last: () => get(LAST), setLast: (id: string) => set(LAST, id),
+  seen: () => get(SEEN) === '1', setSeen: () => set(SEEN, '1'),
+}
 
-/** D78: the story building's live Street View photo. Asked once per page view, only when the story is near (each answer
- *  is one counted Street View image, backend/app/showcase.py). The answer is a Google URL the browser loads directly;
- *  the image is never kept by the app (the service worker never touches another site, sw/policy.js). url null = keep
- *  the drawing (cap reached, Google refused, offline) — no error is shown. */
-export const useStoryPhoto = (enabled: boolean) =>
+/** D79: a random approved story candidate per page view, not the one this browser saw last (?not=) */
+export const useStory = () =>
   useQuery({
-    queryKey: ['showcase-story-photo'], enabled, staleTime: Infinity, gcTime: Infinity, retry: false,
-    queryFn: () => api<{ url: string | null; capped: string | null }>('/public/showcase/story/photo', { method: 'POST' }),
+    queryKey: ['showcase-story'], staleTime: 5 * 60_000, retry: 1,
+    queryFn: async () => {
+      const last = storyMemory.last()
+      const d = await api<Story>(`/public/showcase/story${last ? `?not=${encodeURIComponent(last)}` : ''}`, { cache: 'no-store' })
+      if (d.story) storyMemory.setLast(d.story.id)
+      return d
+    },
   })
+
+/** D78 → D79: the story candidate's live Street View photo. Asked once per page view, only when the story is near (each
+ *  answer is one counted Street View image, backend/app/showcase.py). The answer is a Google URL the browser loads
+ *  directly; the image is never kept by the app (the service worker never touches another site, sw/policy.js). url null
+ *  = keep the drawing (cap reached, Google refused, offline) — no error is shown. */
+export const useStoryPhoto = (id: string | null) =>
+  useQuery({
+    queryKey: ['showcase-story-photo', id], enabled: !!id, staleTime: Infinity, gcTime: Infinity, retry: false,
+    queryFn: () => api<{ url: string | null; capped: string | null }>('/public/showcase/story/photo', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id }) }),
+  })
+
+/** D78: the photo is read with fetch(…, { cache: 'no-store' }) — the browser's HTTP cache does not keep it (Google
+ *  answers "max-age=86400", which an <img> would honour), the service worker never sees another site, nothing goes to
+ *  disk — and shown from an in-memory blob URL that is revoked when the story leaves the page. null until it has
+ *  arrived, and for good when Google refuses (404 for a retired panorama, a refused key, no network): the drawing stays. */
+export function useLivePhoto(url: string | null) {
+  const [src, setSrc] = useState<string | null>(null)
+  useEffect(() => {
+    if (!url) return
+    const ac = new AbortController()
+    let made: string | null = null
+    fetch(url, { cache: 'no-store', mode: 'cors', credentials: 'omit', referrerPolicy: 'strict-origin-when-cross-origin', signal: ac.signal })
+      .then((r) => (r.ok && (r.headers.get('content-type') ?? '').startsWith('image/') ? r.blob() : null))
+      .then((b) => { if (b && !ac.signal.aborted) { made = URL.createObjectURL(b); setSrc(made) } })
+      .catch(() => undefined)
+    return () => { ac.abort(); if (made) URL.revokeObjectURL(made); setSrc(null) }
+  }, [url])
+  return src
+}
 
 export const num = (sc: Showcase | undefined, key: string) => sc?.numbers.find((n) => n.key === key)?.value
 

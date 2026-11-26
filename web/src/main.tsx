@@ -1,6 +1,6 @@
 import './design/fonts'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { StrictMode } from 'react'
+import { lazy, StrictMode, Suspense } from 'react'
 import { createRoot } from 'react-dom/client'
 import App from './App'
 import { AppBanners } from './components/AppBanners'
@@ -23,6 +23,10 @@ window.addEventListener('vite:preloadError', (e) => {
 })
 setTimeout(() => { try { sessionStorage.removeItem('gc.reloaded') } catch { /* private mode */ } }, 15_000)   // one reload per failure, never a loop
 
+// D79 (temporary, this laptop only): the landing story's pool review page (the API refuses any other address)
+const StoryReview = lazy(() => import('./pages/StoryReview'))
+const reviewing = location.pathname === '/story-review'
+
 const queryClient = new QueryClient({
   defaultOptions: { queries: { refetchOnWindowFocus: false, retry: 1 } },
 })
@@ -30,8 +34,7 @@ const queryClient = new QueryClient({
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <QueryClientProvider client={queryClient}>
-      <AppBanners />
-      <App />
+      {reviewing ? <Suspense fallback={null}><StoryReview /></Suspense> : <><AppBanners /><App /></>}
     </QueryClientProvider>
   </StrictMode>,
 )

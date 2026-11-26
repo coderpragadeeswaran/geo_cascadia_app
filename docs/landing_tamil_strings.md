@@ -144,15 +144,25 @@ work order = பணி ஆணை · property register = சொத்துவர
 |---|---|---|---|
 | `story.eyebrow` | How it works | எப்படி வேலை செய்கிறது | |
 | `story.title` | Follow one real building | ஒரு உண்மையான கட்டடத்தின் பயணம் | |
-| `story.intro` | Building {id} of the pilot — from a street photo to a closed work order. Scroll to move through the six steps. | பைலட்டின் கட்டடம் {id} — தெருப் படத்திலிருந்து முடிக்கப்பட்ட பணி ஆணை வரை. ஆறு படிகளையும் பார்க்க கீழே செல்லுங்கள். | |
+| `story.intro` | Building {id} on {street} — from a street photo to the register check and what happens next. Scroll through the six steps, or skip them. | கட்டடம் {id} ({street}) — தெருப் படத்திலிருந்து பதிவேட்டுச் சரிபார்ப்பு வரை, அதன் பின் நடப்பது வரை. ஆறு படிகளையும் கீழே சென்று பாருங்கள், அல்லது தவிர்க்கலாம். | |
 | `story.introNoData` | One building from the pilot — from a street photo to a closed work order. | பைலட்டிலிருந்து ஒரு கட்டடம் — தெருப் படத்திலிருந்து முடிக்கப்பட்ட பணி ஆணை வரை. | |
 | `story.steps` | The six steps | ஆறு படிகள் | |
 | `story.done` | done | முடிந்தது | |
+| `story.skip` | Skip story | கதையைத் தவிர் | |
+| `story.skipLabel` | Skip the story and go to the next section | கதையைத் தவிர்த்து அடுத்த பகுதிக்குச் செல் | |
+| `story.replay` | Replay story | கதையை மீண்டும் காண் | |
+| `story.seenNote` | You have seen this story. The six steps: | இந்தக் கதையை ஏற்கெனவே பார்த்துள்ளீர்கள். ஆறு படிகள்: | |
 
 ## Story steps
 
 | Key | English | தமிழ் | Correction |
 |---|---|---|---|
+| `s1.s` | Photo | படம் | |
+| `s2.s` | Boxes | கட்டம் | |
+| `s3.s` | Pin | குறி | |
+| `s4.s` | Register | பதிவேடு | |
+| `s5.s` | Order | பணி ஆணை | |
+| `s6.s` | Verified | சரிபார்ப்பு | |
 | `s1.t` | A street photo | தெருப் படம் | |
 | `s1.d` | Street View photos already cover every street. No survey van, no new hardware. | எல்லாத் தெருக்களிலும் Street View படங்கள் ஏற்கெனவே உள்ளன. சர்வே வண்டியோ புதிய கருவியோ தேவையில்லை. | |
 | `s2.t` | Boxes on what matters | முக்கியமானவற்றுக்குக் கட்டம் | |
@@ -161,10 +171,14 @@ work order = பணி ஆணை · property register = சொத்துவர
 | `s3.d` | The cameras that saw it place it on the city’s own building map. | அதைப் படம் பிடித்த கேமராக்களைக் கொண்டு, நகரக் கட்டட வரைபடத்தில் அதன் இடம் குறிக்கப்படுகிறது. | |
 | `s4.t` | Checked against the register | பதிவேட்டுடன் சரிபார்ப்பு | |
 | `s4.d` | Compared with the property register. This one is not in it. | சொத்துவரிப் பதிவேட்டுடன் ஒப்பிடப்படுகிறது. இந்தக் கட்டடம் அதில் இல்லை. | |
+| `s4.d.discrepancy` | Compared with the property register. This one is in it, but something differs. | சொத்துவரிப் பதிவேட்டுடன் ஒப்பிடப்படுகிறது. இந்தக் கட்டடம் அதில் உள்ளது, ஆனால் ஒரு விவரம் வேறுபடுகிறது. | |
+| `s4.d.matched` | Compared with the property register. This one matches it — nothing to fix. | சொத்துவரிப் பதிவேட்டுடன் ஒப்பிடப்படுகிறது. இந்தக் கட்டடம் பதிவுடன் பொருந்துகிறது — சரிசெய்ய எதுவும் இல்லை. | |
 | `s5.t` | Work goes to the right zone | உரிய மண்டலத்துக்குப் பணி | |
 | `s5.d` | A work order is raised and routed to its zone and ward. | பணி ஆணை உருவாகி, அதன் மண்டலத்துக்கும் வார்டுக்கும் தானாகச் செல்கிறது. | |
 | `s6.t` | Verified on site | நேரில் சரிபார்க்கப்பட்டது | |
 | `s6.d` | A field officer visits, takes a photo and closes it. | களப் பணியாளர் நேரில் சென்று, படம் எடுத்து, பணியை முடிக்கிறார். | |
+| `s5.d.ex` | Example flow — no real work order for this building. When a building is not in the register or differs, an order is raised and routed to its zone and ward. | உதாரண நடைமுறை — இந்தக் கட்டடத்துக்கு உண்மையான பணி ஆணை இல்லை. பதிவேட்டில் இல்லாத அல்லது வேறுபடும் கட்டடத்துக்குப் பணி ஆணை உருவாகி, அதன் மண்டலம், வார்டுக்குச் செல்கிறது. | |
+| `s6.d.ex` | Example flow — no real site visit for this building. A field officer visits, takes a photo and closes the order. | உதாரண நடைமுறை — இந்தக் கட்டடத்துக்கு உண்மையான நேரடி ஆய்வு இல்லை. களப் பணியாளர் நேரில் சென்று, படம் எடுத்து, பணியை முடிக்கிறார். | |
 
 ## Story pictures
 
@@ -188,6 +202,27 @@ work order = பணி ஆணை · property register = சொத்துவர
 | `v.verified` | Verified | சரிபார்க்கப்பட்டது | |
 | `v.visit` | Site visit · photo taken | நேரில் ஆய்வு · படம் எடுக்கப்பட்டது | |
 | `v.step` | Step {n} of 6 | படி {n} / 6 | |
+| `v.sign` | Shop sign | கடைப் பலகை | |
+| `v.signText` | Shop sign “{text}” | கடைப் பலகை “{text}” | |
+| `v.pole` | Pole | கம்பம் | |
+| `v.light` | Streetlight | தெருவிளக்கு | |
+| `v.found` | Found: {list} | கண்டறிந்தவை: {list} | |
+| `v.sure` | {what} {pct}% sure | {what} {pct}% உறுதி | |
+| `v.differs` | Differs from register | பதிவிலிருந்து வேறுபடுகிறது | |
+| `v.matches` | Matches register | பதிவுடன் பொருந்துகிறது | |
+| `v.diff.extra_floor` | More floors than recorded | பதிவை விடக் கூடுதல் தளம் | |
+| `v.diff.use_change` | Used differently than recorded | பதிவில் உள்ள பயன்பாடு வேறு | |
+| `v.diff.area_understated` | Bigger than recorded | பதிவை விடப் பெரியது | |
+| `v.diff.location_shift` | Map pin in a different place | வரைபடக் குறி வேறு இடத்தில் | |
+| `v.example` | Example flow | உதாரண நடைமுறை | |
+| `v.exampleNote` | Example flow — not real data for this building | உதாரண நடைமுறை — இந்தக் கட்டடத்தின் உண்மைத் தரவு அல்ல | |
+| `v.woExample` | Work order (example) | பணி ஆணை (உதாரணம்) | |
+| `v.woNone` | None raised for this building | இந்தக் கட்டடத்துக்கு உருவாக்கப்படவில்லை | |
+| `v.wouldGo` | would go to {where} | {where} செல்லும் | |
+| `v.visitEx` | Example: site visit · photo | உதாரணம்: நேரடி ஆய்வு · படம் | |
+| `v.result.not_found` | Not found on site | நேரில் காணப்படவில்லை | |
+| `v.result.unsure` | Unsure on site | நேரில் உறுதியாகவில்லை | |
+| `v.notVisited` | Not visited yet | இன்னும் ஆய்வு செய்யப்படவில்லை | |
 
 ## City → Zone → Ward → Field
 
@@ -268,4 +303,4 @@ work order = பணி ஆணை · property register = சொத்துவர
 | `f.top` | Back to top | மேலே செல்ல | |
 
 
-159 strings.
+194 strings.

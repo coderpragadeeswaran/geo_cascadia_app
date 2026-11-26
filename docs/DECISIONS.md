@@ -2888,3 +2888,21 @@ Details, numbers, limits and files: explainer 08, D77 entry.
   every section, a slim scroll-progress bar, section links with the current one lit, a scroll cue.
 
 Details, numbers, limits and files: explainer 08, D78 entry.
+
+## 2026-11-26 — the landing story's photo pool (branch landing-v2, test copy)
+
+### D79. A curated pool of clean story views, a new one per visit; real chain or "Example flow"; never trapped in the story
+- The story building is a random APPROVED candidate of `data/landing/story_pool.json` (tools/build_story_pool.py, from
+  the stored run files only: no new analysis, no image stored), never the one this browser saw last (`?not=`).
+- A candidate = one building's own evidence view (the planned 640×640 view the detector ran on) with 2–3 confident,
+  uncut boxes (building ≥ 0.6, sign with OCR text ≥ 0.5, pole / streetlight ≥ 0.5), in a panorama Google still serves.
+  Photo and boxes share one transform in the photo's own pixels, so they line up; a test checks each box against
+  detections.json.
+- Steps 4–6: the building's real register result; its real work order / field visit when it has one, else "Example
+  flow" on the picture, the cards and the text (none of the 14 Ward 29 buildings with a work order has a clean view).
+- Approval by eye on a temporary laptop-only page (`/story-review`; the API refuses non-loopback addresses); 20
+  candidates, 8 approved. Photo caps and "nothing stored" unchanged (D78).
+- "Skip story ↓", a shorter pinned stretch (36 / 40 svh a step), and a returning visitor gets the story folded into one
+  row of the six steps with "Replay story" (browser storage, try/catch).
+
+Details, numbers, limits and files: explainer 08, D79 entry.

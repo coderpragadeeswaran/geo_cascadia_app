@@ -475,10 +475,10 @@ Open `https://localhost:5173` signed out (laptop) and `https://10.171.166.146:51
 | P1 | Look at the top of the page, then scroll slowly to the bottom | A thin orange bar under the top bar grows with the scroll; on a wide screen the links **How it works · Zones & wards · Features · Pilot** sit in the top bar and the one on screen is underlined | |
 | P2 | Click **How it works** in the top bar (or "Scroll to see how it works" under the hero text) | The page glides to the story | |
 | P3 | Scroll into the story with the mouse wheel / touchpad | The screen stays pinned; left: all six steps (**A street photo · Boxes on what matters · A pin on your map · Checked against the register · Work goes to the right zone · Verified on site**) joined by a line that fills as you scroll; the current one big and bright with its text, done ones ticked, next ones dimmed but readable; right: **Step 1 of 6** and a thin bar | |
-| P4 | Step 1 (laptop URL; on the phone URL only once `https://10.171.166.146:5173/*` is allowed on the browser key) | The **real Street View photo** of building w1252506220 (4th Street, Tatabad / Vinobaji Street) with "The real Street View photo" and **Imagery © Google**; an orange line sweeps across once | |
-| P5 | Step 2 | The real boxes draw on the photo: **This building** (orange) and two white **Building** boxes | |
+| P4 | (Replaced by section **Q**, D79: the story now shows a random building of the pool.) Step 1 (laptop URL; on the phone URL only once `https://10.171.166.146:5173/*` is allowed on the browser key) | The **real Street View photo** of building w1252506220 (4th Street, Tatabad / Vinobaji Street) with "The real Street View photo" and **Imagery © Google**; an orange line sweeps across once | |
+| P5 | (Replaced by **Q1**, D79) Step 2 | The real boxes draw on the photo: **This building** (orange) and two white **Building** boxes | |
 | P6 | Step 3 | The photo shrinks to the bottom-left corner (still "© Google"); our map of the street appears and a pin drops on the building | |
-| P7 | Steps 4, 5, 6 | 4: "Property register · Not in register · Synthetic register (demo)", the building turns pink; 5: **WO-N-0012** flies to **North zone · Ward 29**, the register card steps back; 6: the phone says **Verified · Site visit · photo taken · 16 Oct 2026**, the work order steps back | |
+| P7 | (Replaced by **Q4–Q5**, D79) Steps 4, 5, 6 | 4: "Property register · Not in register · Synthetic register (demo)", the building turns pink; 5: **WO-N-0012** flies to **North zone · Ward 29**, the register card steps back; 6: the phone says **Verified · Site visit · photo taken · 16 Oct 2026**, the work order steps back | |
 | P8 | Click **Checked against the register** in the left list; then press ↓ | The page scrolls to step 4; ↓ moves to step 5 | |
 | P9 | Reload, don't click anything, press **PageDown** / **Space** a few times | The page scrolls from the first key press; inside the story the steps change | |
 | P10 | Phone: scroll the story with your finger | A row of six numbered dots replaces the list (the line fills, done dots ticked); the current step's words sit under the picture; tapping dot **6** jumps to Verified | |
@@ -501,6 +501,36 @@ Cost of this section: about 4–6 Street View Static images (P4–P11 and a few 
 the demo's 300-a-day cap) + 3–4 map loads from the demos (≈ $0.03 list). Amazon Nova $0, EC2 $0.
 
 ---
+
+## Q. The landing story's photo pool; Skip story; the folded story (D79, 26 Nov)
+
+Open `https://localhost:5173` signed out in a **fresh browser profile** (or DevTools → Application → Local storage →
+clear `gc.story.last` / `gc.story.seen`). Production build (`npm run preview:https`) + API on 8000. The 8 approved
+candidates: w1252505489-325, w1252505120-75, w1247744907-100, w1252504509-75, w1252503923-75, w1251626159-341,
+w1236978271-130, w1252505260-21 (the `data-candidate` of `<section id="how">` in DevTools shows which one you got).
+
+| # | Do | Expected | Result |
+|---|---|---|---|
+| Q1 | Scroll to **How it works**, step 1 then step 2 | The real Street View photo (Imagery © Google) of one Ward 29 building, then 2–3 boxes drawn **exactly on** the building ("This building", orange), a shop sign ("Shop sign “…”" with the text read from it) and/or a pole / streetlight; no box covers half the picture | |
+| Q2 | Read the rail's step 2 line | "Found: This building NN% · Shop sign “…” NN% · Pole NN%" | |
+| Q3 | Reload 4 times, each time checking step 2 | A different building each time it changes; never the same one twice in a row | |
+| Q4 | Step 4 | The building's real register result: **Not in register** (Hitech Gears, w1252503923-75), or **Matches register** for the others; "Synthetic register (demo)" | |
+| Q5 | Steps 5 and 6 | "Work order (example) · None raised for this building · would go to North zone · Ward 29", an **Example flow** chip on the picture (laptop), the phone with **Example flow** and a dashed tick; the step text starts "Example flow — no real …" | |
+| Q6 | At step 3 click **Skip story ↓** (next to "Step 3 of 6") | The page jumps to "Built for how a corporation works"; Tab moves on from there | |
+| Q7 | Scroll the whole story with the mouse wheel | About three screens from step 1 to 6 (shorter than before); scrolling on past it is smooth | |
+| Q8 | Reload | **How it works** is folded: "You have seen this story. The six steps:" with the six step names in one row and **Replay story**; DevTools → Network: no `story/photo` request | |
+| Q9 | Click **Replay story** | The story opens at step 1 and works as before | |
+| Q10 | Phone (`https://10.171.166.146:5173`): Q6, Q8, Q9 | Same; folded row reads "Photo › Boxes › Pin › Register › Order › Verified" | |
+| Q11 | Laptop only: open `https://localhost:5173/story-review` | "Story pool review": 20 cards, **8 approved of 20**; each card the live photo with its boxes and two dashed windows (long dashes = laptop frame, short = phone), the register result, "Steps 5–6: Example flow (no real work order)" | |
+| Q12 | On the review page click **Reject** on one approved card, reload the landing page a few times, then **Approve** it again | "7 approved of 20"; that building never appears on the landing page while rejected; back to 8 | |
+| Q13 | Phone: open `https://10.171.166.146:5173/story-review` | The page says the story review is only open on this laptop (403); nothing changes | |
+| Q14 | **தமிழ்**, story steps 2, 4, 5 | Tamil labels: "இந்தக் கட்டடம்", "கடைப் பலகை “…”", "பதிவுடன் பொருந்துகிறது", "பணி ஆணை (உதாரணம்)", "உதாரண நடைமுறை" | |
+
+Cost of this section: about 8–12 Street View Static images on the landing page (≈ $0.007 list each, counted under the
+300-a-day cap) + up to 20 on the review page (≈ $0.14 list, not counted under the caps). Amazon Nova $0, EC2 $0.
+
+---
+
 
 ## H. Not visible in the app (check the docs only)
 
