@@ -25,6 +25,7 @@ import { StatusDot } from './FindingsTable'
 import { GapHow, PriorityTag } from './GapList'
 import { LampRecall } from './LampRecall'
 import { Fact, HowWeKnow } from './HowWeKnow'
+import { assetParts, buildingParts, KnowGate, KnowSummary } from './KnowSummary'
 import { PanelHead } from './Panel'
 import { ReviewerForm } from './ReviewerName'
 import { WorkOrderSection } from './WorkOrder'
@@ -163,8 +164,9 @@ function BuildingBody({ b }: { b: Building }) {
   const title = name?.quality === 'good' && name.value ? name.value : `${useLabel(use) === 'Use not known' ? 'Building' : useLabel(use)} on ${b.street}`
   // D59: the reviewer's own value, saved with the decision (never over ours); the live item first, then the record
   const fix = (detail.data?.review_item?.corrected ?? (b.review as { corrected?: Corrected | null } | null | undefined)?.corrected) ?? null
+  const [more, setMore] = useState(false)                   // officer summary: "More details" (KnowSummary)
   return (
-    <>
+    <KnowGate shown={more}>
       <PanelHead eyebrow="Building" title={title} sub={<StatusDot s={b.match_status} label={matchLabel(b.match_status, true, !!b.attributes?.use?.value)} />} />
       <Body>
         <OldImagery k={`building:${b.id}`} />
@@ -181,6 +183,7 @@ function BuildingBody({ b }: { b: Building }) {
           <Row k="Sign">{name?.value ? <>{name.value}{name.quality !== 'good' && <span className="ink3"> (hard to read, to double-check)</span>}</> : <span className="ink3">No sign read</span>}
             {fix?.name && <ReviewerSays corrected={{ name: fix.name }} />}</Row>
           {name?.google_confirmed && name.google_place_id && <Row k="Google Maps"><PlaceName id={name.google_place_id} /></Row>}
+          <KnowSummary parts={buildingParts(b, detail.data?.floor_confidence)} shown={more} onToggle={setMore} />
           <HowWeKnow summary={buildingSummary(b)} links={[{ page: 'trust', section: 'use', label: 'Use accuracy' }, { page: 'trust', section: 'floors', label: 'Floors accuracy' },
             { page: 'trust', section: 'names', label: 'Names accuracy' }, { page: 'trust', section: 'gate1', label: 'Position accuracy (Gate 1)' },
             { page: 'hood', section: 'buildings', label: 'How buildings are read' }]}>
@@ -221,7 +224,7 @@ function BuildingBody({ b }: { b: Building }) {
         <WorkOrderSection area={area} type="building" id={b.id} kinds={woKinds(b)} />
         <ReviewActions item={detail.data?.review_item ?? null} loading={detail.isPending} b={b as QBuilding} />
       </Body>
-    </>
+    </KnowGate>
   )
 }
 
@@ -230,8 +233,9 @@ function AssetBody({ a }: { a: Asset }) {
   const detail = useObjectDetail(area, 'asset', a.id)
   const reg = a.register
   const pinned = a.method === 'triangulated'
+  const [more, setMore] = useState(false)                   // officer summary: "More details" (KnowSummary)
   return (
-    <>
+    <KnowGate shown={more}>
       <PanelHead eyebrow={a.type === 'streetlight' ? 'Streetlight' : 'Pole, no lamp seen'} title={a.street ?? '—'}
         sub={<StatusDot s={ASSET_REG[reg?.status ?? '']?.status ?? null} label={assetRegLabel(reg?.status, true)} />} />
       <Body>
@@ -241,6 +245,7 @@ function AssetBody({ a }: { a: Asset }) {
           <Row k="What">{a.type === 'streetlight' ? 'A streetlight (pole with a lamp)' : 'A pole with no lamp seen'}</Row>
           <Row k="On the map">{onMapSeenIn(a.type === 'streetlight' ? 'streetlight' : 'pole', a.n_detections)}{(a.n_detections ?? 0) > 1 && <span className="ink3"> (the same {a.type === 'streetlight' ? 'streetlight' : 'pole'} in several photos, merged into one)</span>}</Row>
           <Row k="Position">{pinned ? `Pinpointed: seen from ${a.cameras_used} camera positions` : `Approximate: about ±${fmt1.format(a.uncertainty_m ?? 0)} m (${singleCameraWhere(a)})`}</Row>
+          <KnowSummary parts={assetParts(a)} shown={more} onToggle={setMore} />
           <HowWeKnow summary={assetSummary(a)} links={[{ page: 'trust', section: 'detector', label: 'Detector accuracy' }, { page: 'trust', section: 'positions', label: 'Position checks' },
             { page: 'hood', section: 'assets', label: 'How assets are located' }]}>
             <Fact k="Found by"><RouteLine route={a.route} /></Fact>
@@ -268,7 +273,7 @@ function AssetBody({ a }: { a: Asset }) {
         <WorkOrderSection area={area} type="asset" id={a.id} kinds={reg?.status === 'unrecorded_asset' ? ['asset_not_in_register'] : []} />
         <ReviewActions item={detail.data?.review_item ?? null} loading={detail.isPending} a={a as QAsset} />
       </Body>
-    </>
+    </KnowGate>
   )
 }
 

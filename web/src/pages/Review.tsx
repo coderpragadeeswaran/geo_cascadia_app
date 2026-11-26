@@ -14,9 +14,10 @@ import { ArrowLeft, Flag, ImageIcon, Keyboard, Loader2, MapPin, Undo2, UserRound
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { api, ApiError } from '@/api/client'
 import { useReviewEvents } from '@/api/p5'
-import { useEvidence, useReviewRows, type EvidenceResponse } from '@/api/queries'
-import type { ReviewRow } from '@/api/types'
+import { useEvidence, useObjectDetail, useReviewRows, type EvidenceResponse } from '@/api/queries'
+import type { Asset, Building, ReviewRow } from '@/api/types'
 import { EvidenceViews } from '@/components/EvidenceViews'
+import { assetParts, buildingParts, KnowGate, KnowSummary } from '@/components/KnowSummary'
 import { GeoMini, type MiniPoint } from '@/components/GeoMini'
 import { ObjectMini } from '@/components/ObjectMini'
 import { AnswerButtons, NoBox, QuestionBlock, ReviewerSays } from '@/components/ReviewAsk'
@@ -293,8 +294,7 @@ export default function Review() {
             <div className="t-micro">{cur.item_type === 'asset' ? 'Pole or streetlight' : 'Building'}</div>
             <h2 className="t-display mt-1" style={{ fontSize: 27 }}>{title(cur)}</h2>
             <div className="mt-4">
-              {b && <EvidenceViews kind="building" id={b.id} at={{ lat: b.lat, lng: b.lon }} target="building" maxPhoto={400} />}
-              {a && <EvidenceViews kind="asset" id={a.id} at={{ lat: a.lat, lng: a.lon }} target={a.type === 'streetlight' ? 'lamp' : 'pole'} maxPhoto={400} />}
+              {(b || a) && <ReviewEvidence key={`${cur.item_type}:${cur.ref_id}`} b={b} a={a} />}
               {!b && !a && <div className="aspect-square w-full max-w-[400px] animate-pulse rounded-[var(--ns-r-control)] bg-line" />}
             </div>
           </div>
@@ -344,6 +344,21 @@ export default function Review() {
       </aside>
       {help && <Shortcuts onClose={() => setHelp(false)} />}
     </div>
+  )
+}
+
+/** the item's evidence photo; for Head office / Zonal office also the one-line summary + "More details" (KnowSummary),
+ *  which hides the photo's "How do we know?" until opened. Others see the photo exactly as before. */
+function ReviewEvidence({ b, a }: { b?: Building; a?: Asset }) {
+  const area = useUi((s) => s.area)
+  const detail = useObjectDetail(area, b ? 'building' : null, b?.id ?? null)
+  const [more, setMore] = useState(false)
+  return (
+    <KnowGate shown={more}>
+      {b && <EvidenceViews kind="building" id={b.id} at={{ lat: b.lat, lng: b.lon }} target="building" maxPhoto={400} />}
+      {a && <EvidenceViews kind="asset" id={a.id} at={{ lat: a.lat, lng: a.lon }} target={a.type === 'streetlight' ? 'lamp' : 'pole'} maxPhoto={400} />}
+      <KnowSummary parts={b ? buildingParts(b, detail.data?.floor_confidence) : a ? assetParts(a) : []} shown={more} onToggle={setMore} className="max-w-[400px]" />
+    </KnowGate>
   )
 }
 

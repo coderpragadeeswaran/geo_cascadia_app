@@ -408,6 +408,26 @@ device → **390 × 844** (and 360 × 800 where a row says so), unless the row s
 
 ---
 
+## N. One-line summary for officers on the evidence panel (26 Nov)
+
+Restart `npm run dev` first. Ward 29. Phone rows: Chrome DevTools → toggle device → **390 × 844**.
+
+| # | Do | Expected | Result |
+|---|---|---|---|
+| N1 | Sign in as **coimbatore.commissioner**; Explore; click building **w1252504250** (Residential on 8th Street, Ganapathy) | Under "What we saw", one line: **Seen in 2 street photos · Matches the register · Floors: High confidence**; below it **More details ⌄**; no "How do we know?" button anywhere in the panel | |
+| N2 | Click **More details** | It reads **Fewer details ⌃**; a grey note "Full evidence: the “How do we know?” sections are shown again."; the "How do we know?" under What we saw is already open with the same text as before (use route, floors, frontage, position, map position, ID); the register section's "How do we know?" open too; the photo's "How do we know? (everything the detector found)" is back, closed | |
+| N3 | Click **Fewer details**; then click another building | The sections hide again; the new building starts closed | |
+| N4 | Click the streetlight **asset-0002** | **Seen in 2 street photos · Differs from the asset register · High confidence**; More details closed | |
+| N5 | Sign in as **north.zonal**; repeat N1 and N4 | Same lines as N1 and N4 | |
+| N6 | As north.zonal open **Review**; first item (Building on 8th Street, Ganapathy) | Under the photo: **Seen in 1 street photo · Not in the register** and More details; the photo's "How do we know?" hidden until More details | |
+| N7 | Phone 390 × 844, as north.zonal, open the building of N1 | The line wraps inside the panel, no sideways scroll of the line (the whole panel's left edge sits under the left rail, as before this change) | |
+| N8 | Phone 390 × 844, sign in as **north.field1**; open a job | My jobs; the photo with only the orange outline; no "How do we know?", no "More details", no technical words | |
+| N9 | Open **Trust** and **Under the Hood** as coimbatore.commissioner | Unchanged: their "How do we know?" sections show as before (no summary line) | |
+
+Cost of this section: about 4 map loads and 6 Street View photos (≈ $0.07 list). Amazon Nova $0, EC2 $0.
+
+---
+
 ## H. Not visible in the app (check the docs only)
 
 | # | Do | Expected | Result |

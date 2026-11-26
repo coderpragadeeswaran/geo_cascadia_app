@@ -1932,6 +1932,58 @@ not touched (HTTPS for the live server is prepared as files and notes only).
   `demo_photos`, `demo_photo_capped`); `/version`, `/demo/photo`, `/demo/photos/today`, `/workorders/ward-bulk`,
   `?confirm=1`; the photo is optional on `/workorders/{id}/visit`.
 
+
+## 26 Nov 2026 · (decision number to assign) — One-line summary for officers on the evidence panel; the full "How do we know?" behind "More details"
+
+**What.** Head office and Zonal office now see ONE plain line when they open a building or a pole / streetlight (Explore
+drawer) or an item on the Review page, e.g. "Seen in 2 street photos · Matches the register · Floors: High confidence"
+or "Seen in 2 street photos · Differs from the asset register · High confidence". Below it a small **More details**
+toggle (closed by default). Opening it brings back every existing "How do we know?" section exactly as before (the
+drawer's two open already expanded; the photo's "everything the detector found" stays a toggle, so the photo does not
+change by itself). Nothing was removed.
+
+**Who sees what.** Head office, Zonal office: the line + More details. Field: unchanged, no "How do we know?" and no
+technical text (their own app, `#/field`, already showed the photo in its plain mode). The offline read-only view and
+the Platform admin: unchanged. Trust, Under the Hood, dark stretches, unmapped businesses, "in the register, not
+seen": unchanged.
+
+**Why.** Officers read the panel to decide what to do; the detection detail (boxes, positions, routes, IDs) cluttered
+that. The full evidence stays one click away.
+
+**How.** `components/KnowSummary.tsx`: the line is built only from data the panel already has (photo count, register
+result, an existing confidence). `KnowGate` wraps the drawer / Review body; `HowWeKnow` reads it and stays hidden until
+More details. Outside a gate `HowWeKnow` behaves as before. Frontend only: no API, data or database change.
+
+**Confidence word (existing values only, no new thresholds).**
+- Pole / streetlight `confidence` (pipeline `geometry.py`: high = pinpointed from 2+ camera positions, medium = 2+
+  sightings from one position, low = one sighting, review = no position; the drawer already says "fairly sure /
+  somewhat sure / needs a second look"): high → High confidence, medium → Medium confidence, low and review → Needs check.
+- Building: there is no overall building confidence. The only existing one is the floor count's (backend
+  `osmref.floor_confidence`, FLOOR_RULE), so the line names it: "Floors: High / Medium / Low confidence"; floors not
+  counted → no confidence word.
+
+**Limits.**
+- A building's floor word appears when its detail call answers (usually within a second; it was slower on a flaky
+  connection during the check).
+- Explore on a phone-width screen (390 px): the drawer is wider than the screen and the left rail covers its left edge,
+  for every row, not only this line (as before this change). The line itself wraps inside the drawer.
+- No EN / Tamil switch exists in the app, so the new words are English only.
+
+**Checks (26 Nov, test copy, Ward 29).** Live, Playwright, 1366 × 768 and 390 × 844: coimbatore.commissioner and
+north.zonal, building w1252504250 (8th Street, Ganapathy) → "Seen in 2 street photos · Matches the register · Floors:
+High confidence"; streetlight asset-0002 → "Seen in 2 street photos · Differs from the asset register · High
+confidence"; Review (first item, 8th Street, Ganapathy) → "Seen in 1 street photo · Not in the register". Closed: 0
+"How do we know?" buttons; More details: 3 in the drawer (photo + two), 1 on Review; closed again: 0. No horizontal
+overflow of the line. north.field1 (phone and desktop): `#/field`, no "How do we know?", no "More details", none of
+triangulated / VLM / mAP / bearing / OCR confidence / YOLO on the page. `tsc -b` clean.
+
+**Usage.** Google Maps JS map loads: about 14; Street View Static photos: about 40 (≈ $0.38 list; not counted
+exactly). Amazon Nova $0. EC2 $0 (nothing in `tools/deploy/` was run from this copy).
+
+**Files changed.** New `web/src/components/KnowSummary.tsx`; `web/src/components/HowWeKnow.tsx` (reads the gate),
+`web/src/components/EvidenceDrawer.tsx` (building and asset bodies), `web/src/pages/Review.tsx` (`ReviewEvidence`); docs:
+this entry, `docs/MANUAL_CHECK_UPDATES_3.md` section N.
+
 ---
 
 [← 07 Updates, part 2](07_updates_2.md) · [Start here](00_START_HERE.md) · [09 Plain words](09_plain_words_updates.md) →

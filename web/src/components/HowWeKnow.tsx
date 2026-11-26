@@ -7,6 +7,7 @@ import { ChevronDown } from 'lucide-react'
 import { useState } from 'react'
 import { useCan } from '@/api/auth'
 import { cn } from '@/lib/utils'
+import { useKnowGate } from './KnowSummary'
 import { useUi, type Page } from '@/store/ui'
 
 export interface HowLink { page: Extract<Page, 'hood' | 'trust'>; section: string; label: string }
@@ -16,12 +17,15 @@ export function HowWeKnow({ children, links = [], className, label = 'How do we 
   /** controlled use (the photo's section also switches the photo to "everything the detector found") */
   open?: boolean; onOpenChange?: (open: boolean) => void
 }) {
-  const [own, setOwn] = useState(false)
+  // officer summary (KnowSummary): inside a gate the panel is hidden until "More details", then shown already open
+  const gate = useKnowGate()
+  const [own, setOwn] = useState(!!gate?.gated)
   const open = openProp ?? own
   const toggle = () => { const next = !open; if (onOpenChange) onOpenChange(next); if (openProp === undefined) setOwn(next) }
   const go = useUi((s) => s.go)
   const can = useCan()
   links = links.filter((l) => can[l.page])                  // D72: only pages this role can open (Hood / Trust: Head office)
+  if (gate?.gated && !gate.shown) return null
   return (
     <div className={cn('mt-2', className)}>
       <button onClick={(e) => { e.stopPropagation(); toggle() }} aria-expanded={open}
