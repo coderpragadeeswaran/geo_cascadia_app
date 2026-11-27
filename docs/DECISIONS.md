@@ -3081,3 +3081,62 @@ Details, numbers, limits and files: explainer 08, D85 entry.
   unchanged.
 
 Details, numbers, limits and files: explainer 08, D86 entry.
+
+## 2026-11-27 — phone view per role, Set up a city, field app in Tamil; revenue gap not built (branch gislink, batch 6)
+
+### D87. The same app on a phone for every role; a city can start without ward boundaries; field staff in Tamil
+- **Phone view per role (feature 1):** a window narrower than 640 px (`lib/usePhone.ts`) gives Head office and zonal
+  offices a phone layout (`components/phone/`): one column, big tiles, bottom sheets. Head office: Today · Approvals
+  (analysis requests to decide + escalated work) · Zones (the scorecard as swipeable cards) · Search a property (→ its
+  timeline) · Notifications · Map. Zonal office: Today · Assign work (tap an order → pick a field officer) · Flagged
+  visits (officer photo vs street photo, Approve / Send back) · Owner answers · Notifications · Map. The map on a phone
+  is a list first (Not in register / Differs) with a small SVG plan (GeoMini, no second Google map); a tap opens a bottom
+  sheet (what was seen, the register's record, its work order, View timeline). Review, Settings, Audit, Trust, System,
+  Jobs and Set up a city show "Best on a laptop 💻" with the reason; reports, GIS and Analyse are not offered on the
+  phone. Same sign-in, same `can` flags, same API; Field keeps its own app. New: `GET /owner-answers` (latest owner
+  answers in scope).
+- **Set up a city (feature 2, Head office, laptop, `#/setup`, `backend/app/citysetup.py`):** six steps with a progress
+  bar — 1 City (the outline; "Find it in OpenStreetMap" shows OSM's boundary, its km² and its overlap with the stored
+  one; Head office keeps one), 2 Boundaries (the project's own files `data/boundaries/<city>/*.kml`, then OpenCity
+  "<city>-wards-map", then OpenStreetMap admin_level 10 on request, or an uploaded GeoJSON — every set checked by
+  `geography.validate` against Gazette No. 594, preview drawn as SVG; only a passing set gets "Use these boundaries"),
+  3 Manual mode (zones by name, areas and officers by hand; automatic ward detection and auto-routing off; a setup card
+  "Boundaries: manual mode · 0 of ~100 wards mapped" + "Upload ward boundaries"), 4 Coverage (OpenStreetMap outlines vs
+  Microsoft footprints in the chosen wards or a 40 m strip along chosen streets; Street View km from free metadata calls
+  only, ≤ 60 points every 100 m), 5 Staff (form or CSV; the demo-user pattern: random password, bcrypt hash in the
+  database, clear text only in the git-ignored `data/org/demo_users.local.json`, never on screen or in the audit log),
+  6 Analyse (photos = km with Street View × the Ward 29 run's photos per km; time and cost from `planest.measured_rates`;
+  Google · Amazon Nova · EC2 separately; Start = the existing `POST /jobs`, one street at a time, cost cap and approval
+  as before). "New area" runs steps 4–6 for a city that is already set up. Using a passing set later switches the city
+  to automatic (`apply_wards`: ward shapes, zone outlines, outline = union, every analysed area placed again, open work
+  orders get their finding's ward; border / approximate findings get "confirm ward" for the zonal office as before).
+- **Deviation (said so):** a Head office account belongs to one corporation, so "pick a Tamil Nadu city" is the
+  corporation's own city; adding another corporation stays the Platform admin's "Add a city" (geo-admin). The wizard
+  says so in step 1.
+- **Coverage method (deviation, said so):** D68's "X of about Y buildings visible from these streets" needs analysed
+  streets (rays from the camera line); before an analysis there are none, so the wizard uses the same "X of about Y"
+  idea with Microsoft's footprints (already in PostGIS for the four cities) as Y.
+- **Madurai, the worked example (test DB):** OpenCity "Madurai Wards Map 2024" (project copy) = 100 wards · 5 zones,
+  but one check fails (wards 14 and 33 overlap by 141 m² > 100 m²), so it is not used and Madurai is in manual mode
+  (recorded with that reason); the same file uploaded as GeoJSON is refused the same way. Coverage of Therkku + Mela
+  Masi Veethi: OpenStreetMap 3 of about 313 buildings (1 %), Street View 1.86 of 1.86 km; staff added
+  `madurai.north.zonal`, `madurai.north.field1`; estimate 517 photos, ~7 min, Google $3.62 (above the $2 cap), Nova
+  $0.03, EC2 $0. No analysis was started. The switch to automatic was dry-run on Madurai's 100 wards inside a
+  rolled-back transaction: 100 shapes, 5 zone outlines, outline 143.5 km², its analysed street re-placed (85 of 85
+  findings got a ward).
+- **Revenue gap (feature 3): not built.** Searched for an official Coimbatore City Municipal Corporation property-tax
+  rate schedule (government order, council resolution, ccmc.gov.in): ccmc.gov.in/index.php/cat-department/revenue lists
+  only vacant-land tax (Council Resolutions No. 208 of 29.12.2011, No. 237 of 16.10.2017) and profession tax; the 2022
+  revision (Madras High Court, Dec 2022) is street-wise Basic Street Rates whose schedule was not found published;
+  zone A–D rates appear only in news and calculator sites. No rate was invented; nothing was built.
+- **Field app in Tamil (feature 4):** an EN / தமிழ் button in the field app's top bar; Tamil by default for field staff;
+  saved per user (`users.ui_lang`, `GET / PUT /me/lang`) and on the phone. `lib/fieldT.ts`: English text = key, 348
+  strings, the server's fixed templates (question, finding titles, due labels, notification titles, review questions)
+  translated by pattern; streets, names and zones stay as the data has them. Its own store, active only inside the
+  field app, so Head office and zonal offices stay English (D80). Review table `docs/field_tamil_strings.md`.
+- **Fix found on the way:** the first HTTPS connection to Google from this laptop took 10–40 s (a non-answering address
+  waited for the whole 10 s timeout); the metadata calls now share one connection pool with a 3 s connect timeout
+  (Ward 29 coverage from cold: 95 s → 11.5 s).
+- Migration 029 (test DB): `city_setup`, `users.ui_lang`. No finding number changed. `pipeline/` and `worker/` unchanged.
+
+Details, numbers, limits and files: explainer 08, D87 entry.

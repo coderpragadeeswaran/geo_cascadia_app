@@ -14,6 +14,7 @@ import { Tip } from '@/components/ui/tooltip'
 import { KPI_DEFS, kpiFilter } from '@/lib/derive'
 import { useWelcome } from '@/components/Welcome'
 import { cn } from '@/lib/utils'
+import { isPhone } from '@/lib/usePhone'
 import { useUi } from '@/store/ui'
 
 /** null = not decided yet (follow the server's "show"); true / false = opened / closed in this tab */
@@ -31,6 +32,7 @@ function openLine(l: BriefLine) {
   else if (k.page === 'requests') ui.go('requests')
   else if (k.page === 'explore') {
     if (k.area && ui.area !== k.area) ui.setArea(k.area)
+    if (isPhone()) { ui.go('explore', 'list'); useToday.getState().set(false); return }   // D87: the phone's list-first map
     ui.go('explore')
     const d = KPI_DEFS.find((x) => x.key === 'unmatched_properties')
     if (d) setTimeout(() => useUi.getState().setFilter(kpiFilter(d, null), { kpi: d.key, frame: true }), 300)
@@ -149,5 +151,20 @@ function Line({ l }: { l: BriefLine }) {
           onClick={() => openLine(l)} data-brief-line={l.key}>{body}</button>
       ) : <div className="flex items-center gap-3 px-2 py-2" data-brief-line={l.key}>{body}</div>}
     </li>
+  )
+}
+
+/** D87: the same lines on a phone's "Today" screen (full width; each line opens its list) */
+export function TodayLines() {
+  const can = useCan()
+  const q = useBriefing(!!can.briefing)
+  if (!can.briefing) return <p className="t-body ink2">Today’s summary is for Head office and zonal offices.</p>
+  if (q.isPending) return <div className="space-y-2" aria-busy="true">{[0, 1, 2, 3, 4].map((i) => <Skel key={i} className="h-14" />)}</div>
+  if (q.isError) return <p className="t-body ink2" role="alert">Couldn’t load today’s summary. <button className="link" onClick={() => q.refetch()}>Try again</button></p>
+  return (
+    <>
+      <p className="t-small ink3 mb-2">{`${q.data.scope ?? ''} · ${sinceText(q.data.since, q.data.first_visit)}`}</p>
+      <ul className="gc-stagger sheet px-1.5 py-1.5" aria-label="Since your last visit">{q.data.lines.map((l) => <Line key={l.key} l={l} />)}</ul>
+    </>
   )
 }

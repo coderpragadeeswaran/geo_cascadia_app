@@ -767,7 +767,9 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
     from .proofcheck import router as proof_router
     app.include_router(proof_router)                                  # D84: proof of visit, the Field helper's start point
     from .ownercheck import router as owner_router
+    from .citysetup import router as citysetup_router             # D87
     app.include_router(owner_router)                                  # D85: the citizen self-check link
+    app.include_router(citysetup_router)                              # D87: Set up a city (wizard), the field app's language
 
     @app.on_event("startup")
     def _deadlines():

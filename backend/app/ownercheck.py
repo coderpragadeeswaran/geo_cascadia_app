@@ -433,3 +433,27 @@ def public_answer(token: str, request: Request,
     audit.note(request, who=actor, object_id=str(w["id"]), area=w["area_slug"], ref=o["ref"], answer=answer,
                what=picked or None, has_photo=bool(path), has_phone=bool(ph), label=label_of(w2))
     return {"status": o2["status"], "ref": o2["ref"], "answer": _answer(o2)}
+
+
+@router.get("/owner-answers", tags=["workorders"])
+def owner_answers(request: Request, limit: int = 60):
+    """D87: the latest owner answers (confirmed / disputed) in the user's scope — Head office its corporation, a zonal
+    office its zone — newest first, for the phone's "Owner answers" tile"""
+    p = auth.need_principal(request)
+    if p.role not in ("head", "zonal"):
+        raise auth.forbidden("Owner answers are for Head office and zonal offices.")
+    limit = max(1, min(limit, 200))
+    where, args = ("o.corporation_id = %s", [p.corporation_id]) if p.role == "head" else ("o.zone_id = %s", [p.zone_id])
+    with _pool(request).connection() as c:
+        rows = c.cursor(row_factory=dict_row).execute(
+            f"""select o.*, w.id as wid, w.number, w.street, w.title, w.priority, w.status as wo_status, z.name as zone_name
+                from owner_checks o join work_orders w on w.id = o.work_order_id left join zones z on z.id = o.zone_id
+                where {where} and o.status in ('confirmed', 'disputed') and not o.is_test
+                order by o.answered_at desc limit %s""", (*args, limit)).fetchall()
+    audit.skip(request)
+    return {"offline": False, "rows": [{
+        "work_order_id": r["wid"], "number": r["number"], "street": r["street"], "title": r["title"], "priority": r["priority"],
+        "zone_name": r["zone_name"], "ref": r["ref"], "status": r["status"], "label": STATUS_LABEL[r["status"]],
+        "what_text": ", ".join(WHAT_WORD[x] for x in (r["what"] or []) if x in WHAT_WORD) or None, "floors": r["floors"],
+        "use": r["use_said"], "note": r["note"], "has_photo": bool(r["photo_path"]),
+        "answered_at": r["answered_at"].isoformat() if r["answered_at"] else None} for r in rows]}

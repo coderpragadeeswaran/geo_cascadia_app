@@ -16,6 +16,7 @@ import { useConfig, usePhotoStatus } from '@/api/queries'
 import type { CurrentPhoto } from '@/api/types'
 import { shownView, showsBoxes, swapNote, swapOf, type Swap } from '@/lib/photoSwap'
 import { cn } from '@/lib/utils'
+import { ft } from '@/lib/fieldT'
 
 export interface EvidenceView { pano_id: string; heading: number; pitch?: number | null; fov?: number | null; x1?: number | null; y1?: number | null; x2?: number | null; y2?: number | null }
 
@@ -80,7 +81,7 @@ export function EvidencePhoto({ view, label, crosshair, className, children, swa
       {s === 'loading' && <div className="t-small absolute inset-0 flex animate-pulse items-center justify-center bg-white/5 text-white/60" role="status">Loading the Street View photo…</div>}
       {s === 'capped' && <div className="t-small absolute inset-0 flex flex-col items-center justify-center gap-2 px-6 text-center text-white/80" data-demo-cap><ImageOff className="size-5" /> {DEMO_CAP_TEXT}</div>}
       {s === 'nokey' && <div className="t-small absolute inset-0 flex flex-col items-center justify-center gap-2 px-6 text-center text-white/70"><ImageOff className="size-5" /> Street View photos can’t be shown on this server.</div>}
-      {s === 'error' && <div className="t-small absolute inset-0 flex flex-col items-center justify-center gap-2 text-white/70"><ImageOff className="size-5" /> No Street View image for this view</div>}
+      {s === 'error' && <div className="t-small absolute inset-0 flex flex-col items-center justify-center gap-2 text-white/70"><ImageOff className="size-5" /> {ft('No Street View image for this view')}</div>}
       {s === 'gone' && <div className="t-small absolute inset-0 flex flex-col items-center justify-center gap-2 px-6 text-center text-white/75"><ImageOff className="size-5" /> No Street View photo available here any more</div>}
       {s === 'ok' && sw.state === 'swapped' && (
         <span className="t-small absolute left-2 top-2 rounded-[var(--ns-r-control)] px-1.5 py-0.5 text-[12.5px] text-white" style={{ background: 'rgb(0 0 0 / 0.72)' }}>Current photo · no boxes</span>

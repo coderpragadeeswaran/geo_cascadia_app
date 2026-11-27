@@ -6,16 +6,17 @@ import { useEffect, useRef, useState } from 'react'
 import { useLabel } from '@/lib/labels'
 import { correctable, reviewerSays, USE_OPTIONS, type Asked, type Corrected } from '@/lib/reviewQuestions'
 import { cn, plural } from '@/lib/utils'
+import { ft, trServer } from '@/lib/fieldT'
 
 export function QuestionBlock({ q, compact = false }: { q: Asked; compact?: boolean }) {
   return (
     <div aria-label="Review question">
-      <div className="t-micro">The question</div>
-      <p className={cn('mt-1 font-[600] leading-snug', compact ? 'text-[16px]' : 'text-[18px]')}>{q.main.text}</p>
-      {!!q.main.lines?.length && <ul className="t-small ink2 mt-1 space-y-0.5">{q.main.lines.map((l) => <li key={l}>• {l}</li>)}</ul>}
-      {q.hint && <p className="t-small ink3 mt-1">{q.hint}</p>}
+      <div className="t-micro">{ft('The question')}</div>
+      <p className={cn('mt-1 font-[600] leading-snug', compact ? 'text-[16px]' : 'text-[18px]')}>{trServer(q.main.text)}</p>
+      {!!q.main.lines?.length && <ul className="t-small ink2 mt-1 space-y-0.5">{q.main.lines.map((l) => <li key={l}>• {trServer(l)}</li>)}</ul>}
+      {q.hint && <p className="t-small ink3 mt-1">{trServer(q.hint)}</p>}
       {q.also.length > 0 && (
-        <div className="t-small ink2 mt-1.5">Also, if you can tell: {q.also.map((x) => x.text).join(' ')} <span className="ink3">(after No you can give the right value)</span></div>
+        <div className="t-small ink2 mt-1.5">{ft('Also, if you can tell:')} {q.also.map((x) => trServer(x.text)).join(' ')} <span className="ink3">{ft('(after No you can give the right value)')}</span></div>
       )}
     </div>
   )

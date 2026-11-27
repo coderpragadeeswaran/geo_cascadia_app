@@ -5,7 +5,7 @@
  *  Help moved to the "?" in every top bar (the old "Tour" button is gone). Active item = sodium bar; tooltips on hover;
  *  everything reachable with Tab / Enter / Esc. Night / Daylight toggle at the bottom. */
 import { AnimatePresence, motion } from 'framer-motion'
-import { Activity, ChartNoAxesColumn, ChevronRight, ClipboardList, Inbox, ListChecks, Map as MapIcon, MapPinPlus, Moon, ScrollText, Settings2, ShieldCheck, SlidersHorizontal, Sun, X } from 'lucide-react'
+import { Activity, ChartNoAxesColumn, ChevronRight, ClipboardList, Inbox, ListChecks, Map as MapIcon, MapPinned, MapPinPlus, Moon, ScrollText, Settings2, ShieldCheck, SlidersHorizontal, Sun, X } from 'lucide-react'
 import { useMap } from '@vis.gl/react-google-maps'
 import { useEffect, useRef, useState } from 'react'
 import { useCan, useMe } from '@/api/auth'
@@ -32,6 +32,7 @@ export const ADMIN: Item[] = [
   { k: 'trust', label: 'Trust', short: 'Trust', Icon: ShieldCheck, hint: 'Measured accuracy, limits and what we dropped' },
   { k: 'hood', label: 'System', short: 'System', Icon: Activity, hint: 'How the photos of a street became findings' },
   { k: 'jobs', label: 'Jobs', short: 'Jobs', Icon: ListChecks, hint: 'Every analysis: status, time and cost' },
+  { k: 'setup', label: 'Set up a city', short: 'Setup', Icon: MapPinned, hint: 'Boundaries, coverage, staff and a first analysis — or a new area' },
 ]
 const LBL = 'text-[13px] leading-none'
 const LBL_STYLE = { fontStretch: '85%', fontWeight: 560 } as const

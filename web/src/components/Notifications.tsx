@@ -9,6 +9,7 @@ import { createPortal } from 'react-dom'
 import { useCan, useDemo, useMe } from '@/api/auth'
 import { markRead, readLocally, useNotices, type Notice } from '@/api/deadlines'
 import { cn } from '@/lib/utils'
+import { ft, trServer } from '@/lib/fieldT'
 import { useUi } from '@/store/ui'
 import { DueChip, REDUCED, Skel } from './DueChip'
 
@@ -26,10 +27,10 @@ const KIND: Record<Notice['kind'], { Icon: typeof Bell; tone: string; word: stri
 
 export function ago(iso: string) {
   const s = (Date.now() - Date.parse(iso)) / 1000
-  if (s < 60) return 'just now'
-  if (s < 3600) return `${Math.floor(s / 60)} min ago`
-  if (s < 86400) return `${Math.floor(s / 3600)} h ago`
-  if (s < 172800) return 'yesterday'
+  if (s < 60) return ft('just now')
+  if (s < 3600) return ft('{n} min ago', { n: Math.floor(s / 60) })
+  if (s < 86400) return ft('{n} h ago', { n: Math.floor(s / 3600) })
+  if (s < 172800) return ft('yesterday')
   return new Date(iso).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })
 }
 
@@ -72,7 +73,7 @@ export function NotificationBell({ onOpen, big = false, className }: { onOpen?: 
   return (
     <>
       <button ref={btn} onClick={() => setOpen((o) => !o)} aria-expanded={open} aria-haspopup="dialog"
-        aria-label={unread ? `Notifications, ${unread} unread` : 'Notifications'} data-bell
+        aria-label={unread ? `${ft('Notifications')}, ${unread}` : ft('Notifications')} data-bell
         className={cn('btn relative shrink-0 justify-center gc-press', big ? 'tap-icon' : 'btn-icon', className)}>
         <motion.span key={bump} className="inline-flex" animate={REDUCED || !bump ? undefined : { rotate: [0, -16, 13, -8, 5, 0] }} transition={{ duration: 0.7 }}>
           <Bell className={big ? 'size-5' : 'size-[18px]'} strokeWidth={1.7} />
@@ -93,38 +94,38 @@ export function NotificationBell({ onOpen, big = false, className }: { onOpen?: 
             <div className="fixed inset-0 z-[70]" role="presentation">
               <motion.div className="absolute inset-0" style={{ background: 'rgb(0 0 0 / 0.32)' }} onClick={() => setOpen(false)}
                 initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: REDUCED ? 0 : 0.18 }} />
-              <motion.aside role="dialog" aria-label="Notifications" aria-modal="true"
+              <motion.aside role="dialog" aria-label={ft('Notifications')} aria-modal="true"
                 className="absolute bottom-0 right-0 top-0 flex w-full max-w-[400px] flex-col"
                 style={{ background: 'var(--ns-bg1)', borderLeft: '1px solid var(--ns-line-strong)', boxShadow: '-24px 0 60px -30px rgb(0 0 0 / 0.6)' }}
                 initial={REDUCED ? { opacity: 0 } : { x: 420 }} animate={REDUCED ? { opacity: 1 } : { x: 0 }} exit={REDUCED ? { opacity: 0 } : { x: 420 }}
                 transition={{ type: 'spring', stiffness: 420, damping: 40 }}>
                 <header className="flex h-[60px] shrink-0 items-center gap-2 px-4" style={{ borderBottom: '1px solid var(--ns-line)' }}>
                   <Bell className="size-[18px]" style={{ color: 'var(--ns-sodium)' }} />
-                  <h2 className="t-title flex-1" style={{ fontSize: 19 }}>Notifications</h2>
-                  <button className="btn h-9" disabled={!unread} onClick={() => save('all')}><CheckCheck /> Mark all read</button>
-                  <button className="btn btn-icon h-9 w-9" aria-label="Close" onClick={() => setOpen(false)} autoFocus><X /></button>
+                  <h2 className="t-title flex-1" style={{ fontSize: 19 }}>{ft('Notifications')}</h2>
+                  <button className="btn h-9" disabled={!unread} onClick={() => save('all')}><CheckCheck /> {ft('Mark all read')}</button>
+                  <button className="btn btn-icon h-9 w-9" aria-label={ft('Close')} onClick={() => setOpen(false)} autoFocus><X /></button>
                 </header>
                 <div className="min-h-0 flex-1 overflow-y-auto px-3 py-3">
                   {q.isPending ? <div className="space-y-2 p-1">{[0, 1, 2, 3].map((i) => <Skel key={i} className="h-[74px]" />)}</div>
                     : q.isError ? (
-                      <div className="p-4 text-center"><p className="t-body">Couldn’t load your notifications.</p>
-                        <button className="btn btn-line mt-3" onClick={() => q.refetch()}>Try again</button></div>
+                      <div className="p-4 text-center"><p className="t-body">{ft('Couldn’t load your notifications.')}</p>
+                        <button className="btn btn-line mt-3" onClick={() => q.refetch()}>{ft('Try again')}</button></div>
                     ) : !q.data.items.length ? (
                       <div className="flex flex-col items-center px-6 py-14 text-center" data-empty>
                         <CircleCheckBig className="size-9" style={{ color: 'var(--ns-discrepancy)' }} strokeWidth={1.5} />
-                        <p className="t-body mt-3 font-[560]">You’re all caught up ✓</p>
-                        <p className="t-small ink2 mt-1">New jobs, due dates and escalations will show up here.</p>
+                        <p className="t-body mt-3 font-[560]">{ft('You’re all caught up ✓')}</p>
+                        <p className="t-small ink2 mt-1">{ft('New jobs, due dates and escalations will show up here.')}</p>
                       </div>
                     ) : (
                       <>
-                        {fresh.length > 0 && <Group label={`New · ${fresh.length}`} items={fresh} onGo={go} numbers={!field} />}
-                        {earlier.length > 0 && <Group label="Earlier" items={earlier} onGo={go} numbers={!field} />}
-                        {!fresh.length && <p className="t-small ink3 px-2 pb-2">Nothing new — all good ✓</p>}
+                        {fresh.length > 0 && <Group label={ft('New · {n}', { n: fresh.length })} items={fresh} onGo={go} numbers={!field} />}
+                        {earlier.length > 0 && <Group label={ft('Earlier')} items={earlier} onGo={go} numbers={!field} />}
+                        {!fresh.length && <p className="t-small ink3 px-2 pb-2">{ft('Nothing new — all good ✓')}</p>}
                       </>
                     )}
                 </div>
                 <footer className="t-small ink3 shrink-0 px-4 py-2.5" style={{ borderTop: '1px solid var(--ns-line)' }}>
-                  Checked every hour: 1 day late → reminder, 3 days → zonal office, 7 days → Head office.
+                  {ft('Checked every hour: 1 day late → reminder, 3 days → zonal office, 7 days → Head office.')}
                 </footer>
               </motion.aside>
             </div>
@@ -152,16 +153,16 @@ function Group({ label, items, onGo, numbers }: { label: string; items: Notice[]
                   </span>
                   <span className="min-w-0 flex-1">
                     <span className="flex items-baseline gap-2">
-                      <b className={cn('min-w-0 flex-1 truncate text-[15.5px]', n.read ? 'font-[520]' : 'font-[640]')}>{n.title}</b>
+                      <b className={cn('min-w-0 flex-1 truncate text-[15.5px]', n.read ? 'font-[520]' : 'font-[640]')}>{trServer(n.title)}</b>
                       <span className="t-small ink3 shrink-0 text-[13px]">{ago(n.at)}</span>
                     </span>
-                    {n.body && <span className="t-small ink2 line-clamp-2 block">{n.body}</span>}
+                    {n.body && <span className="t-small ink2 line-clamp-2 block">{trServer(n.body)}</span>}
                     <span className="mt-1 flex flex-wrap items-center gap-2">
                       {numbers && n.number && <span className="t-data ink3 text-[12.5px]">{n.number}</span>}
                       <DueChip due={n.due} />
                     </span>
                   </span>
-                  {!n.read && <span className="mt-2 size-2 shrink-0 rounded-full" style={{ background: 'var(--ns-sodium)' }} aria-label="unread" />}
+                  {!n.read && <span className="mt-2 size-2 shrink-0 rounded-full" style={{ background: 'var(--ns-sodium)' }} aria-label={ft('unread')} />}
                 </button>
               </motion.li>
             )

@@ -8,8 +8,9 @@ import {
 } from 'lucide-react'
 import { useState } from 'react'
 import type { TlCat, TlEvent, Timeline } from '@/api/deadlines'
-import { whenText, woPhoto } from '@/api/workorders'
+import { woPhoto } from '@/api/workorders'
 import { cn } from '@/lib/utils'
+import { ft, fWhen, trServer } from '@/lib/fieldT'
 import { DueChip, REDUCED } from './DueChip'
 
 const ICONS: Record<string, typeof Check> = {
@@ -33,7 +34,7 @@ export function TimelineView({ t, onOpenWo, onOpenEvidence, big = false }: {
   return (
     <div>
       <div className="t-micro">{KIND_WORD[t.kind]}{t.area_name && !t.minimal ? ` · ${t.area_name}` : ''}</div>
-      <h2 className="t-title mt-1" style={{ fontSize: big ? 21 : 23 }}>{t.title}</h2>
+      <h2 className="t-title mt-1" style={{ fontSize: big ? 21 : 23 }}>{trServer(t.title)}</h2>
       {t.orders.length > 0 && (
         <div className="mt-2.5 flex flex-wrap gap-2">
           {t.orders.map((o) => (
@@ -41,19 +42,19 @@ export function TimelineView({ t, onOpenWo, onOpenEvidence, big = false }: {
               className="gc-press inline-flex cursor-pointer items-center gap-2 rounded-full py-1 pl-3 pr-2 disabled:cursor-default"
               style={{ boxShadow: 'inset 0 0 0 1px var(--ns-line-strong)' }}>
               {!t.minimal && <span className="t-data text-[13px]">{o.number}</span>}
-              <span className="t-small ink2">{o.status_label}</span>
+              <span className="t-small ink2">{trServer(o.status_label)}</span>
               <DueChip due={o.due} />
             </button>
           ))}
         </div>
       )}
       <div className="mt-4 flex flex-wrap gap-1.5" role="group" aria-label="Show">
-        <Chip on={cat === 'all'} onClick={() => setCat('all')} label="All" n={t.events.length} />
-        {cats.map((c) => <Chip key={c} on={cat === c} onClick={() => setCat(c)} label={CAT[c].label} n={t.counts[c]} tone={CAT[c].tone} />)}
+        <Chip on={cat === 'all'} onClick={() => setCat('all')} label={ft('All')} n={t.events.length} />
+        {cats.map((c) => <Chip key={c} on={cat === c} onClick={() => setCat(c)} label={ft(CAT[c].label)} n={t.counts[c]} tone={CAT[c].tone} />)}
       </div>
       {!shown.length ? (
         <p className="t-small ink2 mt-5 rounded-[var(--ns-r-control)] px-4 py-3" style={{ boxShadow: 'inset 0 0 0 1px var(--ns-line)' }}>
-          {cat === 'field' ? 'No field visit yet.' : cat === 'office' ? 'No office step yet.' : 'Nothing here yet.'}</p>
+          {ft(cat === 'field' ? 'No field visit yet.' : cat === 'office' ? 'No office step yet.' : 'Nothing here yet.')}</p>
       ) : (
         <ol className="relative mt-5" aria-label="Timeline">
           <span className="absolute bottom-3 left-[17px] top-3 w-px" style={{ background: 'var(--ns-line-strong)' }} aria-hidden />
@@ -92,12 +93,12 @@ function Item({ e, i, onOpenWo, onOpenEvidence, big }: { e: TlEvent; i: number; 
       <button className={cn('w-full rounded-[var(--ns-r-control)] px-3 py-2 text-left', more && 'cursor-pointer hover:bg-line')} onClick={() => more && setOpen((o) => !o)}
         aria-expanded={more ? open : undefined} disabled={!more}>
         <div className="flex items-start gap-2">
-          <span className={cn('min-w-0 flex-1 font-[560] leading-snug', big ? 'text-[17px]' : 'text-[16px]')}>{e.title}</span>
+          <span className={cn('min-w-0 flex-1 font-[560] leading-snug', big ? 'text-[17px]' : 'text-[16px]')}>{trServer(e.title)}</span>
           {e.future && <span className="t-micro shrink-0 rounded-full px-2 py-0.5" style={{ boxShadow: 'inset 0 0 0 1px var(--ns-line-strong)' }}>upcoming</span>}
           {more && <ChevronDown className={cn('mt-0.5 size-4 shrink-0 ink3 transition-transform', open && 'rotate-180')} aria-hidden />}
         </div>
         <div className="t-small ink2 mt-0.5">
-          <span className="font-[560]" style={{ color: CAT[e.cat].tone }}>{CAT[e.cat].label}</span> · {e.who ?? '—'} · {e.at ? whenText(e.at) : '—'}
+          <span className="font-[560]" style={{ color: CAT[e.cat].tone }}>{ft(CAT[e.cat].label)}</span> · {e.who ?? '—'} · {e.at ? fWhen(e.at) : '—'}
         </div>
       </button>
       <AnimatePresence initial={false}>
@@ -106,7 +107,7 @@ function Item({ e, i, onOpenWo, onOpenEvidence, big }: { e: TlEvent; i: number; 
             transition={{ duration: 0.22 }} className="overflow-hidden">
             <div className="mx-3 mb-2 mt-1 rounded-[var(--ns-r-control)] px-3 py-2.5" style={{ background: 'var(--ns-bg2)' }}>
               {e.details.map((d) => (
-                <div key={d.k} className="grid grid-cols-[110px_1fr] gap-3 py-0.5"><span className="t-small ink3">{d.k}</span><span className="t-small min-w-0 break-words">{d.v}</span></div>
+                <div key={d.k} className="grid grid-cols-[110px_1fr] gap-3 py-0.5"><span className="t-small ink3">{ft(d.k)}</span><span className="t-small min-w-0 break-words">{trServer(d.v)}</span></div>
               ))}
               {(e.photo || e.link) && (
                 <div className="mt-2 flex flex-wrap gap-2">

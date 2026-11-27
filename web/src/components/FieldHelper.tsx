@@ -19,12 +19,13 @@ import { refreshWo, useFieldStart, type FieldUse, type WoDetail, type WorkOrder 
 import { EvidenceViews } from '@/components/EvidenceViews'
 import { OwnerSays } from '@/components/AskOwner'
 import { REDUCED } from '@/components/DueChip'
-import { distText, metres, type Gps } from '@/lib/fieldJobs'
+import { metres, type Gps } from '@/lib/fieldJobs'
 import { resizePhoto, type ResizedPhoto } from '@/lib/photoResize'
 import { directionsUrl, planRoute } from '@/lib/route'
 import { queueVisit, useQueuedState } from '@/lib/useVisitQueue'
 import { newClientId } from '@/lib/visitQueue'
 import { cn } from '@/lib/utils'
+import { ft, ftn, fDist, trServer } from '@/lib/fieldT'
 
 // ------------------------------------------------------------------------------------------------ live GPS
 export type LiveGps = { state: 'asking' } | { state: 'ok'; gps: Gps; at: number } | { state: 'off'; why: string }
@@ -35,12 +36,12 @@ export function useLiveGps(on = true): LiveGps {
   useEffect(() => {
     if (!on) return
     if (typeof window === 'undefined' || !window.isSecureContext || !navigator.geolocation) {
-      setG({ state: 'off', why: 'Location needs the app’s secure (https) address.' })
+      setG({ state: 'off', why: ft('Location needs the app’s secure (https) address.') })
       return
     }
     const id = navigator.geolocation.watchPosition(
       (p) => setG({ state: 'ok', gps: { lat: p.coords.latitude, lon: p.coords.longitude, accuracy: p.coords.accuracy ?? null }, at: Date.now() }),
-      (e) => setG((cur) => cur.state === 'ok' ? cur : { state: 'off', why: e.code === 1 ? 'Location is not allowed for this app.' : 'Location is not available right now.' }),
+      (e) => setG((cur) => cur.state === 'ok' ? cur : { state: 'off', why: ft(e.code === 1 ? 'Location is not allowed for this app.' : 'Location is not available right now.') }),
       { enableHighAccuracy: true, timeout: 20000, maximumAge: 5000 })
     return () => navigator.geolocation.clearWatch(id)
   }, [on])
@@ -61,8 +62,8 @@ export function DistanceMeter({ g, near }: { g: LiveGps; near: Near }) {
   const here = near.m != null && near.m <= near.radius
   const fill = near.m == null ? 0 : Math.max(0.06, Math.min(1, near.radius / Math.max(near.m, near.radius)))
   const tone = here ? 'var(--ns-discrepancy)' : near.weak ? 'var(--ns-sodium)' : 'var(--ns-no-record)'
-  const text = g.state === 'asking' ? 'Finding where you are…' : g.state === 'off' ? g.why
-    : here ? 'You’re at the building' : near.m != null ? `You’re ${distText(near.m)} away` : '—'
+  const text = g.state === 'asking' ? ft('Finding where you are…') : g.state === 'off' ? g.why
+    : here ? ft('You’re at the building') : near.m != null ? ft('You’re {d} away', { d: fDist(near.m) }) : '—'
   return (
     <div className="sheet px-4 py-3" role="status" aria-live="polite" data-meter={here ? 'here' : near.weak ? 'weak' : 'far'}>
       <div className="flex items-center gap-2.5">
@@ -76,7 +77,7 @@ export function DistanceMeter({ g, near }: { g: LiveGps; near: Near }) {
           animate={{ width: `${Math.round(fill * 100)}%` }} transition={REDUCED ? { duration: 0 } : { type: 'spring', stiffness: 120, damping: 20 }} />
       </div>
       {g.state === 'ok' && !here && (
-        <p className="t-small ink2 mt-2">{near.weak ? `Weak GPS: you can send, the visit is marked “weak GPS”.` : `Walk within ${near.radius} m of the building’s front to send.`}</p>
+        <p className="t-small ink2 mt-2">{near.weak ? ft('Weak GPS: you can send, the visit is marked “weak GPS”.') : ft('Walk within {r} m of the building’s front to send.', { r: near.radius })}</p>
       )}
     </div>
   )
@@ -93,14 +94,14 @@ export function LiveCamera({ onShot, onClose }: { onShot: (p: ResizedPhoto) => v
   useEffect(() => {
     let stream: MediaStream | null = null, stop = false
     setErr(null); setReady(false)
-    if (!navigator.mediaDevices?.getUserMedia || !window.isSecureContext) { setErr('The camera needs the app’s secure (https) address.'); return }
+    if (!navigator.mediaDevices?.getUserMedia || !window.isSecureContext) { setErr(ft('The camera needs the app’s secure (https) address.')); return }
     navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' }, width: { ideal: 1920 }, height: { ideal: 1440 } }, audio: false })
       .then((s) => {
         if (stop) { s.getTracks().forEach((t) => t.stop()); return }
         stream = s
         if (video.current) { video.current.srcObject = s; void video.current.play().catch(() => undefined) }
       })
-      .catch((e: DOMException) => setErr(e?.name === 'NotAllowedError' ? 'Camera is not allowed. Allow it in the browser’s site settings, then try again.' : 'The camera could not start. Close other camera apps and try again.'))
+      .catch((e: DOMException) => setErr(ft(e?.name === 'NotAllowedError' ? 'Camera is not allowed. Allow it in the browser’s site settings, then try again.' : 'The camera could not start. Close other camera apps and try again.')))
     return () => { stop = true; stream?.getTracks().forEach((t) => t.stop()) }
   }, [tries])
   useEffect(() => {
@@ -117,23 +118,23 @@ export function LiveCamera({ onShot, onClose }: { onShot: (p: ResizedPhoto) => v
       c.width = v.videoWidth; c.height = v.videoHeight
       c.getContext('2d')!.drawImage(v, 0, 0)
       const blob = await new Promise<Blob | null>((ok) => c.toBlob(ok, 'image/jpeg', 0.92))
-      if (!blob) throw new Error('The photo couldn’t be made. Try again.')
+      if (!blob) throw new Error(ft('The photo couldn’t be made. Try again.'))
       onShot(await resizePhoto(new File([blob], 'visit.jpg', { type: 'image/jpeg', lastModified: Date.now() })))
-    } catch (e) { setErr(e instanceof Error ? e.message : 'The photo couldn’t be made. Try again.') } finally { setBusy(false) }
+    } catch (e) { setErr(e instanceof Error ? e.message : ft('The photo couldn’t be made. Try again.')) } finally { setBusy(false) }
   }
   return (
-    <div className="fixed inset-0 z-50 flex flex-col bg-black" role="dialog" aria-modal="true" aria-label="Camera" data-live-camera>
-      <video ref={video} playsInline muted onLoadedMetadata={() => setReady(true)} className="min-h-0 flex-1 object-cover" aria-label="Camera view" />
+    <div className="fixed inset-0 z-50 flex flex-col bg-black" role="dialog" aria-modal="true" aria-label={ft('Camera')} data-live-camera>
+      <video ref={video} playsInline muted onLoadedMetadata={() => setReady(true)} className="min-h-0 flex-1 object-cover" aria-label={ft('Camera view')} />
       {!ready && !err && <div className="absolute inset-0 flex items-center justify-center text-white/80"><Loader2 className="size-10 animate-spin" /></div>}
       {err && (
         <div className="absolute inset-x-6 top-1/3 rounded-[var(--ns-r-sheet)] bg-white/95 p-5 text-center text-[17px] text-black" role="alert">
           <p>{err}</p>
-          <button className="btn btn-solid tap mt-4 w-full justify-center" onClick={() => setTries((t) => t + 1)}><RotateCcw className="size-5" /> Try again</button>
+          <button className="btn btn-solid tap mt-4 w-full justify-center" onClick={() => setTries((t) => t + 1)}><RotateCcw className="size-5" /> {ft('Try again')}</button>
         </div>
       )}
       <div className="flex items-center justify-between px-6 pt-4" style={{ paddingBottom: 'calc(20px + env(safe-area-inset-bottom))' }}>
-        <button className="btn tap-icon text-white" onClick={onClose} aria-label="Close the camera"><X className="size-7" /></button>
-        <button onClick={shoot} disabled={!ready || busy} aria-label="Take the photo" data-shutter
+        <button className="btn tap-icon text-white" onClick={onClose} aria-label={ft('Close the camera')}><X className="size-7" /></button>
+        <button onClick={shoot} disabled={!ready || busy} aria-label={ft('Take the photo')} data-shutter
           className="flex size-[78px] items-center justify-center rounded-full transition-transform active:scale-90 disabled:opacity-50"
           style={{ background: 'white', boxShadow: '0 0 0 5px rgb(255 255 255 / 0.35)' }}>
           {busy ? <Loader2 className="size-8 animate-spin text-black" /> : <Camera className="size-8 text-black" />}
@@ -150,7 +151,7 @@ type Stop = WorkOrder & { lat: number; lon: number }
 export function useTodayRoute(jobs: WorkOrder[], you: Gps | null, locOff: boolean) {
   const start = useFieldStart(locOff)
   const from = you ?? (start.data?.lat != null ? { lat: start.data.lat, lon: start.data.lon as number } : null)
-  const fromLabel = you ? 'you' : start.data?.label ?? null
+  const fromLabel = you ? 'you' : start.data?.label ?? null    // 'you' is worded by TodayRoute
   const plan = useMemo(() => planRoute(from, jobs.filter((j) => j.lat != null && j.lon != null) as Stop[]), [from?.lat, from?.lon, jobs])  // eslint-disable-line react-hooks/exhaustive-deps
   return { ...plan, from, fromLabel }
 }
@@ -170,7 +171,7 @@ export function RouteMini({ from, order, onPick }: { from: { lat: number; lon: n
   const path = pts.map((p, i) => `${i ? 'L' : 'M'}${P(p)[0].toFixed(1)},${P(p)[1].toFixed(1)}`).join(' ')
   return (
     <svg viewBox={`0 0 ${W} ${H}`} className="w-full rounded-[var(--ns-r-control)]" style={{ background: 'var(--ns-bg2)', height: 180 }}
-      role="img" aria-label={`Route with ${order.length} stops`} data-route-mini>
+      role="img" aria-label={ft('Route with {n} stops', { n: order.length })} data-route-mini>
       <path d={path} fill="none" stroke="var(--ns-sodium)" strokeWidth={2.5} strokeLinejoin="round" strokeDasharray="1000"
         strokeDashoffset={REDUCED ? 0 : 1000} style={REDUCED ? undefined : { animation: 'gc-draw 1.1s cubic-bezier(0.2,0.7,0.2,1) forwards' }} opacity={0.85} />
       {from && (() => { const [x, y] = P(from); return (
@@ -190,15 +191,15 @@ export function TodayRoute({ order, metresTotal, from, fromLabel, onOpen }: { or
   const km = metresTotal / 1000
   const startUrl = directionsUrl(order[order.length - 1], order.slice(0, -1), 'driving')
   return (
-    <section className="sheet gc-rise mt-4 p-4" aria-label="Today's route" data-today-route>
+    <section className="sheet gc-rise mt-4 p-4" aria-label={ft("Today's route")} data-today-route>
       <div className="flex items-baseline justify-between gap-3">
-        <h2 className="text-[20px] font-[660]">Today</h2>
-        <span className="t-data text-[15px] ink2">{order.length} visit{order.length === 1 ? '' : 's'} · ~{km < 10 ? km.toFixed(1) : Math.round(km)} km</span>
+        <h2 className="text-[20px] font-[660]">{ft('Today')}</h2>
+        <span className="t-data text-[15px] ink2">{ftn(order.length, '{n} visit · ~{km} km', '{n} visits · ~{km} km', { km: km < 10 ? km.toFixed(1) : Math.round(km) })}</span>
       </div>
-      <p className="t-small ink3 mt-0.5">{fromLabel ? `Shortest order from ${fromLabel}, in a straight line` : 'Shortest order, in a straight line'}</p>
+      <p className="t-small ink3 mt-0.5">{fromLabel === 'you' ? ft('Shortest order from you, in a straight line') : fromLabel ? ft('Shortest order from {x}, in a straight line', { x: fromLabel }) : ft('Shortest order, in a straight line')}</p>
       <div className="mt-3"><RouteMini from={from} order={order} onPick={onOpen} /></div>
       <a className="btn btn-solid tap mt-3 w-full justify-center gc-press" href={startUrl} target="_blank" rel="noreferrer" data-start-route>
-        <Route className="size-5" /> Start route</a>
+        <Route className="size-5" /> {ft('Start route')}</a>
     </section>
   )
 }
@@ -253,14 +254,14 @@ export function BuildingVisit({ w, onBack }: { w: WoDetail; onBack: () => void }
         gps: g.gps, proof: true, floors: found === 'yes' ? floors : null, use: found === 'yes' ? use : null,
         reason: found === 'no' ? (reason === 'Other' ? reasonText.trim() : reason) : null } })
       setSent({ key: clientId, weak: !!g.gps.accuracy && g.gps.accuracy > (w.front?.radius_m ?? 50) })
-    } catch { setMsg('It couldn’t be saved on this phone. Try again.') } finally { setBusy(false) }
+    } catch { setMsg(ft('It couldn’t be saved on this phone. Try again.')) } finally { setBusy(false) }
   }
   if (sent) return <VisitSent w={w} sent={sent} onBack={onBack} />
   const slide = REDUCED ? {} : { initial: { opacity: 0, x: dir * 28 }, animate: { opacity: 1, x: 0 }, exit: { opacity: 0, x: dir * -28 }, transition: { duration: 0.22, ease: [0.2, 0.7, 0.2, 1] as const } }
   return (
     <div data-building-visit>
-      <button className="btn tap-md -ml-2" onClick={onBack}><ArrowLeft className="size-5" /> My jobs</button>
-      <div className="mt-2 flex items-center justify-center gap-2" aria-label={`Step ${step + 1} of ${screens.length}`} role="progressbar" aria-valuemin={1} aria-valuemax={screens.length} aria-valuenow={step + 1}>
+      <button className="btn tap-md -ml-2" onClick={onBack}><ArrowLeft className="size-5" /> {ft('My jobs')}</button>
+      <div className="mt-2 flex items-center justify-center gap-2" aria-label={ft('Step {n} of {m}', { n: step + 1, m: screens.length })} role="progressbar" aria-valuemin={1} aria-valuemax={screens.length} aria-valuenow={step + 1}>
         {screens.map((s, i) => (
           <motion.span key={s} className="h-2.5 rounded-full" initial={false}
             animate={{ width: i === step ? 28 : 10, background: i <= step ? 'var(--ns-sodium)' : 'var(--ns-line-strong)' }}
@@ -273,21 +274,21 @@ export function BuildingVisit({ w, onBack }: { w: WoDetail; onBack: () => void }
             {screen === 'look' && <LookStep w={w} />}
             {screen === 'found' && (
               <>
-                <Q>Is this the building?</Q>
+                <Q>{ft('Is this the building?')}</Q>
                 <div className="mt-4 grid gap-3">
-                  <Big on={found === 'yes'} tone="var(--ns-discrepancy)" Icon={Check} onClick={() => { setFound('yes'); setReason(null) }} data="yes">This is the building</Big>
-                  <Big on={found === 'no'} tone="var(--ns-no-record)" Icon={Search} onClick={() => setFound('no')} data="no">Can’t find it</Big>
+                  <Big on={found === 'yes'} tone="var(--ns-discrepancy)" Icon={Check} onClick={() => { setFound('yes'); setReason(null) }} data="yes">{ft('This is the building')}</Big>
+                  <Big on={found === 'no'} tone="var(--ns-no-record)" Icon={Search} onClick={() => setFound('no')} data="no">{ft('Can’t find it')}</Big>
                 </div>
                 {found === 'no' && (
                   <div className="gc-rise mt-5">
-                    <p className="t-micro">Why?</p>
+                    <p className="t-micro">{ft('Why?')}</p>
                     <div className="mt-2 grid grid-cols-2 gap-2">
                       {REASONS.map((r) => (
                         <button key={r} onClick={() => setReason(r)} aria-pressed={reason === r}
-                          className={cn('btn tap-md min-h-[56px] justify-center whitespace-normal text-center gc-press', reason === r ? 'btn-solid' : 'btn-line')}>{r}</button>
+                          className={cn('btn tap-md min-h-[56px] justify-center whitespace-normal text-center gc-press', reason === r ? 'btn-solid' : 'btn-line')}>{ft(r)}</button>
                       ))}
                     </div>
-                    {reason === 'Other' && <input value={reasonText} onChange={(e) => setReasonText(e.target.value)} maxLength={200} placeholder="Say why in a few words" aria-label="Why you can't find it"
+                    {reason === 'Other' && <input value={reasonText} onChange={(e) => setReasonText(e.target.value)} maxLength={200} placeholder={ft('Say why in a few words')} aria-label={ft('Why you can’t find it')}
                       className="mt-2 h-14 w-full rounded-[var(--ns-r-control)] bg-transparent px-3 text-[17px] outline-none" style={{ boxShadow: 'inset 0 0 0 1.5px var(--ns-line-strong)' }} />}
                   </div>
                 )}
@@ -295,28 +296,28 @@ export function BuildingVisit({ w, onBack }: { w: WoDetail; onBack: () => void }
             )}
             {screen === 'floors' && (
               <>
-                <Q>How many floors?</Q>
-                <p className="t-small ink2 mt-1">Count from the street, the ground floor too.</p>
-                <div className="mt-6 flex items-center justify-center gap-5" role="group" aria-label="Floors">
-                  <button className="btn btn-line flex items-center justify-center gc-press" style={{ width: 76, height: 76, borderRadius: 999, padding: 0 }} aria-label="One floor less"
+                <Q>{ft('How many floors?')}</Q>
+                <p className="t-small ink2 mt-1">{ft('Count from the street, the ground floor too.')}</p>
+                <div className="mt-6 flex items-center justify-center gap-5" role="group" aria-label={ft('Floors')}>
+                  <button className="btn btn-line flex items-center justify-center gc-press" style={{ width: 76, height: 76, borderRadius: 999, padding: 0 }} aria-label={ft('One floor less')}
                     onClick={() => setFloors((f) => Math.max(1, f - 1))} disabled={floors <= 1}><Minus style={{ width: 36, height: 36 }} /></button>
                   <motion.span key={floors} className="t-data w-[96px] text-center" style={{ fontSize: 64, fontWeight: 700, lineHeight: 1, color: 'var(--ns-ink)' }} aria-live="polite"
                     initial={REDUCED ? false : { scale: 0.8, opacity: 0.4 }} animate={{ scale: 1, opacity: 1 }} data-floors={floors}>{floors}</motion.span>
-                  <button className="btn btn-line flex items-center justify-center gc-press" style={{ width: 76, height: 76, borderRadius: 999, padding: 0 }} aria-label="One floor more"
+                  <button className="btn btn-line flex items-center justify-center gc-press" style={{ width: 76, height: 76, borderRadius: 999, padding: 0 }} aria-label={ft('One floor more')}
                     onClick={() => setFloors((f) => Math.min(60, f + 1))}><Plus style={{ width: 36, height: 36 }} /></button>
                 </div>
-                {w.system?.floors != null && <p className="t-small ink3 mt-5 text-center">The system saw {w.system.floors}.</p>}
+                {w.system?.floors != null && <p className="t-small ink3 mt-5 text-center">{ft('The system saw {n}.', { n: w.system.floors })}</p>}
               </>
             )}
             {screen === 'use' && (
               <>
-                <Q>What is it used for?</Q>
-                <div className="mt-4 grid grid-cols-2 gap-3" role="radiogroup" aria-label="Use">
+                <Q>{ft('What is it used for?')}</Q>
+                <div className="mt-4 grid grid-cols-2 gap-3" role="radiogroup" aria-label={ft('Use')}>
                   {USES.map(({ id, label, Icon }) => (
                     <button key={id} role="radio" aria-checked={use === id} onClick={() => setUse(id)} data-use={id}
                       className={cn('btn flex flex-col items-center justify-center gc-press', use === id ? 'btn-solid' : 'btn-line')}
                       style={{ height: 116, gap: 10, fontSize: 19, ...(use === id ? {} : { boxShadow: 'inset 0 0 0 1.5px var(--ns-line-strong)' }) }}>
-                      <Icon style={{ width: 36, height: 36 }} />{label}
+                      <Icon style={{ width: 36, height: 36 }} />{ft(label)}
                     </button>
                   ))}
                 </div>
@@ -324,34 +325,34 @@ export function BuildingVisit({ w, onBack }: { w: WoDetail; onBack: () => void }
             )}
             {screen === 'photo' && (
               <>
-                <Q>{found === 'no' ? 'Photo of the spot' : 'Photo of the signboard or front'}</Q>
+                <Q>{ft(found === 'no' ? 'Photo of the spot' : 'Photo of the signboard or front')}</Q>
                 <div className="mt-3"><DistanceMeter g={g} near={near} /></div>
                 {!photo ? (
                   <button onClick={() => setCamera(true)} data-camera
                     className="mt-3 flex h-[180px] w-full flex-col items-center justify-center gap-3 rounded-[var(--ns-r-sheet)] text-[19px] font-[600] gc-press"
                     style={{ background: 'var(--ns-sodium-soft)', boxShadow: 'inset 0 0 0 2px var(--ns-sodium)' }}>
                     <span className="flex size-[72px] items-center justify-center rounded-full" style={{ background: 'var(--ns-sodium)', color: 'var(--ns-bg0)' }}><Camera className="size-9" /></span>
-                    Open camera
+                    {ft('Open camera')}
                   </button>
                 ) : (
                   <>
-                    {preview && <img src={preview} alt="Your photo" className="gc-pop mt-3 max-h-[44vh] w-full rounded-[var(--ns-r-sheet)] object-contain" style={{ background: 'var(--ns-bg1)' }} />}
-                    <button className="btn btn-line tap mt-3 w-full justify-center" onClick={() => setCamera(true)}><RotateCcw className="size-5" /> Retake</button>
+                    {preview && <img src={preview} alt={ft('Your photo')} className="gc-pop mt-3 max-h-[44vh] w-full rounded-[var(--ns-r-sheet)] object-contain" style={{ background: 'var(--ns-bg1)' }} />}
+                    <button className="btn btn-line tap mt-3 w-full justify-center" onClick={() => setCamera(true)}><RotateCcw className="size-5" /> {ft('Retake')}</button>
                   </>
                 )}
-                <p className="t-small ink3 mt-3 flex items-center gap-1.5"><ShieldCheck className="size-4" /> Taken now with the camera; time and place are saved with it.</p>
+                <p className="t-small ink3 mt-3 flex items-center gap-1.5"><ShieldCheck className="size-4" /> {ft('Taken now with the camera; time and place are saved with it.')}</p>
               </>
             )}
             {screen === 'send' && (
               <>
-                <Q>Anything to add?</Q>
-                <textarea rows={3} value={note} onChange={(e) => setNote(e.target.value)} maxLength={1000} placeholder="Optional note" aria-label="Note"
+                <Q>{ft('Anything to add?')}</Q>
+                <textarea rows={3} value={note} onChange={(e) => setNote(e.target.value)} maxLength={1000} placeholder={ft('Optional note')} aria-label={ft('Note')}
                   className="mt-3 w-full rounded-[var(--ns-r-control)] bg-transparent p-3 text-[17px] outline-none focus:shadow-[inset_0_0_0_2px_var(--ns-sodium)]" style={{ boxShadow: 'inset 0 0 0 1.5px var(--ns-line-strong)' }} />
                 <div className="sheet mt-3 flex flex-wrap items-center gap-2 px-4 py-3 text-[16px]">
                   {preview && <img src={preview} alt="" className="h-14 w-20 rounded-[var(--ns-r-control)] object-cover" />}
-                  <span className="font-[600]">{found === 'yes' ? 'Found' : 'Not found'}</span>
-                  {found === 'yes' && <span className="ink2">· {floors} floor{floors === 1 ? '' : 's'} · {USES.find((u) => u.id === use)?.label}</span>}
-                  {found === 'no' && <span className="ink2">· {reason === 'Other' ? reasonText : reason}</span>}
+                  <span className="font-[600]">{ft(found === 'yes' ? 'Found' : 'Not found')}</span>
+                  {found === 'yes' && <span className="ink2">· {ftn(floors, '{n} floor', '{n} floors')} · {ft(USES.find((u) => u.id === use)?.label ?? '')}</span>}
+                  {found === 'no' && <span className="ink2">· {reason === 'Other' ? reasonText : ft(reason ?? '')}</span>}
                 </div>
                 <div className="mt-3"><DistanceMeter g={g} near={near} /></div>
               </>
@@ -361,15 +362,15 @@ export function BuildingVisit({ w, onBack }: { w: WoDetail; onBack: () => void }
       </div>
       {msg && <p role="alert" className="t-body mt-4" style={{ color: 'var(--ns-no-record)' }}>{msg}</p>}
       <div className="h-28" aria-hidden />
-      <nav className="fixed inset-x-0 bottom-0 z-20 px-4 pt-3 sm:px-6" aria-label="Steps"
+      <nav className="fixed inset-x-0 bottom-0 z-20 px-4 pt-3 sm:px-6" aria-label={ft('Steps')}
         style={{ background: 'linear-gradient(transparent, var(--ns-bg0) 28%)', paddingBottom: 'calc(16px + env(safe-area-inset-bottom))' }}>
         <div className="mx-auto flex max-w-[680px] gap-3">
-          {step > 0 && <button className="btn btn-line tap flex-1 justify-center gc-press" onClick={() => go(-1)} aria-label="Back"><ArrowLeft className="size-5" /></button>}
+          {step > 0 && <button className="btn btn-line tap flex-1 justify-center gc-press" onClick={() => go(-1)} aria-label={ft('Back')}><ArrowLeft className="size-5" /></button>}
           {screen !== 'send'
             ? <button className="btn btn-solid tap flex-[3] justify-center gc-press" onClick={() => go(1)} disabled={!canNext} data-next>
-                {screen === 'look' ? 'I’m here' : 'Next'} <ArrowRight className="size-5" /></button>
+                {ft(screen === 'look' ? 'I’m here' : 'Next')} <ArrowRight className="size-5" /></button>
             : <button className="btn btn-solid tap flex-[3] justify-center gc-press" onClick={send} disabled={busy || !near.ok || !photo} data-send>
-                {busy ? <Loader2 className="size-5 animate-spin" /> : <Send className="size-5" />} Send</button>}
+                {busy ? <Loader2 className="size-5 animate-spin" /> : <Send className="size-5" />} {ft('Send')}</button>}
         </div>
       </nav>
       {camera && <LiveCamera onShot={shot} onClose={() => setCamera(false)} />}
@@ -394,20 +395,20 @@ function Big({ on, tone, Icon, onClick, children, data }: { on: boolean; tone: s
 /** 1 · look for this building: the street photo (live, the capped photo path, never stored), its sign, what the system found */
 function LookStep({ w }: { w: WoDetail }) {
   const s = w.system
-  const use = s?.use ? USE_FROM_SYSTEM[s.use] ?? s.use : null
+  const use = s?.use ? ft(USE_FROM_SYSTEM[s.use] ?? s.use) : null
   return (
     <>
-      <Q>Look for this building</Q>
-      <p className="t-body ink2 mt-1">{w.street ?? 'This place'}</p>
+      <Q>{ft('Look for this building')}</Q>
+      <p className="t-body ink2 mt-1">{w.street ?? ft('This place')}</p>
       <div className="mt-3"><EvidenceViews plain kind="building" id={w.object_id} at={{ lat: w.lat, lng: w.lon }} target="building" maxPhoto={640} area={w.area} /></div>
       {s?.sign && <p className="mt-3 rounded-[var(--ns-r-control)] px-3 py-2.5 text-[18px] font-[620]" style={{ background: 'var(--ns-bg2)' }}>“{s.sign}”</p>}
       <OwnerSays w={w} />
       <div className="mt-3 grid grid-cols-2 gap-2">
-        <Fact k="Use">{use ?? '—'}</Fact>
-        <Fact k="Floors">{s?.floors != null ? String(s.floors) : '—'}</Fact>
+        <Fact k={ft('Use')}>{use ?? '—'}</Fact>
+        <Fact k={ft('Floors')}>{s?.floors != null ? String(s.floors) : '—'}</Fact>
       </div>
       <a className="btn btn-line tap mt-3 w-full justify-center gc-press" href={directionsUrl(w.front ?? w)} target="_blank" rel="noreferrer" data-gmaps>
-        <Navigation className="size-5" /> Navigate</a>
+        <Navigation className="size-5" /> {ft('Navigate')}</a>
     </>
   )
 }
@@ -422,20 +423,20 @@ function VisitSent({ w, sent, onBack }: { w: WoDetail; sent: Sent; onBack: () =>
   const qc = useQueryClient()
   const q = useQueuedState(sent.key)
   useEffect(() => { if (q.state === 'gone') void refreshWo(qc) }, [q.state, qc])
-  const line = q.state === 'gone' ? 'Saved with your zonal office.' : q.state === 'failed' ? `Not sent: ${q.message ?? 'it was refused.'}`
-    : q.tries > 0 ? 'No signal right now — it goes by itself when the network is back.' : 'Saving…'
+  const line = q.state === 'gone' ? ft('Saved with your zonal office.') : q.state === 'failed' ? ft('Not sent: {m}', { m: q.message ?? ft('it was refused.') })
+    : q.tries > 0 ? ft('No signal right now — it goes by itself when the network is back.') : ft('Saving…')
   return (
     <div className="flex flex-col items-center pt-10 text-center" data-sent={q.state === 'failed' ? 'failed' : 'sent'}>
       <span className="gc-pop flex size-20 items-center justify-center rounded-full"
         style={{ background: q.state === 'failed' ? 'color-mix(in srgb, var(--ns-no-record) 22%, transparent)' : 'color-mix(in srgb, var(--ns-discrepancy) 22%, transparent)' }}>
         {q.state === 'failed' ? <X className="size-10" style={{ color: 'var(--ns-no-record)' }} /> : <Check className="size-10" style={{ color: 'var(--ns-discrepancy)' }} />}</span>
-      <h1 className="t-title mt-5" style={{ fontSize: 26 }}>{q.state === 'failed' ? 'Not sent' : 'Sent ✓'}</h1>
+      <h1 className="t-title mt-5" style={{ fontSize: 26 }}>{ft(q.state === 'failed' ? 'Not sent' : 'Sent ✓')}</h1>
       <p className="t-body ink2 mt-2 inline-flex max-w-[420px] items-center gap-2" data-save-state={q.state}>
-        {q.state === 'waiting' && q.tries === 0 && <Loader2 className="size-4 animate-spin" />}{w.street ?? 'This place'}: {line}</p>
+        {q.state === 'waiting' && q.tries === 0 && <Loader2 className="size-4 animate-spin" />}{w.street ?? ft('This place')}: {line}</p>
       {q.state !== 'failed' && w.object_type === 'building' && <p className="t-small ink3 mt-3 inline-flex max-w-[420px] items-center gap-1.5" data-check-later>
-        <Bell className="size-4 shrink-0" /> The photo is checked in the background. You’ll get a message with the result.</p>}
-      {sent.weak && <p className="t-small ink3 mt-1">Saved with weak GPS.</p>}
-      <button className="btn btn-solid mt-8 tap w-full max-w-[420px] justify-center gc-press" onClick={onBack}><Home className="size-5" /> Back to my jobs</button>
+        <Bell className="size-4 shrink-0" /> {ft('The photo is checked in the background. You’ll get a message with the result.')}</p>}
+      {sent.weak && <p className="t-small ink3 mt-1">{ft('Saved with weak GPS.')}</p>}
+      <button className="btn btn-solid mt-8 tap w-full max-w-[420px] justify-center gc-press" onClick={onBack}><Home className="size-5" /> {ft('Back to my jobs')}</button>
     </div>
   )
 }
@@ -444,12 +445,12 @@ function VisitSent({ w, sent, onBack }: { w: WoDetail; sent: Sent; onBack: () =>
 export function ProofLine({ p, big }: { p: NonNullable<WorkOrder['proof']>; big?: boolean }) {
   const tone = p.status === 'verified' || p.review === 'approved' ? 'var(--ns-discrepancy)' : p.status === 'checking' ? 'var(--ns-ink2)'
     : p.status === 'not_checked' ? 'var(--ns-ink2)' : 'var(--ns-sodium)'
-  const text = p.review === 'approved' || p.status === 'verified' ? p.label : p.status === 'checking' ? 'Photo check running — you’ll get a message'
-    : p.status === 'not_checked' ? 'Visit saved' : 'Your zonal office will check the photo'
+  const text = p.review === 'approved' || p.status === 'verified' ? trServer(p.label) : p.status === 'checking' ? ft('Photo check running — you’ll get a message')
+    : p.status === 'not_checked' ? ft('Visit saved') : ft('Your zonal office will check the photo')
   return (
     <p className={cn('mt-3 inline-flex flex-wrap items-center justify-center gap-2 font-[620]', big ? 'text-[18px]' : 'text-[16px]')} style={{ color: tone }} data-proof={p.status}>
       {p.status === 'checking' ? null : p.status === 'verified' || p.review === 'approved' ? <ShieldCheck className="size-5" /> : null}
-      {text}{p.weak_gps && <span className="t-small ink3 font-[500]">· weak GPS</span>}
+      {text}{p.weak_gps && <span className="t-small ink3 font-[500]">{ft('· weak GPS')}</span>}
     </p>
   )
 }

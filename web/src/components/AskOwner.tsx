@@ -13,6 +13,7 @@ import { refreshWo, whenText, type WoDetail } from '@/api/workorders'
 import { REDUCED } from '@/components/DueChip'
 import { ownerMessage } from '@/pages/owner/strings'
 import { cn } from '@/lib/utils'
+import { ft } from '@/lib/fieldT'
 
 const TONE: Record<OwnerStatus, string> = { sent: 'var(--ns-ink2)', opened: 'var(--ns-sodium)', confirmed: 'var(--ns-discrepancy)',
   disputed: 'var(--ns-no-record)', expired: 'var(--ns-ink3)', revoked: 'var(--ns-ink3)' }
@@ -153,14 +154,14 @@ export function OwnerSays({ w }: { w: WoDetail }) {
   const o = w.owner
   const [photo, setPhoto] = useState<string | null>(null)
   if (!o || (o.status !== 'disputed' && o.status !== 'confirmed')) return null
-  if (o.status === 'confirmed') return <p className="sheet mt-3 px-4 py-3 text-[16px]" data-owner-says="confirmed"><b style={{ color: TONE.confirmed }}>Owner confirmed</b> what was found.</p>
+  if (o.status === 'confirmed') return <p className="sheet mt-3 px-4 py-3 text-[16px]" data-owner-says="confirmed"><b style={{ color: TONE.confirmed }}>{ft('Owner confirmed what was found.')}</b></p>
   return (
     <div className="sheet mt-3 px-4 py-3" style={{ boxShadow: `inset 4px 0 0 ${TONE.disputed}` }} data-owner-says="disputed">
-      <p className="text-[17px] font-[620]">Owner says: {o.what_text}</p>
-      {(o.floors || o.use) && <p className="t-body ink2">{[o.floors ? `${o.floors} floors` : null, o.use ? `used as ${USE[o.use]}` : null].filter(Boolean).join(' · ')}</p>}
+      <p className="text-[17px] font-[620]">{ft('Owner says: {w}', { w: (o.what_text ?? '').split(', ').map((x) => ft(x)).join(', ') })}</p>
+      {(o.floors || o.use) && <p className="t-body ink2">{[o.floors ? ft('{n} floors', { n: o.floors }) : null, o.use ? ft('used as {u}', { u: ft(USE[o.use]) }) : null].filter(Boolean).join(' · ')}</p>}
       {o.note && <p className="t-body mt-1">“{o.note}”</p>}
       {o.has_photo && (photo ? <img src={photo} alt="The owner's photo" className="mt-2 w-full rounded-[var(--ns-r-control)]" />
-        : <button className="btn btn-line tap-md mt-2" onClick={async () => { try { setPhoto((await ownerPhoto(w.id)).url) } catch { /* stays a button */ } }}><ImageIcon className="size-5" /> Owner’s photo</button>)}
+        : <button className="btn btn-line tap-md mt-2" onClick={async () => { try { setPhoto((await ownerPhoto(w.id)).url) } catch { /* stays a button */ } }}><ImageIcon className="size-5" /> {ft('Owner’s photo')}</button>)}
     </div>
   )
 }

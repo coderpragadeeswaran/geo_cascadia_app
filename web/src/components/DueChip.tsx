@@ -5,6 +5,7 @@ import { AlarmClock, CalendarCheck2, CalendarClock, CircleCheck } from 'lucide-r
 import { useEffect, useRef, useState } from 'react'
 import type { DueState } from '@/api/deadlines'
 import { cn } from '@/lib/utils'
+import { trServer } from '@/lib/fieldT'
 
 export const REDUCED = typeof window !== 'undefined' && !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
 
@@ -28,7 +29,7 @@ export function DueChip({ due, size = 'sm', showClosed = false, className }: { d
         size === 'lg' ? 'h-7 px-2.5 text-[13.5px]' : 'h-[22px] px-2 text-[12.5px]', className)}
       style={solid ? { background: tone, color: 'var(--ns-bg0)' } : { color: tone, boxShadow: `inset 0 0 0 1px ${tone}` }}>
       <Icon className={size === 'lg' ? 'size-4' : 'size-3.5'} aria-hidden />
-      {due.label}
+      {trServer(due.label)}
     </span>
   )
 }

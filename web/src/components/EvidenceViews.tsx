@@ -16,6 +16,7 @@ import { placeLabels } from '@/lib/labelLayout'
 import { CLS_LETTER, CLS_NOUN, isDrawnTarget, LETTER_KEY, SIGN_NOT_MATCHED, tagBoxes } from '@/lib/photoTags'
 import { measureText, useFontsReady } from '@/lib/textWidth'
 import { shownView, showsBoxes, swapOf } from '@/lib/photoSwap'
+import { ft } from '@/lib/fieldT'
 
 /** D62: no building box fits this building's visible outline well enough (M3 overlap below 0.4) */
 export const CANT_TELL = 'Can’t tell which box is this building in this photo.'
@@ -179,12 +180,12 @@ export function EvidenceViews({ kind, id, at, target, maxPhoto = 300, plain = fa
   }, [v])
   if (isPending) return (
     <div style={{ maxWidth: maxPhoto }} className="t-small ink3 flex aspect-square w-full animate-pulse flex-col items-center justify-center gap-2 rounded-[var(--ns-r-control)] bg-line px-6 text-center" role="status">
-      {plain ? 'Loading the photo…' : 'Loading the evidence photos…'}
+      {plain ? ft('Loading the photo…') : 'Loading the evidence photos…'}
       {slow && <span>The server is slow to answer. <button className="link" onClick={() => refetch()}>Try again</button></span>}
     </div>
   )
-  if (isError) return <p className="t-small ink2 rounded-[var(--ns-r-control)] p-4" style={{ boxShadow: 'inset 0 0 0 1px var(--ns-line)' }}>{plain ? 'Couldn’t load the photo.' : 'Couldn’t load the evidence photos: the server didn’t answer.'} <button className="link" onClick={() => refetch()}>Try again</button></p>
-  if (!v) return <p className="t-small ink3 rounded-[var(--ns-r-control)] p-4" style={{ boxShadow: 'inset 0 0 0 1px var(--ns-line)' }}>{plain ? 'No photo of this place.' : 'No Street View evidence stored for this item.'}</p>
+  if (isError) return <p className="t-small ink2 rounded-[var(--ns-r-control)] p-4" style={{ boxShadow: 'inset 0 0 0 1px var(--ns-line)' }}>{plain ? ft('Couldn’t load the photo.') : 'Couldn’t load the evidence photos: the server didn’t answer.'} <button className="link" onClick={() => refetch()}>{ft('Try again')}</button></p>
+  if (!v) return <p className="t-small ink3 rounded-[var(--ns-r-control)] p-4" style={{ boxShadow: 'inset 0 0 0 1px var(--ns-line)' }}>{plain ? ft('No photo of this place.') : 'No Street View evidence stored for this item.'}</p>
   const drawn = v.boxes.find((x) => isDrawnTarget(x))
   const name = target === 'building' && drawn?.cls === 'signboard' ? 'This building’s sign' : TARGET_NAME[target]
   // D66: a Sign photo whose sign box couldn't be matched says so in one plain line (no "Orange = …" in the key)
@@ -303,7 +304,7 @@ export function PhotoDate({ date }: { date?: string | null }) {
   if (!t) return null
   const old = (monthsAgo(date) ?? 0) > OLD_PHOTO_MONTHS
   return (
-    <span className="tag mr-1" title={old ? 'Taken more than 3 years ago: the street may have changed since' : 'When Google took this photo'}
+    <span className="tag mr-1" title={old ? 'Taken more than 3 years ago: the street may have changed since' : ft('When Google took this photo')}
       style={old ? { color: 'var(--ns-sodium)', boxShadow: 'inset 0 0 0 1px var(--ns-sodium)' } : undefined}>
       Photo from {t}{old ? ' · over 3 years old' : ''}
     </span>

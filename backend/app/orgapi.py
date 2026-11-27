@@ -179,7 +179,9 @@ def can(p):
             "scorecard": r in ("head", "zonal"), "timeline": r in ("head", "zonal"), "timeline_field": r == "field",
             "notifications": r in ("head", "zonal", "field"), "due_days": r == "head",
             # D83: the morning briefing ("Today"), the escalation steps, Settings -> "Connect GIS software"
-            "briefing": r in ("head", "zonal"), "escalation": r == "head", "gis": r == "head"} | (
+            "briefing": r in ("head", "zonal"), "escalation": r == "head", "gis": r == "head",
+            # D87: Set up a city (the wizard, laptop)
+            "setup": r == "head"} | (
             {"settings": True} if r == "zonal" else {})
 
 

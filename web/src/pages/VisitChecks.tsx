@@ -72,7 +72,7 @@ export default function VisitChecks() {
                   )
                 })}
               </ul>
-              <AnimatePresence mode="wait">{cur && <Detail key={cur.id} r={cur} />}</AnimatePresence>
+              <AnimatePresence mode="wait">{cur && <VisitCheckDetail key={cur.id} r={cur} />}</AnimatePresence>
             </div>
           )}
         {!!q.data?.decided.length && (
@@ -94,7 +94,7 @@ export default function VisitChecks() {
   )
 }
 
-function Detail({ r }: { r: VisitCheck }) {
+export function VisitCheckDetail({ r }: { r: VisitCheck }) {
   const qc = useQueryClient()
   const photo = useQuery({ queryKey: ['wo', 'photo', r.id], queryFn: () => woPhoto(r.id), enabled: r.has_photo, staleTime: 8 * 60_000 })
   const [note, setNote] = useState('')

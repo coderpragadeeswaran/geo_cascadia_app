@@ -11,6 +11,7 @@ import { initials, signOut, useMe } from '@/api/auth'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { buildLine, buildsDiffer, useServerVersion, WEB_BUILD } from '@/lib/build'
 import { cn } from '@/lib/utils'
+import { ft } from '@/lib/fieldT'
 import { useUi } from '@/store/ui'
 import { Clip } from '@/components/ui/clip'
 
@@ -53,7 +54,7 @@ export function AccountMenu({ compact = false, className }: { compact?: boolean;
         <dl className="px-4 pb-2">
           {rows.filter(([, v]) => v).map(([k, v]) => (
             <div key={k} className="grid grid-cols-[96px_1fr] gap-3 py-1.5" style={{ borderTop: '1px solid var(--ns-line)' }}>
-              <dt className="t-small ink3">{k}</dt><dd className="t-small m-0 text-ink">{v}</dd>
+              <dt className="t-small ink3">{ft(k as string)}</dt><dd className="t-small m-0 text-ink">{v}</dd>
             </div>
           ))}
         </dl>
@@ -62,7 +63,7 @@ export function AccountMenu({ compact = false, className }: { compact?: boolean;
           {u.role === 'field' && <FieldTodaySwitch />}
           <button className="btn mt-2 h-11 w-full justify-start px-3 text-[15.5px]" disabled={busy}
             onClick={async () => { setBusy(true); try { await signOut(qc) } finally { setBusy(false) } }}>
-            <LogOut className="size-[18px]" /> Sign out
+            <LogOut className="size-[18px]" /> {ft('Sign out')}
           </button>
         </div>
         <AboutBuild />
@@ -79,8 +80,8 @@ function FieldTodaySwitch() {
   const on = p?.briefing_on !== false
   return (
     <button role="switch" aria-checked={on} className="btn mt-2 h-11 w-full justify-start px-3 text-[15.5px]" onClick={() => save({ briefing_on: !on })} data-field-today-switch>
-      <Sun className="size-[18px]" /> <span className="flex-1 text-left">Today card</span>
-      <span className="t-small" style={{ color: on ? 'var(--ns-sodium)' : 'var(--ns-ink3)' }}>{on ? 'On' : 'Off'}</span>
+      <Sun className="size-[18px]" /> <span className="flex-1 text-left">{ft('Today card')}</span>
+      <span className="t-small" style={{ color: on ? 'var(--ns-sodium)' : 'var(--ns-ink3)' }}>{ft(on ? 'On' : 'Off')}</span>
     </button>
   )
 }

@@ -31,6 +31,8 @@ export interface Can {
   scorecard?: boolean; timeline?: boolean; timeline_field?: boolean; notifications?: boolean; due_days?: boolean
   /** D83: the morning briefing (Today card), the escalation steps, Settings → Connect GIS software */
   briefing?: boolean; escalation?: boolean; gis?: boolean
+  /** D87: Set up a city (the wizard; Head office, laptop) */
+  setup?: boolean
 }
 /** D72: where this user's map opens and what it dims (GET /org/frame) */
 export interface Frame {

@@ -20,6 +20,7 @@ import { watchDrawerOpens } from '@/lib/audit'
 import { cn } from '@/lib/utils'
 import { isStandalone, startScreen } from '@/lib/pwa'
 import { useLang } from '@/lib/i18n'
+import { usePhone } from '@/lib/usePhone'
 
 // verifier pages and Review: loaded on first visit (keeps the first paint lean, D3)
 const ReviewPage = lazy(() => import('@/pages/Review'))
@@ -37,6 +38,9 @@ const ScorecardPage = lazy(() => import('@/pages/Scorecard'))       // D82
 const TimelinePage = lazy(() => import('@/pages/Timeline'))         // D82
 const VisitChecksPage = lazy(() => import('@/pages/VisitChecks'))   // D84
 const Landing = lazy(() => import('@/pages/Landing'))
+const PhoneApp = lazy(() => import('@/components/phone/PhoneApp'))  // D87: the phone layout (Head office, zonal office)
+const SetupPage = lazy(() => import('@/pages/Setup'))               // D87: Set up a city
+const PhoneViewsPage = lazy(() => import('@/components/phone/PhoneViews'))
 
 /** Maps JS channel. 'quarterly' (stable): deck.gl 9.4 interleaved rendering draws nothing on weekly 3.66 (checked 2026-09-25). */
 const MAPS_VERSION = 'quarterly'
@@ -66,7 +70,9 @@ function MainApp() {
   // view) is English and has no language switch, so the page language is English there — a visitor who chose தமிழ் on
   // the landing page never gets a half-Tamil app (screen readers included). The stored choice is kept for the landing page.
   const inApp = !!me.data && !['landing', 'signin'].includes(startScreen(me.data, isStandalone()))
-  useEffect(() => { document.documentElement.lang = inApp ? 'en' : useLang.getState().lang }, [inApp])
+  // D87: the field app sets its own language (English / Tamil, lib/fieldT.ts)
+  const fieldUser = me.data?.user?.role === 'field'
+  useEffect(() => { if (!fieldUser) document.documentElement.lang = inApp ? 'en' : useLang.getState().lang }, [inApp, fieldUser])
 
   if (cfg.isPending || me.isPending) return <Splash />
   if (cfg.isError || !cfg.data || me.isError || !me.data) {
@@ -91,7 +97,14 @@ function MainApp() {
   if (me.data.user?.role === 'platform') return <Suspense fallback={<Splash />}><PlatformApp /></Suspense>
   // Field staff: only their assigned work, a phone-first app at its own address #/field (no map page, no other page)
   if (me.data.user?.role === 'field') return <Suspense fallback={<Splash />}><FieldRoute /></Suspense>
-  return <AreaGate><Shell mapsKey={cfg.data.maps_js_key} mapIdCfg={cfg.data.map_id} /></AreaGate>
+  return <AreaGate><Office mapsKey={cfg.data.maps_js_key} mapIdCfg={cfg.data.map_id} /></AreaGate>
+}
+
+/** D87: Head office / zonal office — the laptop layout, or on a phone the phone layout (same permissions) */
+function Office({ mapsKey, mapIdCfg }: { mapsKey: string; mapIdCfg: string }) {
+  const phone = usePhone()
+  if (phone) return <TooltipProvider><Suspense fallback={<Splash />}><SessionEffects /><PhoneApp /><Welcome /></Suspense></TooltipProvider>
+  return <Shell mapsKey={mapsKey} mapIdCfg={mapIdCfg} />
 }
 
 /** D72: Field's own address. Whatever address it is opened with or sent to (e.g. #/hood, typed or from an earlier
@@ -204,10 +217,12 @@ function Pages() {
   if (page === 'explore') return null
   // D69: a page the role may not open says so; D72: in one plain sentence (the API refuses it either way)
   const allowed = { review: can.review, hood: can.hood, trust: can.trust, jobs: can.jobs, settings: can.settings, audit: can.audit, workorders: can.workorders, requests: can.requests, field: false,
-    scorecard: can.scorecard, timeline: can.timeline, visits: can.workorders }[page]
+    scorecard: can.scorecard, timeline: can.timeline, visits: can.workorders, setup: can.setup, owners: can.workorders && !!can.assign,
+    inbox: can.notifications }[page]
   const P = page === 'review' ? ReviewPage : page === 'hood' ? HoodPage : page === 'trust' ? TrustPage : page === 'settings' ? SettingsPage
     : page === 'audit' ? AuditPage : page === 'workorders' ? WorkOrdersPage : page === 'requests' ? RequestsPage
-      : page === 'scorecard' ? ScorecardPage : page === 'timeline' ? TimelinePage : page === 'visits' ? VisitChecksPage : JobsPage
+      : page === 'scorecard' ? ScorecardPage : page === 'timeline' ? TimelinePage : page === 'visits' ? VisitChecksPage
+        : page === 'setup' ? SetupPage : page === 'owners' || page === 'inbox' ? DeskList : JobsPage
   // geo-admin fix 1: a fixed top bar (page name, account menu) above the page; the page scrolls in the space below it,
   // so nothing on the page ever slides under the account badge
   return (
@@ -250,7 +265,8 @@ function SessionEffects() {
 }
 
 const PAGE_NAME: Record<string, string> = { jobs: 'Jobs', settings: 'Settings', review: 'Review', hood: 'System', trust: 'Trust',
-  audit: 'Audit', workorders: 'Work orders', requests: 'Analysis requests', field: 'My work', scorecard: 'Zones', timeline: 'Property timeline', visits: 'Visit photos to check' }
+  audit: 'Audit', workorders: 'Work orders', requests: 'Analysis requests', field: 'My work', scorecard: 'Zones', timeline: 'Property timeline', visits: 'Visit photos to check',
+  setup: 'Set up a city', owners: 'Owner answers', inbox: 'Notifications' }
 /** who each page is for, in one plain sentence (the same rules as the API's, D72) */
 const PAGE_FOR: Record<string, string> = {
   jobs: 'This page is for Head office.', settings: 'This page is for Head office and zonal offices.', hood: 'This page is for Head office.',
@@ -260,6 +276,8 @@ const PAGE_FOR: Record<string, string> = {
   scorecard: 'This page is for Head office and zonal offices.', timeline: 'This page is for Head office and zonal offices.',
   field: 'This page is for field staff, on their phones.',
   visits: 'This page is for Head office and zonal offices.',
+  setup: 'Setting up a city is for Head office.', owners: 'This page is for Head office and zonal offices.',
+  inbox: 'Notifications are for signed-in staff.',
 }
 
 /** D69 / D72: a page this role may not open: one plain sentence, never a status code */
@@ -324,3 +342,18 @@ function PerfMeter() {
     </div>
   )
 }
+
+/** D87: owner answers and notifications on the laptop: the phone's lists, centred */
+function DeskList() {
+  const page = useUi((s) => s.page)
+  const section = useUi((s) => s.section)
+  return (
+    <div className="h-full overflow-y-auto px-8 py-7">
+      <div className="mx-auto max-w-[680px]">
+        <h1 className="t-display mb-5">{PAGE_NAME[page]}</h1>
+        <Suspense fallback={<p className="t-small ink3">Loading…</p>}>{page === 'inbox' ? <InboxLazy /> : <PhoneViewsPage page={page} section={section} />}</Suspense>
+      </div>
+    </div>
+  )
+}
+const InboxLazy = lazy(() => import('@/components/phone/PhoneApp').then((m) => ({ default: m.InboxView })))

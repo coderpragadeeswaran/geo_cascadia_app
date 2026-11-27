@@ -13,6 +13,7 @@ import { useMe } from '@/api/auth'
 import { usePrefs, useSavePrefs } from '@/api/briefing'
 import { REDUCED } from '@/components/DueChip'
 import { useUi } from '@/store/ui'
+import { ft } from '@/lib/fieldT'
 
 export const useWelcome = create<{ step: number | null; start: () => void; close: () => void; to: (i: number) => void }>((set) => ({
   step: null,
@@ -139,17 +140,17 @@ export function Welcome() {
             key={step} initial={REDUCED ? false : { opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={spring}
             className="sheet absolute p-5" style={{ ...pos, width: cardW, background: 'var(--ns-bg2)', boxShadow: '0 0 0 1px var(--ns-sodium), 0 18px 48px rgba(0,0,0,.45)' }}>
             <div className="flex items-center gap-2">
-              <span className="t-micro" style={{ color: 'var(--ns-sodium)' }}>Welcome · {step! + 1} of {steps.length}</span>
+              <span className="t-micro" style={{ color: 'var(--ns-sodium)' }}>{ft('Welcome · {n} of {m}', { n: step! + 1, m: steps.length })}</span>
               <span className="flex-1" />
               <span className="flex gap-1" aria-hidden>{steps.map((_, i) => <span key={i} className="h-1.5 rounded-full transition-all" style={{ width: i === step ? 18 : 6, background: i <= step! ? 'var(--ns-sodium)' : 'var(--ns-line-strong)' }} />)}</span>
             </div>
-            <h2 id="welcome-title" className="t-title mt-2" style={{ fontSize: 21 }}>{s.title}</h2>
-            <p className="t-body ink2 mt-1.5">{s.body}</p>
+            <h2 id="welcome-title" className="t-title mt-2" style={{ fontSize: 21 }}>{ft(s.title)}</h2>
+            <p className="t-body ink2 mt-1.5">{ft(s.body)}</p>
             <div className="mt-5 flex items-center gap-2">
-              <button className="btn tap-md" onClick={finish}>Skip</button>
+              <button className="btn tap-md" onClick={finish}>{ft('Skip')}</button>
               <span className="flex-1" />
-              {step! > 0 && <button className="btn btn-line tap-md" onClick={() => go(-1)}>Back</button>}
-              <button ref={next} className="btn btn-solid tap-md px-5" onClick={() => go(1)}>{step! < steps.length - 1 ? 'Next' : 'Got it'}</button>
+              {step! > 0 && <button className="btn btn-line tap-md" onClick={() => go(-1)}>{ft('Back')}</button>}
+              <button ref={next} className="btn btn-solid tap-md px-5" onClick={() => go(1)}>{ft(step! < steps.length - 1 ? 'Next' : 'Got it')}</button>
             </div>
           </motion.section>
         </motion.div>

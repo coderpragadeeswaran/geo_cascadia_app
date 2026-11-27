@@ -700,6 +700,33 @@ landing caps); Amazon Nova $0; EC2 $0.
 
 ---
 
+## X. Phone view per role, Set up a city, field app in Tamil (D87, 27 Nov, branch gislink)
+
+| # | Do | Expected | Result |
+|---|---|---|---|
+| X1 | Phone (or a window < 640 px): coimbatore.commissioner | Home tiles: Today · Approvals · Zones · Search a property · Notifications · Map; no desktop map, no rail | |
+| X2 | Approvals → a waiting request | A bottom sheet: Approve / Decline + note; escalated work listed below | |
+| X3 | Zones | One card per zone, swipe sideways; dots show which; city average last | |
+| X4 | Search a property → "Ganapathy" → a result | Its timeline, big text | |
+| X5 | Map | Area list, a small plan, "Not in register / Differs" chips; tap a building → bottom sheet with "View timeline" | |
+| X6 | Open #/review, #/settings, #/setup on the phone | "Best on a laptop 💻" with a reason and "Back to home" | |
+| X7 | Phone: north.zonal → Assign work → an order → a field officer | "Assigned to …" toast; the order leaves the list | |
+| X8 | Flagged visits / Owner answers | Officer photo vs street photo with Approve / Send back; owner answers newest first (WO-N-0001 disputed) | |
+| X9 | Laptop: madurai.commissioner → Admin › Set up a city | Card "Manual mode · 0 of ~100 wards mapped" + "Upload ward boundaries"; 6 steps | |
+| X10 | Step 2 | OpenCity “Madurai Wards Map” 100 wards · 5 zones, overlaps ✗ (wards 14 and 33, 141 m²), "Not used"; "Continue in manual mode" | |
+| X11 | Step 4: streets Therkku Masi Veethi + Mela Masi Veethi → Check coverage | Buildings ~1 % (3 of about 313); Street View ~1.86 of 1.86 km; "Free look-ups only" | |
+| X12 | Step 5: a CSV `name,role,zone,department` | People read, then "N added" with user names (madurai.north.…) and no password on screen | |
+| X13 | Step 6: Estimate (do not Start) | ~517 photos, ~7 min, Google ≈ $3.62 (cap warning), Amazon Nova ≈ $0.03, EC2 $0 | |
+| X14 | coimbatore.commissioner → Set up a city | Opens on "New area" (steps 4–6); Ward 29 coverage ≈ 100 % buildings, ~16 of 22 km Street View | |
+| X15 | Phone: north.field1 | Field app in Tamil (என் பணிகள்); "EN" switches to English and stays after reload; "தமிழ்" switches back | |
+| X16 | Field: open a building job and go through the steps | Every step in Tamil; nothing cut off at 390 px | |
+| X17 | Read docs\field_tamil_strings.md | 348 strings in groups, Correction column empty | |
+
+Cost of this section: Google — coverage checks use free Street View metadata only ($0); an owner page or field job
+shows Street View Static photos as before; Amazon Nova $0 (no analysis started); EC2 $0.
+
+---
+
 ## H. Not visible in the app (check the docs only)
 
 | # | Do | Expected | Result |

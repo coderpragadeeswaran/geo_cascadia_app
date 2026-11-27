@@ -2571,3 +2571,44 @@ share panel appears (the refetch takes 2.2 s).
 **Limits.** The lock-up itself was not reproduced with scripted clicks; the fix removes the overlapping hover card that
 took the clicks. Ward is left out where the order has no ward (WO-N-0003, 0004, 0006). The new Tamil needs a native
 review. "Register shows" is the sample register.
+
+## 27 Nov 2026 · D87 — Phone view per role, Set up a city (manual mode), field app in Tamil; revenue gap not built
+
+**What.** (1) Head office and zonal offices get a phone layout (tiles, lists, bottom sheets; laptop-only pages say so).
+(2) "Set up a city" for Head office: outline, exact ward boundaries or manual mode, coverage before spending, staff,
+estimate and start — or the same for a new area. (3) The revenue gap estimate was not built: no official rate schedule
+was found. (4) The field app in English / Tamil, Tamil by default, saved per user.
+
+**Why.** Officers carry phones, not laptops; a desktop map squeezed to 390 px is unusable. Most Tamil Nadu cities have
+no checked ward boundaries yet, so a city must be able to start without them and switch later. Field staff work in
+Tamil. A tax estimate without official rates would be invented numbers.
+
+**How.** Backend `citysetup.py` (`/setup/city`, `/setup/outline/find|use`, `/setup/boundaries/search|upload|use|manual`,
+`/setup/streets`, `/setup/coverage`, `/setup/estimate`, `/setup/staff`, `/me/lang`; `apply_wards`), `ownercheck.py`
+(`/owner-answers`), `auth.POLICY` (Head office only for setup; every role for `/me/lang`), `audit.ACTIONS` (setup.*,
+settings.lang; never a password), `orgapi.can` (`setup`). Migration 029. Web: `lib/usePhone.ts` (640 px, `LAPTOP_ONLY`),
+`components/phone/PhoneApp.tsx` (shell, home tiles, Best on a laptop, notifications, order view, officer picker,
+bottom sheet) and `PhoneViews.tsx` (approvals, zone cards, property search, assign work, flagged visits, owner answers,
+map list); `App.tsx` (`Office`: phone or laptop layout; new pages setup / owners / inbox), `pages/Setup.tsx` (the
+wizard, SVG preview), `api/setup.ts`, `Rail.tsx` (Admin › Set up a city), `Briefing.tsx` (`TodayLines`),
+`VisitChecks.tsx` (`VisitCheckDetail` exported). Field Tamil: `lib/fieldT.ts` (`ft`, `ftn`, `trServer`, `fDay`,
+`fWhen`, `fDist`, `useFieldLang`), wrapped in `Field.tsx`, `FieldHelper.tsx`, `FieldToday.tsx` and the shared
+`Notifications`, `HelpPanel`, `Welcome`, `AccountMenu`, `TimelineView`, `EvidenceViews`, `EvidencePhoto`, `DueChip`,
+`ReviewAsk`, `AskOwner` (`OwnerSays`); `scripts/field-tamil-strings.ts` → `docs/field_tamil_strings.md`.
+
+**Numbers (27 Nov, click-through, test DB).** Phone (390 × 844): coimbatore.commissioner tiles Today · Approvals (9) ·
+Zones (6 cards) · Search ("Ganapathy": 30 results → timeline) · Notifications (4) · Map; north.zonal tiles Today ·
+Assign work (0 waiting) · Flagged visits (0) · Owner answers (2 this week) · Notifications (6) · Map; #/review,
+#/settings, #/setup, #/audit → "Best on a laptop"; no horizontal overflow on any screen, no page error. Wizard:
+Madurai as in D87 (OpenCity 100 wards refused for a 141 m² overlap; manual mode; coverage 1 % OSM, 1.86 / 1.86 km
+Street View; 2 staff; 517 photos, ~7 min, $3.62 + $0.03 + $0); Coimbatore "New area", Ward 29: OSM 2,181 vs about
+1,937 Microsoft footprints (100 %), Street View 16.1 of 22.5 km (43 of 60 points, Nov 2022 – Feb 2026). Field
+(north.field1, 390 px): Tamil by default, every step of the building visit, notifications and help in Tamil, no
+overflow; switch to EN saved (`/me/lang` = en), kept after reload, switched back to Tamil.
+
+**Limits.** The wizard's Start was not pressed (no analysis run). The switch to automatic was only dry-run (rolled
+back): Madurai has no passing ward set; it takes ~40 s on this connection. Coverage uses Microsoft footprints as the
+reference, not Overture's street rays. Staff passwords live only in the laptop's local file (hand-over is manual).
+Tamil needs a native review; texts the server writes outside its fixed templates, and the review questions' rarer
+variants, stay English. Listen (speech) reads English only. The phone map is a list, not a map. The revenue gap is not
+built (no official rates).
