@@ -1,143 +1,290 @@
-/** D87 "Set up a city" (#/setup, Head office, laptop): six short steps with a progress bar, details on tap.
- *  1 City · 2 Boundaries · 3 Manual mode · 4 Coverage · 5 Staff · 6 Analyse. "New area in <city>" runs steps 4–6 only.
- *  Everything is decided by the server's fixed rules (backend/app/citysetup.py): ward sets are used only when they pass
- *  the five checks against the Gazette; nothing is guessed or repaired; no analysis starts without the existing
- *  confirm sheet, cost cap and approval. */
+/** D87 / D88 City setup.
+ *  - Head office (#/setup, "City setup"): a STATUS view of its own corporation — boundaries (automatic / manual, wards
+ *    mapped, tiny repairs), zones staffed, map data — and two big actions, each its own short flow with Back / Cancel:
+ *    "Add staff" (the staff step) and "Analyse new streets" (coverage → cost → start). Manual mode only shows when the
+ *    city has no exact boundaries: then "Upload ward boundaries" and the setup progress.
+ *  - Platform admin ("Add a new corporation", pages/Platform.tsx): the full wizard — city → boundaries → manual mode
+ *    (only when no valid boundaries exist) → coverage → staff (incl. the Head office account) → analyse (estimate).
+ *  Everything is decided by the server's fixed rules (backend/app/citysetup.py, geography.validate + repair_tiny). */
 import { useQueryClient } from '@tanstack/react-query'
 import { AnimatePresence, motion } from 'framer-motion'
 import {
   ArrowLeft, ArrowRight, Building2, Check, CheckCircle2, ChevronDown, CircleAlert, FileUp, Info, Loader2, Map as MapIcon,
-  MapPinned, Plus, Rocket, Search, ShieldCheck, Trash2, Upload, Users, X,
+  MapPinned, Plus, Rocket, Search, ShieldCheck, Trash2, Upload, UserPlus, Users, Wrench, X,
 } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { api, ApiError } from '@/api/client'
 import {
-  addStaff, applyBoundaries, checkCoverage, chooseManual, estimateArea, findOutline, findStreets, keepOutline, searchBoundaries,
-  uploadBoundaries, useSetupCity, type AreaPick, type Candidate, type Coverage, type Estimate, type OutlineFound, type SearchResult,
-  type SetupCity, type StaffMade, type StaffRow, type StreetHit,
+  addCorporation, addStaff, addZone, applyBoundaries, checkCoverage, chooseManual, estimateArea, findOutline, findStreets, gazetteCities,
+  keepOutline, searchBoundaries, setSetupCorp, uploadBoundaries, useSetupCity, type AddCorpResult, type AreaPick, type Candidate, type Coverage,
+  type Estimate, type GazetteCity, type OutlineFound, type SearchResult, type SetupCity, type StaffMade, type StaffRow, type StreetHit,
 } from '@/api/setup'
 import { Num, REDUCED, Skel } from '@/components/DueChip'
 import { cn } from '@/lib/utils'
 import { useUi } from '@/store/ui'
 
-const STEPS = [
-  { k: 'city', label: 'City', Icon: MapPinned },
-  { k: 'bounds', label: 'Boundaries', Icon: MapIcon },
-  { k: 'manual', label: 'Manual mode', Icon: Users },
-  { k: 'coverage', label: 'Coverage', Icon: ShieldCheck },
-  { k: 'staff', label: 'Staff', Icon: Users },
-  { k: 'analyse', label: 'Analyse', Icon: Rocket },
-] as const
-type StepK = (typeof STEPS)[number]['k']
+type StepK = 'new' | 'city' | 'bounds' | 'manual' | 'coverage' | 'staff' | 'analyse'
+const STEP: Record<StepK, { label: string; Icon: typeof MapPinned }> = {
+  new: { label: 'City', Icon: MapPinned }, city: { label: 'City', Icon: MapPinned }, bounds: { label: 'Boundaries', Icon: MapIcon },
+  manual: { label: 'Manual mode', Icon: Users }, coverage: { label: 'Coverage', Icon: ShieldCheck }, staff: { label: 'Staff', Icon: Users },
+  analyse: { label: 'Cost and start', Icon: Rocket },
+}
 const FIELD = 'h-11 w-full min-w-0 rounded-[var(--ns-r-control)] bg-transparent px-3 text-[15px] outline-none focus:shadow-[inset_0_0_0_1.5px_var(--ns-sodium)]'
 const RING = { boxShadow: 'inset 0 0 0 1px var(--ns-line-strong)' }
 const err = (e: unknown) => (e instanceof ApiError ? e.message : 'The server didn’t answer. Try again in a minute.')
+const cityName = (c?: SetupCity) => c?.corporation.name.replace(' City Municipal Corporation', '') ?? 'your city'
 
-export default function Setup() {
-  const q = useSetupCity()
-  const [areaMode, setAreaMode] = useState<boolean | null>(null)
-  const city = q.data
-  const newArea = areaMode ?? (city ? city.boundaries.mode === 'automatic' : false)
-  const steps = STEPS.filter((s) => !newArea || ['coverage', 'staff', 'analyse'].includes(s.k))
-  const [cur, setCur] = useState<StepK>('city')
-  useEffect(() => { if (!steps.some((s) => s.k === cur)) setCur(steps[0].k) }, [newArea]) // eslint-disable-line react-hooks/exhaustive-deps
-  const [pick, setPick] = useState<AreaPick>({})
-  const i = steps.findIndex((s) => s.k === cur)
-  const next = () => setCur(steps[Math.min(steps.length - 1, i + 1)].k)
-  const prev = () => setCur(steps[Math.max(0, i - 1)].k)
+// ------------------------------------------------------------------------------------------------ Head office: status + flows
+type FlowK = 'staff' | 'analyse' | 'upload'
+const FLOWS: Record<FlowK, { title: string; steps: StepK[] }> = {
+  staff: { title: 'Add staff', steps: ['staff'] },
+  analyse: { title: 'Analyse new streets', steps: ['coverage', 'analyse'] },
+  upload: { title: 'Upload ward boundaries', steps: ['bounds'] },
+}
+
+export default function CitySetup() {
+  const q = useSetupCity(true, null)                           // Head office: always its own corporation
+  const [flow, setFlow] = useState<FlowK | null>(null)
+  const c = q.data
   return (
     <div className="h-full overflow-y-auto px-8 py-7" data-setup>
       <div className="mx-auto max-w-[1080px]">
-        <div className="t-micro">Head office · {city?.corporation.name ?? '…'}</div>
-        <div className="mt-2 flex flex-wrap items-end justify-between gap-3">
-          <h1 className="t-display">{newArea ? `New area in ${cityName(city)}` : 'Set up a city'}</h1>
-          {city && (
-            <div className="flex rounded-full p-1" style={{ background: 'var(--ns-bg2)' }} role="tablist" aria-label="What to set up">
-              {[false, true].map((v) => (
-                <button key={String(v)} role="tab" aria-selected={newArea === v} onClick={() => setAreaMode(v)}
-                  className={cn('h-9 rounded-full px-4 text-[14px] font-[580] transition-colors', newArea === v ? 'bg-[var(--ns-bg0)] shadow' : 'ink2')}
-                  data-setup-mode={v ? 'area' : 'city'}>{v ? 'New area' : 'Whole city'}</button>
-              ))}
-            </div>
-          )}
-        </div>
-        <p className="t-small ink2 mt-1.5 max-w-[780px]">
-          {newArea ? 'Check the coverage of new wards or streets, add the people who will work there, then estimate and start an analysis.'
-            : 'Your city’s outline and exact ward boundaries, the people who work in each zone, and a first analysis — one step at a time. Nothing is spent until you start an analysis.'}
-        </p>
-        {q.isPending ? <div className="mt-6 space-y-3"><Skel className="h-24" /><Skel className="h-12" /><Skel className="h-[360px]" /></div>
-          : q.isError ? <div className="sheet mt-6 max-w-lg p-5" role="alert"><p className="t-body">Couldn’t load your city.</p><p className="t-small ink2 mt-1">{err(q.error)}</p>
-            <button className="btn btn-line mt-3" onClick={() => q.refetch()}>Try again</button></div>
-            : city && (
-              <>
-                <ProgressCard c={city} onUpload={() => { setAreaMode(false); setCur('bounds') }} />
-                <ol className="mt-6 flex items-center gap-1.5" aria-label="Steps" data-setup-steps>
-                  {steps.map((s, j) => (
-                    <li key={s.k} className="flex min-w-0 flex-1 flex-col gap-1.5">
-                      <button onClick={() => setCur(s.k)} className="group flex min-w-0 items-center gap-2 text-left" aria-current={s.k === cur ? 'step' : undefined} data-setup-step={s.k}>
-                        <span className="flex size-7 shrink-0 items-center justify-center rounded-full text-[13px] font-[700] transition-colors"
-                          style={j < i ? { background: 'var(--ns-sodium)', color: 'var(--ns-bg0)' } : j === i ? { boxShadow: 'inset 0 0 0 2px var(--ns-sodium)', color: 'var(--ns-sodium)' } : { background: 'var(--ns-bg2)', color: 'var(--ns-ink3)' }}>
-                          {j < i ? <Check className="size-4" /> : j + 1}</span>
-                        <span className={cn('truncate text-[14px]', j === i ? 'font-[640] text-ink' : 'ink2 group-hover:text-ink')}>{s.label}</span>
-                      </button>
-                      <span className="h-1 rounded-full" style={{ background: j <= i ? 'var(--ns-sodium)' : 'var(--ns-line-strong)', transition: 'background .3s' }} aria-hidden />
-                    </li>
-                  ))}
-                </ol>
-                <AnimatePresence mode="wait">
-                  <motion.section key={cur} className="sheet mt-5 p-6" initial={REDUCED ? false : { opacity: 0, x: 16 }} animate={{ opacity: 1, x: 0 }}
-                    exit={REDUCED ? { opacity: 0 } : { opacity: 0, x: -12 }} transition={{ duration: 0.2 }} aria-label={steps[i]?.label}>
-                    {cur === 'city' && <CityStep c={city} />}
-                    {cur === 'bounds' && <BoundsStep c={city} onManual={next} />}
-                    {cur === 'manual' && <ManualStep c={city} />}
-                    {cur === 'coverage' && <CoverageStep c={city} pick={pick} setPick={setPick} />}
-                    {cur === 'staff' && <StaffStep c={city} />}
-                    {cur === 'analyse' && <AnalyseStep c={city} pick={pick} setPick={setPick} />}
-                  </motion.section>
-                </AnimatePresence>
-                <div className="mt-4 flex justify-between">
-                  <button className="btn btn-line h-11 gc-press" disabled={i === 0} onClick={prev}><ArrowLeft className="size-4" /> Back</button>
-                  {i < steps.length - 1 && <button className="btn btn-solid h-11 gc-press" onClick={next} data-setup-next>Next: {steps[i + 1].label} <ArrowRight className="size-4" /></button>}
-                </div>
-              </>
+        <div className="t-micro">Head office · City setup</div>
+        <h1 className="t-display mt-2">{flow ? FLOWS[flow].title : c?.corporation.name ?? 'City setup'}</h1>
+        {c && !flow && <p className="t-body ink2 mt-1.5" data-setup-scope>You manage {c.corporation.name} only. New cities are added by the platform admin.</p>}
+        {q.isPending ? <div className="mt-6 space-y-3"><Skel className="h-32" /><Skel className="h-24" /></div>
+          : q.isError ? <Retry e={q.error} retry={() => q.refetch()} />
+            : c && (
+              <AnimatePresence mode="wait">
+                {flow ? (
+                  <motion.div key={flow} {...fade}>
+                    <Flow c={c} steps={FLOWS[flow].steps.filter((k) => k !== 'manual' || c.boundaries.mode === 'manual')} onClose={() => setFlow(null)} />
+                  </motion.div>
+                ) : (
+                  <motion.div key="status" {...fade}><Status c={c} open={setFlow} /></motion.div>
+                )}
+              </AnimatePresence>
             )}
       </div>
     </div>
   )
 }
 
-const cityName = (c?: SetupCity) => c?.corporation.name.replace(' City Municipal Corporation', '') ?? 'your city'
+const fade = REDUCED ? {} : { initial: { opacity: 0, y: 10 }, animate: { opacity: 1, y: 0 }, exit: { opacity: 0, y: -6 }, transition: { duration: 0.2 } }
 
-/** the city's setup card: boundaries mode and wards mapped, staff per zone, map data */
-function ProgressCard({ c, onUpload }: { c: SetupCity; onUpload: () => void }) {
+function Status({ c, open }: { c: SetupCity; open: (f: FlowK) => void }) {
   const b = c.boundaries
-  const staffed = c.zones.filter((z) => z.name !== 'Unassigned' && z.zonal > 0).length
-  const zones = c.zones.filter((z) => z.name !== 'Unassigned').length
-  const pct = b.wards_total ? b.wards_mapped / b.wards_total : 0
+  const zones = c.zones.filter((z) => z.name !== 'Unassigned')
+  const staffed = zones.filter((z) => z.zonal > 0).length
+  const field = zones.reduce((n, z) => n + z.field, 0)
+  const manual = b.mode === 'manual'
   return (
-    <div className="sheet mt-5 grid gap-4 p-5 md:grid-cols-[1.4fr_1fr_1fr]" data-setup-card>
-      <div>
-        <div className="t-micro">Boundaries</div>
-        <p className="mt-1 text-[17px] font-[620]" data-setup-mode-line>
-          {b.mode === 'automatic' ? 'Automatic' : 'Manual mode'} · <span className="t-data"><Num v={b.wards_mapped} /></span> of {b.mode === 'manual' ? '~' : ''}{b.wards_total} wards mapped</p>
-        <div className="mt-2 h-2 overflow-hidden rounded-full" style={{ background: 'var(--ns-bg2)' }}>
-          <motion.div className="h-full rounded-full" style={{ background: b.mode === 'automatic' ? 'var(--ns-discrepancy)' : 'var(--ns-sodium)' }}
-            initial={REDUCED ? false : { width: 0 }} animate={{ width: `${Math.max(2, pct * 100)}%` }} transition={{ duration: 0.8 }} /></div>
-        <p className="t-small ink3 mt-1.5">{b.mode === 'automatic' ? `From ${b.source}. New findings get their ward and zone automatically.`
-          : 'Zones and officers are placed by hand; automatic ward detection and auto-routing are off until exact boundaries are used.'}</p>
-        {b.mode === 'manual' && <button className="btn btn-line mt-2 h-9 gc-press" onClick={onUpload} data-setup-upload-cta><Upload className="size-4" /> Upload ward boundaries</button>}
+    <>
+      <div className="mt-6 grid gap-4 md:grid-cols-3" data-setup-card>
+        <Tile title="Boundaries" big={manual ? 'Manual' : 'Automatic'} tone={manual ? 'var(--ns-sodium)' : 'var(--ns-discrepancy)'}
+          line={<><span className="t-data"><Num v={b.wards_mapped} /></span> of {manual ? '~' : ''}{b.wards_total} wards mapped</>}
+          sub={manual ? 'Areas and officers are placed by hand until exact ward boundaries are uploaded.'
+            : `From ${b.source ?? 'exact ward boundaries'}. New findings get their ward and zone automatically.`}
+          extra={b.repairs ? <span className="inline-flex items-center gap-1.5" data-setup-repairs><Wrench className="size-3.5" />{b.repairs}</span> : null} pct={b.wards_total ? b.wards_mapped / b.wards_total : 0} />
+        <Tile title="Zones staffed" big={`${staffed} of ${zones.length}`} tone={staffed === zones.length ? 'var(--ns-discrepancy)' : 'var(--ns-sodium)'}
+          line={<>{field} field officer{field === 1 ? '' : 's'}</>} sub={zones.map((z) => `${z.name} ${z.zonal ? '✓' : '—'}`).join(' · ')} pct={zones.length ? staffed / zones.length : 0} />
+        <Tile title="Map data" big={c.map_data ? 'On this laptop' : 'Public servers'} tone={c.map_data ? 'var(--ns-discrepancy)' : 'var(--ns-sodium)'}
+          line={c.map_data ? <>{(c.map_data.counts.osm_roads ?? 0).toLocaleString('en-IN')} roads</> : <>Slower the first time</>}
+          sub={c.map_data ? `${(c.map_data.counts.osm_buildings ?? 0).toLocaleString('en-IN')} OSM buildings · ${(c.map_data.counts.ms_buildings ?? 0).toLocaleString('en-IN')} Microsoft footprints`
+            : 'The platform team loads the local copy.'} pct={c.map_data ? 1 : 0.15} />
       </div>
-      <div>
-        <div className="t-micro">Staff</div>
-        <p className="mt-1 text-[17px] font-[620]"><span className="t-data"><Num v={staffed} /></span> of {zones} zones have a zonal office</p>
-        <p className="t-small ink3 mt-1">{c.zones.reduce((n, z) => n + z.field, 0)} field officers in all.</p>
+      {manual && <ManualProgress c={c} onUpload={() => open('upload')} />}
+      <div className="mt-6 grid gap-4 md:grid-cols-2">
+        <Action Icon={UserPlus} title="Add staff" text="Zonal offices and field officers for your zones — one by one or from a CSV file." onClick={() => open('staff')} data="staff" />
+        <Action Icon={Rocket} title="Analyse new streets" text="Check what the free map data and Street View cover, see the cost, then start." onClick={() => open('analyse')} data="analyse" />
       </div>
+    </>
+  )
+}
+
+function Tile({ title, big, tone, line, sub, extra, pct }: { title: string; big: string; tone: string; line: ReactNode; sub: string; extra?: ReactNode; pct: number }) {
+  return (
+    <div className="sheet p-5">
+      <div className="t-micro">{title}</div>
+      <p className="mt-1 text-[22px] font-[680]" style={{ color: tone }}>{big}</p>
+      <p className="text-[15px] font-[560]">{line}</p>
+      <div className="mt-2 h-1.5 overflow-hidden rounded-full" style={{ background: 'var(--ns-bg2)' }}>
+        <motion.div className="h-full rounded-full" style={{ background: tone }} initial={REDUCED ? false : { width: 0 }} animate={{ width: `${Math.max(3, pct * 100)}%` }} transition={{ duration: 0.8 }} /></div>
+      <p className="t-small ink3 mt-2">{sub}</p>
+      {extra && <p className="t-small ink2 mt-1.5">{extra}</p>}
+    </div>
+  )
+}
+
+function Action({ Icon, title, text, onClick, data }: { Icon: typeof Rocket; title: string; text: string; onClick: () => void; data: string }) {
+  return (
+    <button onClick={onClick} data-setup-action={data}
+      className="sheet gc-press group flex min-h-[112px] w-full items-center gap-4 p-5 text-left transition-transform hover:bg-line active:scale-[0.99]">
+      <span className="flex size-14 shrink-0 items-center justify-center rounded-full" style={{ background: 'var(--ns-sodium-soft)' }}><Icon className="size-7" style={{ color: 'var(--ns-sodium)' }} /></span>
+      <span className="min-w-0 flex-1"><span className="block text-[19px] font-[640]">{title}</span><span className="t-small ink2 mt-0.5 block">{text}</span></span>
+      <ArrowRight className="size-5 shrink-0 ink3 transition-transform group-hover:translate-x-0.5" />
+    </button>
+  )
+}
+
+/** manual mode only: what is set up so far, and the way to automatic */
+function ManualProgress({ c, onUpload }: { c: SetupCity; onUpload: () => void }) {
+  const s = c.setup
+  const items: [boolean, string][] = [
+    [!!s.boundaries, s.boundaries?.note ? `Manual mode chosen: ${s.boundaries.note}` : 'Manual mode: no exact ward boundaries passed the checks yet'],
+    [c.zones.some((z) => z.name !== 'Unassigned'), `${c.zones.filter((z) => z.name !== 'Unassigned').length} zones named`],
+    [c.zones.some((z) => z.zonal > 0), 'Zonal offices added'],
+    [!!s.coverage, s.coverage ? `Coverage checked: ${s.coverage.label}` : 'No coverage check yet'],
+  ]
+  return (
+    <div className="sheet mt-4 grid gap-4 p-5 md:grid-cols-[1fr_auto] md:items-center" data-setup-manual-card>
       <div>
-        <div className="t-micro">Map data</div>
-        <p className="mt-1 text-[17px] font-[620]">{c.map_data ? 'On this laptop' : 'Public servers'}</p>
-        <p className="t-small ink3 mt-1">{c.map_data ? `${(c.map_data.counts.osm_roads ?? 0).toLocaleString('en-IN')} roads · ${(c.map_data.counts.osm_buildings ?? 0).toLocaleString('en-IN')} OSM buildings · ${(c.map_data.counts.ms_buildings ?? 0).toLocaleString('en-IN')} Microsoft footprints`
-          : 'Slower the first time; the platform team can load it.'}</p>
+        <p className="text-[16px] font-[620]">Setup progress (manual mode)</p>
+        <ul className="mt-2 space-y-1">{items.map(([ok, t]) => <li key={t} className="t-small flex items-start gap-2">{ok ? <CheckCircle2 className="mt-0.5 size-4 shrink-0" style={{ color: 'var(--ns-discrepancy)' }} /> : <CircleAlert className="mt-0.5 size-4 shrink-0 ink3" />}<span>{t}</span></li>)}</ul>
       </div>
+      <button className="btn btn-solid h-12 gc-press" onClick={onUpload} data-setup-upload-cta><Upload className="size-5" /> Upload ward boundaries</button>
+    </div>
+  )
+}
+
+/** a short flow (one to three steps) with its own progress, Back and Cancel */
+function Flow({ c, steps, onClose, first = 0 }: { c: SetupCity; steps: StepK[]; onClose: () => void; first?: number }) {
+  const [i, setI] = useState(first)
+  const [pick, setPick] = useState<AreaPick>({})
+  const k = steps[Math.min(i, steps.length - 1)]
+  useEffect(() => { if (i > steps.length - 1) setI(steps.length - 1) }, [steps.length, i])
+  return (
+    <div className="mt-5">
+      <Progress steps={steps} i={i} onPick={setI} />
+      <AnimatePresence mode="wait">
+        <motion.section key={k} className="sheet mt-5 p-6" {...slide} aria-label={STEP[k].label}>
+          <StepBody k={k} c={c} pick={pick} setPick={setPick} onManual={() => setI(i + 1)} />
+        </motion.section>
+      </AnimatePresence>
+      <div className="mt-4 flex justify-between gap-2">
+        <button className="btn btn-line h-11 gc-press" onClick={() => (i === 0 ? onClose() : setI(i - 1))} data-flow-back><ArrowLeft className="size-4" /> Back</button>
+        <div className="flex gap-2">
+          <button className="btn h-11" onClick={onClose} data-flow-cancel><X className="size-4" /> {i === steps.length - 1 ? 'Done' : 'Cancel'}</button>
+          {i < steps.length - 1 && <button className="btn btn-solid h-11 gc-press" onClick={() => setI(i + 1)} data-flow-next>Next: {STEP[steps[i + 1]].label} <ArrowRight className="size-4" /></button>}
+        </div>
+      </div>
+    </div>
+  )
+}
+const slide = REDUCED ? {} : { initial: { opacity: 0, x: 16 }, animate: { opacity: 1, x: 0 }, exit: { opacity: 0, x: -12 }, transition: { duration: 0.2 } }
+
+function Progress({ steps, i, onPick }: { steps: StepK[]; i: number; onPick: (j: number) => void }) {
+  if (steps.length < 2) return null
+  return (
+    <ol className="flex items-center gap-1.5" aria-label="Steps" data-setup-steps>
+      {steps.map((s, j) => (
+        <li key={s} className="flex min-w-0 flex-1 flex-col gap-1.5">
+          <button onClick={() => j <= i && onPick(j)} className="group flex min-w-0 items-center gap-2 text-left" aria-current={j === i ? 'step' : undefined} data-setup-step={s}>
+            <span className="flex size-7 shrink-0 items-center justify-center rounded-full text-[13px] font-[700]"
+              style={j < i ? { background: 'var(--ns-sodium)', color: 'var(--ns-bg0)' } : j === i ? { boxShadow: 'inset 0 0 0 2px var(--ns-sodium)', color: 'var(--ns-sodium)' } : { background: 'var(--ns-bg2)', color: 'var(--ns-ink3)' }}>
+              {j < i ? <Check className="size-4" /> : j + 1}</span>
+            <span className={cn('truncate text-[14px]', j === i ? 'font-[640] text-ink' : 'ink2')}>{STEP[s].label}</span>
+          </button>
+          <span className="h-1 rounded-full" style={{ background: j <= i ? 'var(--ns-sodium)' : 'var(--ns-line-strong)', transition: 'background .3s' }} aria-hidden />
+        </li>
+      ))}
+    </ol>
+  )
+}
+
+function StepBody({ k, c, pick, setPick, onManual, onCreated }: { k: StepK; c: SetupCity | null; pick: AreaPick; setPick: (p: AreaPick) => void; onManual: () => void; onCreated?: (id: string) => void }) {
+  if (k === 'new') return <NewCorpStep onCreated={onCreated ?? (() => undefined)} />
+  if (!c) return null
+  if (k === 'city') return <CityStep c={c} />
+  if (k === 'bounds') return <BoundsStep c={c} onManual={onManual} />
+  if (k === 'manual') return <ManualStep c={c} />
+  if (k === 'coverage') return <CoverageStep c={c} pick={pick} setPick={setPick} />
+  if (k === 'staff') return <StaffStep c={c} />
+  return <AnalyseStep c={c} pick={pick} setPick={setPick} />
+}
+
+function Retry({ e, retry }: { e: unknown; retry: () => void }) {
+  return <div className="sheet mt-6 max-w-lg p-5" role="alert"><p className="t-body">Couldn’t load the city.</p><p className="t-small ink2 mt-1">{err(e)}</p>
+    <button className="btn btn-line mt-3" onClick={retry}>Try again</button></div>
+}
+
+// ------------------------------------------------------------------------------------------------ Platform admin: the full wizard
+/** "Add a new corporation" (corp = null: starts with the city) or "Continue setup" of a corporation on the platform */
+export function CorporationWizard({ corp: start, onExit }: { corp: string | null; onExit: () => void }) {
+  const qc = useQueryClient()
+  const [corp, setCorp] = useState<string | null>(start)
+  const q = useSetupCity(!!corp, corp)
+  useEffect(() => () => setSetupCorp(null), [])
+  const c = corp ? q.data ?? null : null
+  // the manual step only when the city has no exact boundaries (D88 fix 2)
+  const steps: StepK[] = ([corp ? 'city' : 'new', 'bounds', 'manual', 'coverage', 'staff', 'analyse'] as StepK[])
+    .filter((k) => k !== 'manual' || (c ? c.boundaries.mode === 'manual' : false))
+  const [i, setI] = useState(0)
+  const [pick, setPick] = useState<AreaPick>({})
+  const k = steps[Math.min(i, steps.length - 1)]
+  const ready = k === 'new' || !!c
+  return (
+    <div className="mx-auto max-w-[1080px]" data-corp-wizard>
+      <button className="btn -ml-2 h-9" onClick={onExit}><ArrowLeft className="size-4" /> Corporations</button>
+      <h1 className="t-display mt-2">{c ? c.corporation.name : 'Add a new corporation'}</h1>
+      <p className="t-small ink2 mt-1.5 max-w-[780px]">The city and its boundaries, its people (including its Head office account) and a first cost estimate — one step at a time. Its Head office starts analyses afterwards.</p>
+      <div className="mt-5"><Progress steps={steps} i={i} onPick={setI} /></div>
+      <AnimatePresence mode="wait">
+        <motion.section key={k} className="sheet mt-5 p-6" {...slide} aria-label={STEP[k].label}>
+          {!ready ? (q.isError ? <Retry e={q.error} retry={() => q.refetch()} /> : <Skel className="h-40" />)
+            : <StepBody k={k} c={c} pick={pick} setPick={setPick} onManual={() => setI(i + 1)}
+                onCreated={(id) => { setCorp(id); qc.invalidateQueries({ queryKey: ['platform-corporations'] }); setI(1) }} />}
+        </motion.section>
+      </AnimatePresence>
+      <div className="mt-4 flex justify-between gap-2">
+        <button className="btn btn-line h-11 gc-press" onClick={() => (i === 0 ? onExit() : setI(i - 1))}><ArrowLeft className="size-4" /> Back</button>
+        <div className="flex gap-2">
+          <button className="btn h-11" onClick={onExit}><X className="size-4" /> {i === steps.length - 1 ? 'Done' : 'Cancel'}</button>
+          {i < steps.length - 1 && <button className="btn btn-solid h-11 gc-press" disabled={!c} onClick={() => setI(i + 1)} data-wizard-next>Next: {STEP[steps[i + 1]].label} <ArrowRight className="size-4" /></button>}
+        </div>
+      </div>
+    </div>
+  )
+}
+
+/** step 1 for a new corporation: a Gazette city (or a typed name) → the server finds its outline, zones and wards */
+function NewCorpStep({ onCreated }: { onCreated: (id: string) => void }) {
+  const [cities, setCities] = useState<GazetteCity[]>([])
+  const [name, setName] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [msg, setMsg] = useState<string | null>(null)
+  const [res, setRes] = useState<AddCorpResult | null>(null)
+  useEffect(() => { gazetteCities().then((r) => setCities(r.cities)).catch(() => undefined) }, [])
+  const free = cities.filter((x) => !x.on_platform)
+  const add = async () => {
+    if (!name.trim()) return
+    setBusy(true); setMsg(null)
+    try { setRes(await addCorporation(name.trim())) } catch (e) { setMsg(err(e)) } finally { setBusy(false) }
+  }
+  return (
+    <div>
+      <StepHead n={1} title="Which city?" sub="A Tamil Nadu city corporation (the Gazette's list), or type a name. We look up its outline in OpenStreetMap, its zones and wards in the Gazette, and exact ward boundaries in the known sources." />
+      {!res ? (
+        <>
+          <div className="mt-4 flex max-w-[560px] gap-2">
+            <input list="gz-cities" value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Erode" className={FIELD} style={RING} aria-label="City" data-new-city
+              onKeyDown={(e) => { if (e.key === 'Enter') add() }} />
+            <datalist id="gz-cities">{free.map((x) => <option key={x.key} value={x.name}>{x.zones} zones · {x.wards} wards</option>)}</datalist>
+            <button className="btn btn-solid h-11 shrink-0 gc-press" disabled={busy || !name.trim()} onClick={add} data-new-city-add>
+              {busy ? <Loader2 className="size-4 animate-spin" /> : <Search className="size-4" />} {busy ? 'Looking it up (up to a few minutes)…' : 'Find and add'}</button>
+          </div>
+          {free.length > 0 && <p className="t-small ink3 mt-2">Not on the platform yet: {free.slice(0, 12).map((x) => x.name).join(', ')}{free.length > 12 ? '…' : ''}</p>}
+          {msg && <Note tone="warn">{msg}</Note>}
+        </>
+      ) : (
+        <div className="mt-4" data-new-city-result>
+          <p className="text-[18px] font-[640]">{res.corporation.name} added</p>
+          <ul className="mt-2 space-y-1.5">{res.checks.map((x) => (
+            <li key={x.key} className="t-small flex items-start gap-2">{x.ok ? <CheckCircle2 className="mt-0.5 size-4 shrink-0" style={{ color: 'var(--ns-discrepancy)' }} /> : <CircleAlert className="mt-0.5 size-4 shrink-0" style={{ color: 'var(--ns-sodium)' }} />}
+              <span><b className="font-[600]">{x.label}:</b> {x.detail}</span></li>))}</ul>
+          <button className="btn btn-solid mt-4 h-11 gc-press" onClick={() => onCreated(res.corporation.id)} data-new-city-continue>Continue: boundaries <ArrowRight className="size-4" /></button>
+        </div>
+      )}
     </div>
   )
 }
@@ -179,7 +326,7 @@ function CityStep({ c }: { c: SetupCity }) {
           </div>
         )}
         {msg && <Note tone="info">{msg}</Note>}
-        <Details title="Adding another city">A Head office account belongs to one corporation. A new corporation is added by the platform team (“Add a city”), which also makes its first Head office user.</Details>
+        {c.viewer !== 'platform' && <Details title="Adding another city">A Head office account belongs to one corporation. New cities are added by the platform admin.</Details>}
       </div>
       <GeoPreview layers={[{ g: c.corporation.outline, tone: 'var(--ns-ink2)', dash: true }, ...(f?.geojson ? [{ g: f.geojson, tone: 'var(--ns-sodium)' }] : []),
         ...(c.wards_geojson ? [{ g: c.wards_geojson, tone: 'var(--ns-discrepancy)', fill: true }] : [])]}
@@ -202,7 +349,7 @@ function BoundsStep({ c, onManual }: { c: SetupCity; onManual: () => void }) {
     setBusy('use'); setMsg(null)
     try {
       const x = await applyBoundaries(k)
-      setDone(`${x.wards} wards in use. ${x.areas.length ? `${x.areas.length} analysed area(s) placed again: ${x.areas.map((a) => `${a.placed} of ${a.of} findings got a ward`).join('; ')}.` : 'No analysed areas yet.'}`)
+      setDone(`${x.wards} wards in use${x.repairs ? ` (${x.repairs})` : ''}. ${x.areas.length ? `${x.areas.length} analysed area(s) placed again: ${x.areas.map((a) => `${a.placed} of ${a.of} findings got a ward`).join('; ')}.` : 'No analysed areas yet.'}`)
       await qc.invalidateQueries({ queryKey: ['setup-city'] }); qc.invalidateQueries({ queryKey: ['wo'] })
     } catch (e) { setMsg(err(e)) } finally { setBusy(null) }
   }
@@ -213,7 +360,7 @@ function BoundsStep({ c, onManual }: { c: SetupCity; onManual: () => void }) {
   }
   const manual = async () => { setBusy('manual'); try { await chooseManual(); await qc.invalidateQueries({ queryKey: ['setup-city'] }); onManual() } catch (e) { setMsg(err(e)) } finally { setBusy(null) } }
   if (c.boundaries.mode === 'automatic' && !done) return (
-    <div><StepHead n={2} title="Boundaries: automatic" sub={`${c.boundaries.wards_mapped} wards from ${c.boundaries.source}`} />
+    <div><StepHead n={2} title="Boundaries: automatic" sub={`${c.boundaries.wards_mapped} wards from ${c.boundaries.source}${c.boundaries.repairs ? ` · ${c.boundaries.repairs}` : ''}`} />
       <Note tone="ok">Every new finding gets its ward and zone from these exact boundaries; border cases go to the zonal office.</Note>
       {c.wards_geojson && <div className="mt-4 max-w-[520px]"><GeoPreview layers={[{ g: c.wards_geojson, tone: 'var(--ns-discrepancy)', fill: true }]} caption={`${c.boundaries.wards_mapped} wards`} /></div>}</div>
   )
@@ -257,6 +404,7 @@ function CandidateCard({ x, busy, onUse }: { x: Candidate; busy: boolean; onUse:
     <div className="mt-4 grid gap-4 rounded-[var(--ns-r-control)] p-4 md:grid-cols-[1fr_300px]" style={{ boxShadow: `inset 0 0 0 1.5px ${x.ok ? 'var(--ns-discrepancy)' : 'var(--ns-line-strong)'}` }} data-setup-candidate={x.ok ? 'ok' : 'failed'}>
       <div>
         <p className="text-[18px] font-[640]"><span className="t-data"><Num v={x.wards} /></span> wards · <span className="t-data">{x.zones}</span> zones found</p>
+        {x.repairs && <p className="t-small mt-1 inline-flex items-center gap-1.5 font-[600]" style={{ color: 'var(--ns-discrepancy)' }} data-setup-repair-line><Wrench className="size-4" />{x.repairs}</p>}
         <p className="t-small ink2 mt-0.5">Source: {x.url ? <a className="link" href={x.url} target="_blank" rel="noreferrer">{x.source}</a> : x.source}{x.date ? ` · ${x.date}` : ''}</p>
         <ul className="mt-3 space-y-1">
           {x.checks.map((c) => (
@@ -285,7 +433,7 @@ function ManualStep({ c }: { c: SetupCity }) {
   const add = async () => {
     if (!name.trim()) return
     setBusy(true); setMsg(null)
-    try { await api('/org/zones', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: name.trim() }) }); setName(''); await qc.invalidateQueries({ queryKey: ['setup-city'] }) }
+    try { await addZone(name.trim()); setName(''); await qc.invalidateQueries({ queryKey: ['setup-city'] }) }
     catch (e) { setMsg(err(e)) } finally { setBusy(false) }
   }
   const auto = c.boundaries.mode === 'automatic'
@@ -315,7 +463,7 @@ function ManualStep({ c }: { c: SetupCity }) {
         <button className="btn btn-line h-11 shrink-0 gc-press" disabled={busy || !name.trim()} onClick={add}>{busy ? <Loader2 className="size-4 animate-spin" /> : <Plus className="size-4" />} Add zone</button>
       </div>
       {msg && <Note tone="warn">{msg}</Note>}
-      <button className="btn mt-3 h-10" onClick={() => useUi.getState().go('settings')}>Place areas in zones (Settings) <ArrowRight className="size-4" /></button>
+      {c.viewer !== 'platform' && <button className="btn mt-3 h-10" onClick={() => useUi.getState().go('settings')}>Place areas in zones (Settings) <ArrowRight className="size-4" /></button>}
     </div>
   )
 }
@@ -427,7 +575,8 @@ let seq = 1
 function StaffStep({ c }: { c: SetupCity }) {
   const qc = useQueryClient()
   const zones = c.zones.filter((z) => z.name !== 'Unassigned')
-  const blank = (): Draft => ({ k: seq++, name: '', role: 'field', zone_id: zones[0]?.id ?? '', department: 'revenue' })
+  const platform = c.viewer === 'platform'
+  const blank = (): Draft => ({ k: seq++, name: '', role: platform && !c.head_users ? 'head' : 'field', zone_id: zones[0]?.id ?? '', department: 'revenue' })
   const [rows, setRows] = useState<Draft[]>(() => [blank()])
   const [busy, setBusy] = useState(false)
   const [msg, setMsg] = useState<string | null>(null)
@@ -454,27 +603,27 @@ function StaffStep({ c }: { c: SetupCity }) {
     if (out.length) setRows(out)
     setMsg(bad.length ? `${out.length} people read; rows ${bad.slice(0, 8).join(', ')} skipped (name, a zone of this city, and for field staff a department).` : `${out.length} people read from the file. Check them, then add.`)
   }
-  const ok = rows.filter((r) => r.name.trim().length >= 2 && r.zone_id && (r.role === 'zonal' || r.department))
+  const ok = rows.filter((r) => r.name.trim().length >= 2 && (r.role === 'head' || (r.zone_id && (r.role === 'zonal' || r.department))))
   const save = async () => {
     setBusy(true); setMsg(null)
     try {
-      const r = await addStaff(ok.map(({ k: _k, ...x }) => ({ ...x, department: x.role === 'field' ? x.department : null })))
+      const r = await addStaff(ok.map(({ k: _k, ...x }) => ({ ...x, zone_id: x.role === 'head' ? null : x.zone_id, department: x.role === 'field' ? x.department : null })))
       setMade(r.users); setRows([blank()]); qc.invalidateQueries({ queryKey: ['setup-city'] })
     } catch (e) { setMsg(err(e)) } finally { setBusy(false) }
   }
   return (
     <div>
-      <StepHead n={5} title="Staff for each zone" sub="Zonal offices and field officers. User names are made from the zone (e.g. north.zonal, north.field1)." />
+      <StepHead n={5} title={platform ? 'The Head office and staff for each zone' : 'Staff for each zone'} sub={`${platform ? 'The Head office (the Commissioner’s account, e.g. erode.commissioner), zonal offices' : 'Zonal offices'} and field officers. User names are made from the zone (e.g. north.zonal, north.field1).`} />
       <div className="mt-4 space-y-2" data-setup-staff>
         {rows.map((r) => (
           <div key={r.k} className="grid grid-cols-[1.4fr_0.8fr_1fr_1fr_auto] gap-2">
             <input value={r.name} onChange={(e) => set(r.k, { name: e.target.value })} placeholder="Full name" className={FIELD} style={RING} aria-label="Full name" />
-            <select value={r.role} onChange={(e) => set(r.k, { role: e.target.value as 'zonal' | 'field' })} className={FIELD} style={RING} aria-label="Role">
-              <option value="zonal">Zonal office</option><option value="field">Field</option></select>
-            <select value={r.zone_id} onChange={(e) => set(r.k, { zone_id: e.target.value })} className={FIELD} style={RING} aria-label="Zone">
-              {zones.map((z) => <option key={z.id} value={z.id}>{z.name}</option>)}</select>
-            <select value={r.department ?? ''} disabled={r.role === 'zonal'} onChange={(e) => set(r.k, { department: e.target.value })} className={FIELD} style={RING} aria-label="Department">
-              {r.role === 'zonal' ? <option value="">—</option> : DEPTS.map(([id, n]) => <option key={id} value={id}>{n}</option>)}</select>
+            <select value={r.role} onChange={(e) => set(r.k, { role: e.target.value as StaffRow['role'] })} className={FIELD} style={RING} aria-label="Role" data-staff-role>
+              {platform && !c.head_users && <option value="head">Head office</option>}<option value="zonal">Zonal office</option><option value="field">Field</option></select>
+            <select value={r.role === 'head' ? '' : r.zone_id ?? ''} disabled={r.role === 'head'} onChange={(e) => set(r.k, { zone_id: e.target.value })} className={FIELD} style={RING} aria-label="Zone">
+              {r.role === 'head' ? <option value="">Whole corporation</option> : zones.map((z) => <option key={z.id} value={z.id}>{z.name}</option>)}</select>
+            <select value={r.department ?? ''} disabled={r.role !== 'field'} onChange={(e) => set(r.k, { department: e.target.value })} className={FIELD} style={RING} aria-label="Department">
+              {r.role !== 'field' ? <option value="">—</option> : DEPTS.map(([id, n]) => <option key={id} value={id}>{n}</option>)}</select>
             <button className="btn btn-icon h-11" aria-label="Remove this row" onClick={() => setRows((rs) => (rs.length > 1 ? rs.filter((x) => x.k !== r.k) : [blank()]))}><Trash2 className="size-4" /></button>
           </div>
         ))}
@@ -534,7 +683,8 @@ function AnalyseStep({ c, pick, setPick }: { c: SetupCity; pick: AreaPick; setPi
           </div>
           <Details title="How is this estimated?">{e.basis.text}</Details>
           {e.google_usd != null && e.google_usd > e.cap_usd && <Note tone="warn">Above the ${e.cap_usd} cost cap: the analysis will pause and wait for your approval on the Jobs page before buying more photos.</Note>}
-          {started ? <Note tone="ok">{started}</Note> : e.start && (
+          {c.viewer === 'platform' ? <Note tone="info">The corporation’s Head office starts analyses from City setup (one street at a time, with the cost cap and its approval).</Note>
+            : started ? <Note tone="ok">{started}</Note> : e.start && (
             <div className="mt-4 flex flex-wrap items-center gap-3">
               <button className="btn btn-solid h-11 gc-press" onClick={() => setConfirm(true)} data-setup-start><Rocket className="size-4" /> Start: {e.start.name ?? 'the first street'}</button>
               <span className="t-small ink3">One street at a time (the queue’s rule); the others stay on this list.</span>
@@ -561,8 +711,8 @@ function Big({ k, v, suffix = '', money, decimals }: { k: string; v: number | nu
 }
 
 // ------------------------------------------------------------------------------------------------ shared
-function StepHead({ n, title, sub }: { n: number; title: string; sub: string }) {
-  return <><div className="t-micro" style={{ color: 'var(--ns-sodium)' }}>Step {n}</div><h2 className="mt-1 text-[22px] font-[660]">{title}</h2><p className="t-small ink2 mt-1 max-w-[720px]">{sub}</p></>
+function StepHead({ title, sub }: { n?: number; title: string; sub: string }) {
+  return <><h2 className="text-[22px] font-[660]">{title}</h2><p className="t-small ink2 mt-1 max-w-[720px]">{sub}</p></>
 }
 
 function Note({ tone, children }: { tone: 'ok' | 'warn' | 'info'; children: ReactNode }) {

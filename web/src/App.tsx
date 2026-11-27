@@ -266,7 +266,7 @@ function SessionEffects() {
 
 const PAGE_NAME: Record<string, string> = { jobs: 'Jobs', settings: 'Settings', review: 'Review', hood: 'System', trust: 'Trust',
   audit: 'Audit', workorders: 'Work orders', requests: 'Analysis requests', field: 'My work', scorecard: 'Zones', timeline: 'Property timeline', visits: 'Visit photos to check',
-  setup: 'Set up a city', owners: 'Owner answers', inbox: 'Notifications' }
+  setup: 'City setup', owners: 'Owner answers', inbox: 'Notifications' }
 /** who each page is for, in one plain sentence (the same rules as the API's, D72) */
 const PAGE_FOR: Record<string, string> = {
   jobs: 'This page is for Head office.', settings: 'This page is for Head office and zonal offices.', hood: 'This page is for Head office.',
@@ -276,7 +276,7 @@ const PAGE_FOR: Record<string, string> = {
   scorecard: 'This page is for Head office and zonal offices.', timeline: 'This page is for Head office and zonal offices.',
   field: 'This page is for field staff, on their phones.',
   visits: 'This page is for Head office and zonal offices.',
-  setup: 'Setting up a city is for Head office.', owners: 'This page is for Head office and zonal offices.',
+  setup: 'City setup is for Head office.', owners: 'This page is for Head office and zonal offices.',
   inbox: 'Notifications are for signed-in staff.',
 }
 

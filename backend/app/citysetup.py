@@ -61,6 +61,17 @@ def _pool(request):
     return D.pool
 
 
+def _cid(request, p):
+    """D88: the corporation a setup call is about — Head office: its own; the Platform admin: the one in ?corp= (it sets
+    up any corporation, for "Add a new corporation")"""
+    if p.role == "platform":
+        cid = (request.query_params.get("corp") or "").strip()
+        if not cid:
+            raise HTTPException(422, "Choose the corporation first.")
+        return cid
+    return p.corporation_id
+
+
 def _corp(c, corp_id):
     r = c.execute("""select id, name, city, outline_kind, outline_note, wards_source, gazette,
                             round((ST_Area(outline::geography) / 1e6)::numeric, 1), ST_AsGeoJSON(ST_SimplifyPreserveTopology(outline, 0.0003), 5)
@@ -103,7 +114,7 @@ def overview(request: Request):
     their wards and staff, analysed areas, the map data for speed, and what the wizard has done so far"""
     p = auth.need_principal(request)
     with _pool(request).connection() as c:
-        corp = _corp(c, p.corporation_id)
+        corp = _corp(c, _cid(request, p))
         gz = _gz(corp)
         wards_total = c.execute("select count(*), count(geom) from wards where corporation_id = %s", (corp["id"],)).fetchone()
         zones = c.execute("""select z.id, z.name, z.outline is not null,
@@ -118,13 +129,17 @@ def overview(request: Request):
                                  from wards w left join zones z on z.id = w.zone_id
                                  where w.corporation_id = %s and w.geom is not null order by w.number""", (corp["id"],)).fetchall()
         st = _setup_row(c, corp["id"])
+        heads = c.execute("""select count(*) from users where corporation_id = %s and role = 'head' and active
+                             and username not like 'pytest.%%'""", (corp["id"],)).fetchone()[0]
     total = (gz or {}).get("wards_total") or wards_total[0]
     mapped = wards_total[1]
     mode = "automatic" if mapped and mapped >= (total or 0) else "manual"
     return {"offline": False, "corporation": {k: v for k, v in corp.items() if k != "gazette"},
             "gazette": {"name": geo.GAZETTE_NAME, "notification": gz["notification"], "zones": len(gz["committees"]),
                         "wards": gz["wards_total"]} if gz else None,
-            "boundaries": {"mode": mode, "wards_total": total, "wards_mapped": mapped, "source": corp["wards_source"]},
+            "boundaries": {"mode": mode, "wards_total": total, "wards_mapped": mapped, "source": corp["wards_source"],
+                           "repairs": (st.get("boundaries") or {}).get("repairs")},
+            "viewer": "platform" if p.role == "platform" else "head", "head_users": heads,
             "zones": [{"id": z[0], "name": z[1], "has_outline": z[2], "wards": z[3], "wards_mapped": z[4], "zonal": z[5],
                        "field": z[6], "areas": z[7]} for z in zones],
             "map_data": {"name": mc[0], "counts": mc[1]} if mc else None,
@@ -137,7 +152,7 @@ def outline_find(request: Request):
     """the corporation's boundary in OpenStreetMap (admin_level 8 named after the city), next to the stored outline"""
     p = auth.need_principal(request)
     with _pool(request).connection() as c:
-        corp = _corp(c, p.corporation_id)
+        corp = _corp(c, _cid(request, p))
         cur = c.execute("select ST_AsGeoJSON(outline) from corporations where id = %s", (corp["id"],)).fetchone()[0]
     city = corp["name"].replace(" City Municipal Corporation", "")
     try:
@@ -173,9 +188,9 @@ def outline_use(body: KeyIn, request: Request):
     """keep the OpenStreetMap outline found above (only when the city has no exact ward boundaries: then the outline is
     their union)"""
     p = auth.need_principal(request)
-    cand = _take(body.key, p.corporation_id, "outline")
+    cand = _take(body.key, _cid(request, p), "outline")
     with _pool(request).connection() as c:
-        corp = _corp(c, p.corporation_id)
+        corp = _corp(c, _cid(request, p))
         if corp["outline_kind"] == "wards":
             raise HTTPException(409, "This city's outline is the union of its exact wards; it stays.")
         with c.transaction():
@@ -194,7 +209,7 @@ def _stash(corp_id, source, url, date, licence, wards, v):
         for k in [k for k, x in _cands.items() if time.time() - x["at"] > 1800]:
             _cands.pop(k, None)
         _cands[key] = {"at": time.time(), "corp": corp_id, "kind": "wards", "source": source, "url": url, "date": date,
-                       "licence": licence, "wards": wards, "v": v}
+                       "licence": licence, "wards": wards, "v": v, "repairs": v.get("repair_line")}
     return key
 
 
@@ -213,7 +228,8 @@ def _cand_out(key, source, url, date, licence, wards, v, gz):
              for w in wards if w["geom"] is not None and not w["geom"].is_empty]
     return {"key": key if v["ok"] else None, "source": source, "url": url, "date": date, "licence": licence,
             "wards": len(wards), "zones": len(zones), "ok": v["ok"], "checks": v["checks"],
-            "summary": geo.checklist_line(v), "geojson": {"type": "FeatureCollection", "features": feats}}
+            "summary": geo.checklist_line(v), "repairs": v.get("repair_line"),
+            "geojson": {"type": "FeatureCollection", "features": feats}}
 
 
 def _pseudo_gz(wards):
@@ -232,7 +248,7 @@ def boundaries_search(body: SearchIn, request: Request):
     for "Use these boundaries"."""
     p = auth.need_principal(request)
     with _pool(request).connection() as c:
-        corp = _corp(c, p.corporation_id)
+        corp = _corp(c, _cid(request, p))
         outline = c.execute("select ST_AsGeoJSON(outline) from corporations where id = %s", (corp["id"],)).fetchone()[0]
     gz = _gz(corp)
     found, tried = [], []
@@ -328,7 +344,7 @@ async def boundaries_upload(request: Request, file: UploadFile = File(...)):
     if not wards:
         raise HTTPException(422, "The file has no ward polygons.")
     with _pool(request).connection() as c:
-        corp = _corp(c, p.corporation_id)
+        corp = _corp(c, _cid(request, p))
     gz = _gz(corp) or _pseudo_gz(wards)
     v = geo.validate(wards, gz)
     src = f"Uploaded file “{(file.filename or 'wards.geojson')[:80]}”"
@@ -343,15 +359,16 @@ def boundaries_use(body: KeyIn, request: Request):
     """switch the city to automatic: the ward shapes, the zones' outlines, the outline = their union; then every
     analysed area of the city is placed again (point in ward; border cases to the zonal office as before)"""
     p = auth.need_principal(request)
-    cand = _take(body.key, p.corporation_id, "wards")
+    cand = _take(body.key, _cid(request, p), "wards")
     pool = _pool(request)
     with pool.connection() as c:
-        corp = _corp(c, p.corporation_id)
+        corp = _corp(c, _cid(request, p))
         with c.transaction():
             placed = apply_wards(c, corp, cand, p.id)
     request.app.state.org.load(pool)
-    audit.note(request, source=cand["source"], wards=len(cand["wards"]), areas=len(placed))
-    return {"offline": False, "mode": "automatic", "wards": len(cand["wards"]), "areas": placed}
+    audit.note(request, source=cand["source"], wards=len(cand["wards"]), areas=len(placed), repairs=cand.get("repairs"),
+               object_corporation=corp["id"])
+    return {"offline": False, "mode": "automatic", "wards": len(cand["wards"]), "areas": placed, "repairs": cand.get("repairs")}
 
 
 def apply_wards(c, corp, cand, uid):
@@ -376,7 +393,8 @@ def apply_wards(c, corp, cand, uid):
                  where z.corporation_id = %s and z.name <> 'Unassigned'""", (corp["id"],))
     c.execute("""update corporations set outline = (select ST_Multi(ST_Union(geom)) from wards where corporation_id = %s and geom is not null),
                         outline_kind = 'wards', outline_note = %s, wards_source = %s where id = %s""",
-              (corp["id"], f"the union of its {len(cand['wards'])} wards ({cand['source']})", cand["source"], corp["id"]))
+              (corp["id"], f"the union of its {len(cand['wards'])} wards ({cand['source']}"
+               + (f"; {cand['repairs']}" if cand.get("repairs") else "") + ")", cand["source"], corp["id"]))
     slugs = [r[0] for r in c.execute("""select az.area_slug from area_zones az join zones z on z.id = az.zone_id
                                         where z.corporation_id = %s""", (corp["id"],))]
     placed = []
@@ -397,8 +415,36 @@ def apply_wards(c, corp, cand, uid):
                          where id = %s""", (ward_id, (conf or {}).get("kind"), (conf or {}).get("wards"), wid))
             orders += 1
     _save_setup(c, corp["id"], uid, boundaries={"mode": "automatic", "source": cand["source"], "at": geo.today(),
-                                                "wards": len(cand["wards"]), "areas_placed": len(slugs), "orders_placed": orders})
+                                                "wards": len(cand["wards"]), "areas_placed": len(slugs), "orders_placed": orders,
+                                                "repairs": cand.get("repairs")})
     return placed + [{"slug": "work orders", "placed": orders, "of": orders, "zone": None}] if orders else placed
+
+
+class ZoneIn(BaseModel):
+    name: str = Field(min_length=2, max_length=60)
+
+
+@router.post("/setup/zones", tags=["setup"], status_code=201)
+def zone_add(body: ZoneIn, request: Request):
+    """D88: a zone by name for the corporation being set up (manual mode; the same rule as POST /org/zones)"""
+    p = auth.need_principal(request)
+    pool = _pool(request)
+    cid = _cid(request, p)
+    name = re.sub(r"\s+", " ", body.name.strip())
+    name = re.sub(r"(?i)\s+zone$", "", name)
+    with pool.connection() as c:
+        _corp(c, cid)
+        if c.execute("select 1 from zones where corporation_id = %s and lower(name) = lower(%s)", (cid, name)).fetchone():
+            raise HTTPException(409, f"There is already a zone called {name}.")
+        base = re.sub(r"[^a-z0-9]+", "_", name.lower()).strip("_") or "zone"
+        zid, k = f"{cid}_{base}", 2
+        while c.execute("select 1 from zones where id = %s", (zid,)).fetchone():
+            zid, k = f"{cid}_{base}_{k}", k + 1
+        ordv = c.execute("select coalesce(max(ord), 0) + 1 from zones where corporation_id = %s and name <> 'Unassigned'", (cid,)).fetchone()[0]
+        c.execute("insert into zones (id, corporation_id, name, ord) values (%s, %s, %s, %s)", (zid, cid, name, ordv))
+    request.app.state.org.load(pool)
+    audit.note(request, object_id=zid, zone_name=name, object_corporation=cid)
+    return {"offline": False, "id": zid, "name": name}
 
 
 class ManualIn(BaseModel):
@@ -411,7 +457,7 @@ def boundaries_manual(body: ManualIn, request: Request):
     p = auth.need_principal(request)
     with _pool(request).connection() as c:
         with c.transaction():
-            _save_setup(c, p.corporation_id, p.id, boundaries={"mode": "manual", "at": geo.today(), "note": body.note})
+            _save_setup(c, _cid(request, p), p.id, boundaries={"mode": "manual", "at": geo.today(), "note": body.note})
     audit.note(request, mode="manual")
     return {"offline": False, "mode": "manual"}
 
@@ -425,7 +471,7 @@ def streets(request: Request, q: str = ""):
     if len(q) < 2:
         return {"offline": False, "streets": []}
     with _pool(request).connection() as c:
-        corp = _corp(c, p.corporation_id)
+        corp = _corp(c, _cid(request, p))
         rows = c.execute("""select r.name, round(sum(ST_Length(r.geom::geography))), count(*)
                             from osm_roads r, corporations co
                             where co.id = %s and r.city = %s and r.name ilike %s and r.highway = any(%s)
@@ -575,7 +621,7 @@ def coverage(body: AreaIn, request: Request):
     Street View (free metadata calls only, at most 60 points)"""
     p = auth.need_principal(request)
     with _pool(request).connection() as c:
-        corp = _corp(c, p.corporation_id)
+        corp = _corp(c, _cid(request, p))
         out = _coverage(c, corp, body, request.app.state.settings.google_server_key)
         with c.transaction():
             _save_setup(c, corp["id"], p.id, coverage={"label": out["label"], "osm_share": out["osm_share"],
@@ -592,7 +638,7 @@ def estimate(body: AreaIn, request: Request):
     p = auth.need_principal(request)
     st = request.app.state.settings
     with _pool(request).connection() as c:
-        corp = _corp(c, p.corporation_id)
+        corp = _corp(c, _cid(request, p))
         cov = _coverage(c, corp, body, st.google_server_key)
         w29 = c.execute("""select sum(ST_Length(s.geom::geography)) from streets s join areas a on a.id = s.area_id
                            where a.slug = 'ward29'""").fetchone()[0]
@@ -622,8 +668,8 @@ def estimate(body: AreaIn, request: Request):
 # ------------------------------------------------------------------------------------------------ 5 · staff
 class StaffRow(BaseModel):
     name: str = Field(min_length=2, max_length=120)
-    role: str = Field(description="zonal | field")
-    zone_id: str = Field(max_length=80)
+    role: str = Field(description="zonal | field (head: the Platform admin, for a new corporation's Head office)")
+    zone_id: Optional[str] = Field(None, max_length=80)
     department: Optional[str] = Field(None, description="field: revenue | electrical | town_planning")
     title: Optional[str] = Field(None, max_length=80)
 
@@ -635,6 +681,15 @@ class StaffIn(BaseModel):
 TITLE = {"zonal": "Assistant Commissioner", "revenue": "Bill Collector", "electrical": "Electrical staff",
          "town_planning": "Building Inspector"}
 DEPT_WORD = {"revenue": "field", "electrical": "electrical", "town_planning": "planning"}
+
+
+def _head_name(c, corp):
+    """the Head office user of a corporation: <city>.commissioner (as "Add a city" makes it), else <city>.commissioner2…"""
+    base = f"{re.sub(r'[^a-z]+', '', corp['city'])}.commissioner"
+    for u in [base] + [f"{base}{i}" for i in range(2, 20)]:
+        if not c.execute("select 1 from users where username = %s", (u,)).fetchone():
+            return u
+    raise HTTPException(409, "No free Head office user name.")
 
 
 def _username(c, corp, zone_name, role, dept):
@@ -662,11 +717,20 @@ def staff(body: StaffIn, request: Request):
     pool = _pool(request)
     made = []
     with pool.connection() as c:
-        corp = _corp(c, p.corporation_id)
+        corp = _corp(c, _cid(request, p))
         zones = {r[0]: r[1] for r in c.execute("select id, name from zones where corporation_id = %s", (corp["id"],))}
         for i, r in enumerate(body.rows):
-            if r.role not in ("zonal", "field"):
-                raise HTTPException(422, f"Row {i + 1}: the role is “zonal” or “field”.")
+            roles = ("zonal", "field", "head") if p.role == "platform" else ("zonal", "field")
+            if r.role not in roles:
+                raise HTTPException(422, f"Row {i + 1}: the role is " + ("“head”, " if p.role == "platform" else "") + "“zonal” or “field”.")
+            if r.role == "head":
+                have = c.execute("""select username from users where corporation_id = %s and role = 'head' and active
+                                    and username not like 'pytest.%%' limit 1""", (corp["id"],)).fetchone()
+                if have:
+                    raise HTTPException(409, f"Row {i + 1}: {corp['name']} already has a Head office account ({have[0]}).")
+                if sum(1 for x in body.rows if x.role == "head") > 1:
+                    raise HTTPException(422, "One Head office account per corporation.")
+                continue
             if r.zone_id not in zones:
                 raise HTTPException(422, f"Row {i + 1}: choose one of your zones.")
             if r.role == "field" and r.department not in DEPARTMENTS:
@@ -675,15 +739,16 @@ def staff(body: StaffIn, request: Request):
         with c.transaction():
             for r in body.rows:
                 dept = r.department if r.role == "field" else None
-                uname = _username(c, corp, zones[r.zone_id], r.role, dept)
+                zone = None if r.role == "head" else r.zone_id
+                uname = _head_name(c, corp) if r.role == "head" else _username(c, corp, zones[zone], r.role, dept)
                 pw = auth.temporary_password()
+                title = r.title or ("Commissioner" if r.role == "head" else TITLE.get(dept or "zonal"))
                 uid = c.execute("""insert into users (username, name, title, role, corporation_id, zone_id, password_hash, department)
                                    values (%s, %s, %s, %s, %s, %s, %s, %s) returning id""",
-                                (uname, r.name.strip(), r.title or TITLE.get(dept or "zonal"), r.role, corp["id"], r.zone_id,
-                                 auth.hash_password(pw), dept)).fetchone()[0]
-                rows.append((uname, pw, r.role, r.zone_id, dept))
+                                (uname, r.name.strip(), title, r.role, corp["id"], zone, auth.hash_password(pw), dept)).fetchone()[0]
+                rows.append((uname, pw, r.role, zone, dept))
                 made.append({"id": uid, "username": uname, "name": r.name.strip(), "role": r.role,
-                             "zone": zones[r.zone_id], "department": dept})
+                             "zone": zones.get(zone) if zone else "Whole corporation", "department": dept})
             _save_setup(c, corp["id"], p.id, staff={"added": len(made), "at": geo.today()})
     with _secret_lock:
         try:

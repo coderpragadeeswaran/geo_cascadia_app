@@ -2612,3 +2612,33 @@ reference, not Overture's street rays. Staff passwords live only in the laptop's
 Tamil needs a native review; texts the server writes outside its fixed templates, and the review questions' rarer
 variants, stay English. Listen (speech) reads English only. The phone map is a list, not a map. The revenue gap is not
 built (no official rates).
+
+## 27 Nov 2026 · D88 — City setup for a Commissioner, the Platform admin's "Add a new corporation", tiny boundary repairs
+
+**What.** (1) Head office's "City setup" opens on its city's status with two actions (Add staff · Analyse new streets),
+manual-mode items only when manual. (2) The Manual mode step only when no valid boundaries exist. (3) The Platform
+admin runs the full wizard for a new (or unfinished) corporation, including its Head office account. (4) Overlaps and
+gaps under 500 m² are repaired by a fixed rule; Madurai now passes and is automatic.
+
+**Why.** A Commissioner saw a wizard of finished steps and "Add a city" choices it cannot use; manual mode showed for
+cities that do not need it; a 141 m² drawing sliver kept Madurai's 100 correct wards out.
+
+**How.** `geography.py` (`REPAIR_M2`, `repair_tiny`, `repair_line`; `validate` repairs in place first and adds a
+"repairs" check), `citysetup.py` (`_cid` / `?corp=`, `head` rows for the Platform admin, one Head office per
+corporation, `zone_add`, repairs kept in `city_setup` and the outline note, `viewer`, `head_users`), `platformapi.py`
+(`head: false`, `gazette_cities`), `auth.POLICY` (setup routes for Head office + Platform admin), `audit` (setup.zone_add).
+Web: `pages/Setup.tsx` (`CitySetup` status + `Flow`; `CorporationWizard` for the Platform admin), `pages/Platform.tsx`
+(Add a new corporation, Continue setup), `api/setup.ts` (`useSetupCity(enabled, corp)`), names "City setup" in
+`Rail.tsx`, `App.tsx`, `lib/usePhone.ts`, `components/phone/PhoneApp.tsx`. Migration 030 (test data only).
+
+**Numbers (27 Nov, click-through, test DB).** coimbatore.commissioner: status Automatic · 100 of 100 wards, 5 of 5 zones
+staffed, 10 field officers, map data 37,801 roads; Add staff and Analyse new streets (coverage › cost and start) open
+and close with Back / Cancel; no manual-mode content. madurai.commissioner: Manual · 0 of ~100 → Upload ward boundaries →
+"1 tiny overlap fixed (141 m²)" → Use (25 s) → Automatic · 100 of 100, 85 of 85 findings placed, 3 border cases.
+platform.admin: Coimbatore's wizard city › bounds › coverage › staff › analyse (no Manual mode); Erode's city › bounds ›
+manual › coverage › staff › analyse; Staff offers Head office first; `erode.commissioner` made.
+
+**Limits.** "Add a new corporation" waits on OpenStreetMap's Overpass server (that day it did not answer: Erode has no
+outline and the page waited over 6 min); `tools/import_boundaries.py` was not re-run (it would refetch Trichy /
+Tiruppur from Overpass), so `data/boundaries/madurai/validation.json` still records the 15 Oct check; a repaired sliver
+goes to one ward by rule, not by survey.

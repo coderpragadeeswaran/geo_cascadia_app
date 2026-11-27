@@ -18,6 +18,8 @@ import json
 import re
 
 from fastapi import APIRouter, HTTPException, Request
+from typing import Optional
+
 from pydantic import BaseModel, Field
 from shapely.ops import unary_union
 
@@ -63,7 +65,8 @@ def corporations(request: Request):
 
 class CityIn(BaseModel):
     city: str = Field(min_length=2, max_length=60)
-    commissioner_name: str = Field(min_length=2, max_length=120)
+    commissioner_name: Optional[str] = Field(None, max_length=120)
+    head: bool = Field(True, description="D88: false = no Head office user here (the wizard's Staff step adds it)")
 
 
 def _item(key, ok, label, detail, state=None):
@@ -143,7 +146,8 @@ def add_city(body: CityIn, request: Request):
         tried.append("not looked for: without the Gazette's ward list no ward set can be checked")
     if chosen:
         checks.append(_item("wards", True, "Wards", f"{len(chosen['wards'])} ward shapes from {chosen['source']}, checked "
-                            f"against the Gazette ({geo.checklist_line(chosen['v'])}). Tried: " + " · ".join(tried)))
+                            f"against the Gazette ({geo.checklist_line(chosen['v'])})"
+                            + (f"; {chosen['v']['repair_line']}" if chosen["v"].get("repair_line") else "") + ". Tried: " + " · ".join(tried)))
     else:
         checks.append(_item("wards", False, "Wards", "None usable found → zones are manual (Head office places areas in zones). "
                             "Tried: " + " · ".join(tried)))
@@ -156,10 +160,12 @@ def add_city(body: CityIn, request: Request):
     elif osm["found"] and osm.get("geom") is not None:
         outline, kind = osm["geom"], "osm"
         note = f"OpenStreetMap relation {osm['relation']}" + (" (flagged: check it)" if osm["flags"] else "")
+    if body.head and not (body.commissioner_name or "").strip():
+        raise HTTPException(422, "Type the commissioner's name.")
     username = f"{key}.commissioner"
     password = auth.temporary_password()
     with pool.connection() as c:
-        if c.execute("select 1 from users where username = %s", (username,)).fetchone():
+        if body.head and c.execute("select 1 from users where username = %s", (username,)).fetchone():
             raise HTTPException(409, f"The user name {username} is taken.")
         c.execute("""insert into corporations (id, name, city, outline, outline_kind, outline_note, wards_source, gazette, created_by)
                      values (%s, %s, %s, ST_Multi(ST_GeomFromGeoJSON(%s)), %s, %s, %s, %s, %s)""",
@@ -190,22 +196,23 @@ def add_city(body: CityIn, request: Request):
         uid = c.execute("""insert into users (username, name, title, role, corporation_id, zone_id, password_hash,
                                               must_change_password)
                            values (%s, %s, 'Commissioner', 'head', %s, null, %s, true) returning id""",
-                        (username, body.commissioner_name.strip(), corp_id, auth.hash_password(password))).fetchone()[0]
+                        (username, body.commissioner_name.strip(), corp_id, auth.hash_password(password))).fetchone()[0] if body.head else None
         size = c.execute("select pg_database_size(current_database())").fetchone()[0]
     request.app.state.org.load(pool)
-    checks.append(_item("head", True, "Head office user", f"{username} ({body.commissioner_name.strip()}, Commissioner): a "
-                        "temporary password, shown once below; it must be changed at the first sign-in."))
+    if body.head:
+        checks.append(_item("head", True, "Head office user", f"{username} ({body.commissioner_name.strip()}, Commissioner): a "
+                            "temporary password, shown once below; it must be changed at the first sign-in."))
     summary = (f"Outline {'✓' if osm['found'] and not osm['flags'] else '⚠' if osm['found'] else '✗'}"
                + (" (OpenStreetMap)" if osm["found"] else " (not found)")
                + f" · Zones {'✓ (Gazette)' if gz else '✗ (not in the Gazette)'}"
                + f" · Wards {'✓ (' + chosen['source'] + ')' if chosen else '✗ (none found)'}"
                + ("" if chosen else " → zones are manual"))
     audit.note(request, object_type="corporation", object_id=corp_id, corporation=corp_name, checklist=summary,
-               head_user=username, outline_relation=osm.get("relation"), zones=len(committees),
+               head_user=username if body.head else None, outline_relation=osm.get("relation"), zones=len(committees),
                wards_with_shape=len(by_num), object_corporation=corp_id, label=corp_name)
     return {"offline": False, "corporation": {"id": corp_id, "name": corp_name, "city": key}, "summary": summary,
             "checks": checks, "head_user": {"id": uid, "username": username, "name": body.commissioner_name.strip(),
-                                            "temporary_password": password, "shown_once": True},
+                                            "temporary_password": password, "shown_once": True} if body.head else None,
             "map_data": {"label": "Map data: public servers (slower first time)",
                          "why": "Roads, buildings and shops for a new city come from OpenStreetMap's public servers until the "
                                 "local copy is loaded; the first questions there are slower.",
@@ -213,3 +220,15 @@ def add_city(body: CityIn, request: Request):
                          "readme": "README.md › Local map data (D53)",
                          "db_mb": round(size / 1e6, 1), "db_limit_mb": DB_LIMIT_MB,
                          "db_check": f"Database {size / 1e6:.0f} MB of the free 500 MB; the import stops above {DB_LIMIT_MB} MB."}}
+
+
+@router.get("/platform/gazette-cities", tags=["platform"])
+def gazette_cities(request: Request):
+    """D88: the corporations of TN Gazette No. 594, and which are already on the platform (the wizard's city list)"""
+    auth.need_principal(request)
+    with _pool(request).connection() as c:
+        have = {r[0] for r in c.execute("select city from corporations")}
+    audit.skip(request)
+    return {"offline": False, "cities": [{"name": g["corporation"], "key": city_key(g["corporation"]), "wards": g["wards_total"],
+                                          "zones": len(g["committees"]), "on_platform": city_key(g["corporation"]) in have}
+                                         for g in geo.gazette()["corporations"]]}

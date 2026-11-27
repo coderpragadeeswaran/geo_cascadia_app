@@ -727,6 +727,23 @@ shows Street View Static photos as before; Amazon Nova $0 (no analysis started);
 
 ---
 
+## Y. City setup for a Commissioner, the Platform admin's wizard, tiny boundary repairs (D88, 27 Nov, branch gislink)
+
+| # | Do | Expected | Result |
+|---|---|---|---|
+| Y1 | coimbatore.commissioner → Admin › City setup | Title "Coimbatore City Municipal Corporation", the line "You manage … only. New cities are added by the platform admin.", three status tiles (Automatic · 100 of 100, 5 of 5 zones staffed, map data), two actions; nothing about manual mode | |
+| Y2 | Add staff → Cancel; Analyse new streets → Next → Back → Back | Its own short flow; Back / Cancel return to the status | |
+| Y3 | madurai.commissioner → City setup | Automatic · 100 of 100 wards, "1 tiny overlap fixed (141 m²)" | |
+| Y4 | Admin › Audit (Head office) | A "Setup: boundaries used" row by madurai.commissioner, 27 Nov, with "1 tiny overlap fixed (141 m²)" | |
+| Y5 | Madurai's work order or finding on Vadakku Masi Veethi | Its ward is set; Central zone | |
+| Y6 | platform.admin → Add a new corporation | Steps City › Boundaries › Coverage › Staff › Cost and start (Manual mode appears only after the city turns out to have no valid boundaries) | |
+| Y7 | platform.admin → Continue setup on Coimbatore | No Manual mode step | |
+| Y8 | platform.admin → Continue setup on Erode → Staff | "Head office" is not offered (Erode has erode.commissioner); zonal / field rows work | |
+
+Cost of this section: Google $0 (Street View metadata only if a coverage check is run); Amazon Nova $0; EC2 $0.
+
+---
+
 ## H. Not visible in the app (check the docs only)
 
 | # | Do | Expected | Result |

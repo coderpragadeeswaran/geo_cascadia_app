@@ -120,7 +120,7 @@ function Home() {
       <ul className="gc-stagger mt-4 grid grid-cols-2 gap-3" aria-label="Home">
         {tiles.map((t) => <li key={t.k} className={t.wide ? 'col-span-2' : ''}><Tile t={t} /></li>)}
       </ul>
-      <p className="t-small ink3 mt-6 flex items-start gap-2"><Laptop className="mt-0.5 size-4 shrink-0" />Review, Settings, reports and setting up a city are on the laptop.</p>
+      <p className="t-small ink3 mt-6 flex items-start gap-2"><Laptop className="mt-0.5 size-4 shrink-0" />Review, Settings, reports and City setup are on the laptop.</p>
     </>
   )
 }
@@ -146,7 +146,7 @@ function Tile({ t }: { t: TileDef }) {
 
 // ------------------------------------------------------------------------------------------------ best on a laptop
 function BestOnLaptop({ page }: { page: Page }) {
-  const name: Partial<Record<Page, string>> = { review: 'Review', settings: 'Settings', audit: 'Audit', trust: 'Trust', hood: 'System', jobs: 'Jobs', setup: 'Set up a city' }
+  const name: Partial<Record<Page, string>> = { review: 'Review', settings: 'Settings', audit: 'Audit', trust: 'Trust', hood: 'System', jobs: 'Jobs', setup: 'City setup' }
   return (
     <div className="flex flex-col items-center pt-8 text-center" data-best-on-laptop>
       <span className="flex size-20 items-center justify-center rounded-full text-[38px]" style={{ background: 'var(--ns-sodium-soft)' }} aria-hidden>💻</span>

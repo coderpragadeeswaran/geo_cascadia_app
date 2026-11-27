@@ -43,6 +43,7 @@ GAZETTE_FILE = os.path.join(BOUNDARIES, "gazette", "tn_gazette_ex_594_2021.json"
 GAZETTE_NAME = "TN Gazette Extraordinary No. 594 (14 Dec 2021)"
 OVERLAP_M2 = 100.0          # a 10 m x 10 m patch
 GAP_M2 = 100.0
+REPAIR_M2 = 500.0           # D88: an overlap or gap smaller than this is drawing noise and is repaired by a fixed rule
 UA = {"User-Agent": "geo-cascadia/0.3 (city geography; contact: project owner)"}
 OVERPASS = ["https://overpass-api.de/api/interpreter", "https://overpass.private.coffee/api/interpreter",
             "https://maps.mail.ru/osm/tools/overpass/api/interpreter"]
@@ -263,6 +264,73 @@ def osm_wards_in(outline, timeout=240):
     return wards, zones
 
 
+# ------------------------------------------------------------------------------------------------ D88: tiny repairs
+def _poly(g):
+    """the polygonal part of a geometry, valid (a difference can leave slivers of lines / points)"""
+    g = g if g.is_valid else make_valid(g)
+    if g.geom_type in ("Polygon", "MultiPolygon"):
+        return g
+    parts = [x for x in getattr(g, "geoms", []) if x.geom_type in ("Polygon", "MultiPolygon")]
+    return unary_union(parts) if parts else g
+
+
+def _shared(a, b, ref):
+    """metres of border that shape `a` shares with shape `b`"""
+    try:
+        return length_m(a.boundary.intersection(b.buffer(1e-6)), ref)
+    except Exception:                                    # noqa: BLE001 - a degenerate shape shares nothing
+        return 0.0
+
+
+def repair_tiny(wards, ref):
+    """D88: drawing noise, fixed by one deterministic rule before the checks, in place on the ward dicts.
+    - an overlap of two wards smaller than REPAIR_M2 (and over 1 m²): the sliver stays with the ward that shares the
+      longer border with it (tie: the lower ward number) and is cut from the other;
+    - a hole inside the union smaller than REPAIR_M2: it joins the ward that shares the longest border with it.
+    Larger overlaps / gaps are left for the checks (they fail or warn as before). Returns what was fixed."""
+    fixed = []
+    for i, a in enumerate(wards):
+        for b in wards[i + 1:]:
+            if not a["geom"].intersects(b["geom"]):
+                continue
+            inter = _poly(a["geom"].intersection(b["geom"]))
+            x = area_m2(inter, ref)
+            if x < 1.0 or x >= REPAIR_M2:
+                continue
+            ra, rb = _poly(a["geom"].difference(inter)), _poly(b["geom"].difference(inter))
+            la, lb = _shared(inter, ra, ref), _shared(inter, rb, ref)
+            na, nb = a["number"] or 0, b["number"] or 0
+            keep, lose, rest = (a, b, rb) if (la > lb or (la == lb and na <= nb)) else (b, a, ra)
+            lose["geom"] = rest
+            fixed.append({"kind": "overlap", "wards": sorted([na, nb]), "to": keep["number"], "m2": round(x)})
+    union = unary_union([w["geom"] for w in wards])
+    parts = [union] if union.geom_type == "Polygon" else list(getattr(union, "geoms", []))
+    for part in parts:
+        for ring in part.interiors:
+            hole = Polygon(ring)
+            x = area_m2(hole, ref)
+            if x < 1.0 or x >= REPAIR_M2:
+                continue
+            near = [w for w in wards if w["geom"].intersects(hole.buffer(1e-6))]
+            if not near:
+                continue
+            best = max(near, key=lambda w: (_shared(hole, w["geom"], ref), -(w["number"] or 0)))
+            best["geom"] = _poly(unary_union([best["geom"], hole]))
+            fixed.append({"kind": "gap", "wards": [best["number"]], "to": best["number"], "m2": round(x)})
+    return fixed
+
+
+def repair_line(fixed):
+    """'2 tiny overlaps fixed (141 m²) · 1 tiny gap filled (12 m²)' — the line the app shows"""
+    out = []
+    for kind, word, verb in (("overlap", "overlap", "fixed"), ("gap", "gap", "filled")):
+        xs = [f for f in fixed if f["kind"] == kind]
+        if xs:
+            out.append(f"{len(xs)} tiny {word}{'s' if len(xs) != 1 else ''} {verb} "
+                       f"({'largest ' if len(xs) > 1 else ''}{max(f['m2'] for f in xs):,} m²)")
+    return " · ".join(out)
+
+
 # ------------------------------------------------------------------------------------------------ validation
 def _zone_key(text):
     """'North Zone' / 'East Zone-I' / 'Trichy Zone III' -> comparable keys {name, roman}"""
@@ -297,6 +365,12 @@ def validate(wards, gz, osm_zones=None):
                    f"{len(bad)} ward shapes are not valid polygons (wards {sorted(x for x in bad if x)[:12]})"})
     good = [w for w in wards if w["number"] not in bad]
     ref = unary_union([w["geom"] for w in good]) if good else None
+    # D88: overlaps and gaps under REPAIR_M2 are drawing noise: repaired by a fixed rule first (in place), then checked
+    fixed = repair_tiny(good, ref) if good else []
+    if fixed:
+        ref = unary_union([w["geom"] for w in good])
+        checks.append({"check": "repairs", "ok": True, "detail": repair_line(fixed) + ": each sliver stays with the ward "
+                       "that shares the longer border with it (tie: the lower number); larger ones are not touched"})
     over = []
     for i, a in enumerate(good):
         for b in good[i + 1:]:
@@ -336,7 +410,8 @@ def validate(wards, gz, osm_zones=None):
     else:
         checks.append({"check": "zones", "ok": True, "detail": "the source names no zones: zones come from the Gazette list"})
     ok = all(c["ok"] or c.get("warn_only") for c in checks)
-    return {"ok": ok, "checks": checks, "union": union if ok else None, "wards_total": n,
+    return {"ok": ok, "checks": checks, "union": union if ok else None, "wards_total": n, "repairs": fixed,
+            "repair_line": repair_line(fixed) or None,
             "warnings": [c["detail"] for c in checks if not c["ok"] and c.get("warn_only")]}
 
 

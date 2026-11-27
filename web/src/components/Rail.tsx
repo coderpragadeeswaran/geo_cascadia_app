@@ -32,7 +32,7 @@ export const ADMIN: Item[] = [
   { k: 'trust', label: 'Trust', short: 'Trust', Icon: ShieldCheck, hint: 'Measured accuracy, limits and what we dropped' },
   { k: 'hood', label: 'System', short: 'System', Icon: Activity, hint: 'How the photos of a street became findings' },
   { k: 'jobs', label: 'Jobs', short: 'Jobs', Icon: ListChecks, hint: 'Every analysis: status, time and cost' },
-  { k: 'setup', label: 'Set up a city', short: 'Setup', Icon: MapPinned, hint: 'Boundaries, coverage, staff and a first analysis — or a new area' },
+  { k: 'setup', label: 'City setup', short: 'Setup', Icon: MapPinned, hint: 'Your city’s status, add staff, analyse new streets' },
 ]
 const LBL = 'text-[13px] leading-none'
 const LBL_STYLE = { fontStretch: '85%', fontWeight: 560 } as const

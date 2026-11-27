@@ -27,5 +27,5 @@ export const LAPTOP_ONLY: Partial<Record<Page, string>> = {
   trust: 'Trust shows charts and tables of measured accuracy.',
   hood: 'System explains an analysis with wide charts and diagrams.',
   jobs: 'Jobs lists every analysis with its time and cost, and starts new ones.',
-  setup: 'Setting up a city uses maps of ward boundaries, file uploads and cost estimates.',
+  setup: 'City setup uses ward boundary maps, file uploads and cost estimates.',
 }

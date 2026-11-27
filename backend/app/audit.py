@@ -99,6 +99,7 @@ ACTIONS = {
     ("POST", "/setup/coverage"): ("setup.coverage", None, None),
     ("POST", "/setup/estimate"): ("setup.estimate", None, None),
     ("POST", "/setup/staff"): ("setup.staff", None, None),
+    ("POST", "/setup/zones"): ("setup.zone_add", "zone", None),
     ("PUT", "/me/lang"): ("settings.lang", None, None),
     ("GET", "/public/owner/{token}"): ("owner.open", "work_order", None),
     ("POST", "/public/owner/{token}/answer"): ("owner.answer", "work_order", None),
@@ -155,6 +156,7 @@ VERB = {
     "setup.coverage": "checked map and Street View coverage of",
     "setup.estimate": "estimated an analysis of",
     "setup.staff": "added staff",
+    "setup.zone_add": "added a zone (city setup)",
     "settings.lang": "changed the app language",
 }
 ACTION_LABEL = {
@@ -167,6 +169,7 @@ ACTION_LABEL = {
     "setup.coverage": "Setup: coverage check",
     "setup.estimate": "Setup: estimate",
     "setup.staff": "Setup: staff added",
+    "setup.zone_add": "Setup: zone added",
     "settings.lang": "Settings: language",
     "auth.login": "Sign-in", "auth.logout": "Sign-out", "auth.session_expired": "Session expired",
     "object.open": "Opened an object", "review.decide": "Review decision", "review.undo": "Review undo",

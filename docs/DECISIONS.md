@@ -3140,3 +3140,36 @@ Details, numbers, limits and files: explainer 08, D86 entry.
 - Migration 029 (test DB): `city_setup`, `users.ui_lang`. No finding number changed. `pipeline/` and `worker/` unchanged.
 
 Details, numbers, limits and files: explainer 08, D87 entry.
+
+## 2026-11-27 — City setup for a Commissioner, the Platform admin's wizard, tiny boundary repairs (branch gislink, batch 7)
+
+### D88. A Commissioner sees status and two actions; the platform team adds corporations; drawing noise is repaired
+- **City setup (fix 1):** Head office's page and menu item are "City setup". It opens on a status view of its own
+  corporation — boundaries (automatic / manual, wards mapped, tiny repairs), zones staffed, map data — with the line
+  "You manage <corporation> only. New cities are added by the platform admin." and two big actions, each its own short
+  flow with Back / Cancel: "Add staff" (the staff step) and "Analyse new streets" (coverage → cost and start). Only in
+  manual mode: "Upload ward boundaries" and the setup progress.
+- **Manual mode only when needed (fix 2):** every wizard view drops the Manual mode step when the city has exact
+  boundaries (it never shows, never ticked).
+- **Add a new corporation (fix 3):** the Platform admin (`platform.admin`) runs the full wizard: city (Gazette list or a
+  typed name → `POST /platform/cities` with `head: false`) → boundaries → manual mode only if needed → coverage → staff
+  including the corporation's Head office account (role head; one per corporation) → cost estimate (the Head office
+  starts analyses). "Continue setup" opens it for a corporation on the platform. Setup routes accept `?corp=` for the
+  Platform admin (`citysetup._cid`); Head office is always its own corporation. New: `POST /setup/zones`,
+  `GET /platform/gazette-cities`.
+- **Tiny repairs (fix 4, `geography.repair_tiny`, before the five checks):** an overlap of two wards under 500 m²
+  (`REPAIR_M2`) stays with the ward that shares the longer border with the sliver (tie: the lower number) and is cut
+  from the other; a hole in the union under 500 m² joins the ward with the longest shared border. Larger ones are not
+  touched and fail / warn as before. Shown as "1 tiny overlap fixed (141 m²)" on the boundaries step, in the city status
+  and in the outline note.
+- **Madurai switched to automatic (app, audited `setup.boundaries_use` by madurai.commissioner):** OpenCity "Madurai
+  Wards Map" now passes — 1 tiny overlap fixed (141 m², wards 14 / 33 → ward 33); 100 wards mapped, zones' outlines,
+  outline = their union; its analysed street re-placed: 85 of 85 findings got a ward (83 point in ward, 2 longest
+  length), 3 within 15 m of a border go to the zonal office as before; the area's zone = Central (share 1.00).
+  Coimbatore's set: unchanged (no overlap under 500 m² to repair).
+- **Erode (sample, test DB):** added by the Platform admin's wizard (Gazette: 4 zones, 60 wards; no outline: Overpass
+  did not answer that day) in manual mode, Head office `erode.commissioner`. A duplicate `erode.commissioner2` from a
+  second click-through run was removed (migration 030); a second Head office account is now refused (409).
+- No finding number changed. `pipeline/` and `worker/` unchanged.
+
+Details, numbers, limits and files: explainer 08, D88 entry.
