@@ -22,6 +22,8 @@ import { PanoPins } from './PanoPins'
 import { Panel } from './Panel'
 import { TopBar } from './TopBar'
 import { TodayCard } from './Briefing'
+import { AskFab } from './copilot/Copilot'
+import { AskFocusChip } from './copilot/FocusChip'
 
 export function Explore() {
   const page = useUi((s) => s.page)
@@ -70,9 +72,12 @@ export function Explore() {
       {dive && <PanoPins />}
       <Panel />
       {!panel && !analyse && !dive && <OverviewButton />}
+      {!analyse && !dive && <AskFocusChip right={right} />}
       {!dive && !drive && <Key />}
       {!drive && (
         <div className="pointer-events-none absolute bottom-8 z-10 flex flex-col items-end gap-2" style={{ right: right + 16 }}>
+          {/* D90: the assistant's Ask button heads the map's control stack (never over the map's middle or the attribution) */}
+          {!dive && !analyse && <AskFab />}
           {/* in Street View only the minimap stays: it shows where the panorama camera is */}
           {minimap && <Minimap />}
           {!dive && <MapControls />}

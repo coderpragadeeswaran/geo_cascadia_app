@@ -17,7 +17,7 @@ import { DueChip } from '@/components/DueChip'
 import { OwnerChip, OwnerSection } from '@/components/AskOwner'
 import { useOrgWards } from '@/api/geo'
 import { logOpen } from '@/lib/audit'
-import { cn, fmt, plural } from '@/lib/utils'
+import { cn, fmt, personLabel, plural } from '@/lib/utils'
 import { useUi } from '@/store/ui'
 
 const field = 'h-9 min-w-0 rounded-[var(--ns-r-control)] bg-transparent px-2 outline-none focus:shadow-[inset_0_0_0_1.5px_var(--ns-sodium)]'
@@ -41,7 +41,7 @@ export default function WorkOrders() {
           <span className="flex-1" />
           <div className="flex gap-1" role="tablist" aria-label="View">
             <button role="tab" aria-selected={tab === 'list'} aria-pressed={tab === 'list'} className="btn h-9" onClick={() => go('workorders')}><ClipboardList /> Work orders</button>
-            {can.notices && <button role="tab" aria-selected={tab === 'notices'} aria-pressed={tab === 'notices'} className="btn h-9" onClick={() => go('workorders', 'notices')}><FileText /> Notice list</button>}
+            {can.notices && <button role="tab" aria-selected={tab === 'notices'} aria-pressed={tab === 'notices'} data-tab-notices className="btn h-9" onClick={() => go('workorders', 'notices')}><FileText /> Notice list</button>}
           </div>
         </div>
         <p className="t-small ink2 mb-5 max-w-[880px]">
@@ -105,9 +105,10 @@ function List({ openId, focusConfirm = false }: { openId: number | null; focusCo
               n={c.needs_person ?? 0} on={!!f.needs_person} alert={(c.needs_person ?? 0) > 0} onClick={() => set('needs_person', !f.needs_person)} />
           </div>
         )}
-        {from && (f.visited_since || f.flagged || f.escalated || f.overdue) && (
+        {from && (f.visited_since || f.flagged || f.escalated || f.overdue || (from.startsWith('Ask: ') && Object.values(f).some(Boolean))) && (
           <div className="gc-rise mb-3 flex flex-wrap items-center gap-2 rounded-[var(--ns-r-control)] px-3 py-2" style={{ background: 'var(--ns-sodium-soft)' }} role="status" data-from-today>
-            <span className="t-small">From Today: <b className="font-[600]">{from}</b></span>
+            {/* D90: a list opened by the assistant says so ("From Ask") */}
+            <span className="t-small">{from.startsWith('Ask: ') ? 'From Ask' : 'From Today'}: <b className="font-[600]">{from.replace(/^Ask: /, '')}</b></span>
             <span className="flex-1" />
             <button className="btn h-8" onClick={() => { setF({}); setFrom(null); setPage(1) }}><X className="size-4" /> Show all</button>
           </div>
@@ -142,7 +143,7 @@ function List({ openId, focusConfirm = false }: { openId: number | null; focusCo
         </form>
         {list.isPending ? <p className="t-small ink3 rule-t pt-3">Loading…</p> : list.isError ? <p className="t-small ink2 rule-t pt-3">{(list.error as Error).message}</p> : (
           <>
-            <table className={cn('w-full table-fixed text-left', list.isFetching && 'opacity-70')} aria-label="Work orders">
+            <table className={cn('w-full table-fixed text-left', list.isFetching && 'opacity-70')} aria-label="Work orders" data-wo-list>
               <colgroup><col className="w-[118px]" /><col /><col className={openId != null ? 'w-[0px]' : 'w-[150px]'} /><col className="w-[72px]" /><col className="w-[150px]" /><col className={openId != null ? 'w-[0px]' : 'w-[170px]'} /><col className="w-[96px]" /></colgroup>
               <thead><tr className="t-micro"><th className="py-2 font-normal">Number</th><th className="py-2 font-normal">What</th>
                 <th className="py-2 font-normal">{openId == null && 'Department'}</th><th className="py-2 font-normal">Priority</th><th className="py-2 font-normal">Status</th>
@@ -152,7 +153,7 @@ function List({ openId, focusConfirm = false }: { openId: number | null; focusCo
                   <tr key={w.id} className={cn('rule-t cursor-pointer align-top hover:bg-line', openId === w.id && 'bg-accent-soft')} onClick={() => go('workorders', String(w.id))}
                     style={openId === w.id ? { boxShadow: 'inset 3px 0 0 var(--ns-sodium)' } : undefined}>
                     <td className="t-data whitespace-nowrap py-2.5 pl-2 pr-2 text-[13.5px]"><span className="mr-1.5 inline-block size-2 rounded-full" style={{ background: deptColor(w.department) }} aria-hidden />{w.number}</td>
-                    <td className="py-2.5 pr-3"><span className="line-clamp-2">{w.title}</span><span className="t-small ink3 block truncate">{w.street ?? '—'}{w.ward_name ? ` · ${w.ward_name}` : ''}</span></td>
+                    <td className="py-2.5 pr-3"><span className="line-clamp-2">{w.title}</span><span className="t-small ink3 block truncate" title={`${w.street ?? '—'}${w.ward_name ? ` · ${w.ward_name}` : ''}`}>{w.street ?? '—'}{w.ward_name ? ` · ${w.ward_name}` : ''}</span></td>
                     <td className="py-2.5 pr-2">{openId == null && <span className="t-small">{w.department_name}</span>}</td>
                     <td className="py-2.5 pr-2"><PrioText p={w.priority} /></td>
                     <td className="py-2.5 pr-2"><StatusBadge s={w.status} label={w.status_label} noDue />
@@ -238,7 +239,7 @@ function ConfirmWardList({ n, focus = false }: { n: number; focus?: boolean }) {
                       onChange={(e) => setSel((s) => { const t = new Set(s); if (e.target.checked) t.add(w.id); else t.delete(w.id); return t })} /></td>
                     <td className="t-data py-2 pr-2 text-[13.5px]"><span className="mr-1.5 inline-block size-2 rounded-full" style={{ background: deptColor(w.department) }} aria-hidden />{w.number}</td>
                     <td className="py-2 pr-3"><span className="line-clamp-1">{w.title}</span>
-                      <span className="t-small ink3 block truncate">{w.street ?? '—'} · {w.confirm_ward!.text}</span></td>
+                      <span className="t-small ink3 block truncate" title={`${w.street ?? '—'} · ${w.confirm_ward!.text}`}>{w.street ?? '—'} · {w.confirm_ward!.text}</span></td>
                     <td className="py-2"><div className="flex flex-wrap gap-1.5">
                       {w.confirm_ward!.wards.map((x) => (
                         <button key={x.id} className="btn btn-line h-8" disabled={!!busy} onClick={() => run(`row-${w.id}`, [w.id], x)}>
@@ -264,7 +265,7 @@ function CountTile({ label, n, on, alert, onClick, title }: { label: string; n: 
     <button onClick={onClick} aria-pressed={on} title={title} className={cn('cursor-pointer rounded-[var(--ns-r-control)] px-3 py-2 text-left transition-colors hover:bg-line', on && 'bg-accent-soft')}
       style={{ boxShadow: `inset 0 0 0 1px ${on ? 'var(--ns-sodium)' : alert ? 'var(--ns-no-record)' : 'var(--ns-line-strong)'}` }}>
       <div className="t-data text-[22px] leading-none" style={alert ? { color: 'var(--ns-no-record)' } : undefined}>{fmt.format(n)}</div>
-      <div className="t-small ink2 mt-1 truncate">{label}</div>
+      <div className="t-small ink2 mt-1 truncate" title={typeof label === 'string' ? label : undefined}>{label}</div>
     </button>
   )
 }
@@ -416,7 +417,7 @@ function DetailBody({ w }: { w: WoDetail }) {
                 onChange={(e) => run('assign', () => assignWo(w.id, e.target.value ? Number(e.target.value) : null))}>
                 <option value="">Not assigned</option>
                 {w.assigned_to && !(who.data?.users ?? []).some((u) => u.id === w.assigned_to!.id) && <option value={w.assigned_to.id}>{w.assigned_to.name}</option>}
-                {(who.data?.users ?? []).map((u) => <option key={u.id} value={u.id}>{u.name}{u.title ? ` · ${u.title}` : ''}</option>)}
+                {(who.data?.users ?? []).map((u) => <option key={u.id} value={u.id}>{personLabel(u)}</option>)}
               </select></label>
           )}
           {w.next.includes('due') && (

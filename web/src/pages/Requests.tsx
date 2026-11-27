@@ -117,7 +117,7 @@ function Row({ r, head }: { r: AnalysisRequest; head: boolean }) {
           <>
             <input value={note} onChange={(e) => setNote(e.target.value)} maxLength={500} placeholder="Note to the zonal office (optional)" aria-label="Note to the zonal office"
               className="h-9 rounded-[var(--ns-r-control)] bg-transparent px-2.5 text-[15px] outline-none focus:shadow-[inset_0_0_0_1.5px_var(--ns-sodium)]" style={{ boxShadow: 'inset 0 0 0 1px var(--ns-line-strong)' }} />
-            <div className="grid grid-cols-2 gap-2">
+            <div className="grid grid-cols-2 gap-2" data-request-decide>
               <button className="btn btn-solid h-9 justify-center" disabled={!!busy} onClick={() => run('approve', () => decideRequest(r.id, 'approve', note))}>
                 {busy === 'approve' ? <Loader2 className="animate-spin" /> : <Check />} Approve</button>
               <button className="btn btn-line h-9 justify-center" disabled={!!busy} onClick={() => run('decline', () => decideRequest(r.id, 'decline', note))}>

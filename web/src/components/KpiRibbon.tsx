@@ -37,7 +37,7 @@ export function KpiRibbon() {
   const rest = KPI_DEFS.filter((d) => !d.main)
 
   return (
-    <div className="pointer-events-auto relative flex items-stretch px-5" role="toolbar" aria-label="Key figures (click to filter)">
+    <div className="pointer-events-auto relative flex items-stretch px-5" role="toolbar" aria-label="Key figures (click to filter)" data-kpi-ribbon>
       {street && (
         <div className="mr-5 flex items-center gap-1.5 self-center">
           <span className="t-micro">Street</span>

@@ -39,7 +39,7 @@ export function WardCounts() {
               <tr key={r.id ?? 'none'} className={cn('rule-t', r.id && 'cursor-pointer hover:bg-line')} aria-selected={ward === r.id}
                 onClick={() => r.id && setWard(ward === r.id ? null : r.id)} title={r.id ? `Show only ${r.name}` : undefined}
                 style={ward === r.id ? { background: 'var(--ns-sodium-soft)' } : undefined}>
-                <td className="truncate px-5 py-2"><span className="text-[15.5px]">{r.name}</span><span className="t-small ink3"> · {r.zone ?? '—'}</span></td>
+                <td className="truncate px-5 py-2" title={`${r.name} · ${r.zone ?? '—'}`}><span className="text-[15.5px]">{r.name}</span><span className="t-small ink3"> · {r.zone ?? '—'}</span></td>
                 <td className="t-data py-2 text-[14px]">{fmt.format(r.buildings)}</td>
                 <td className="t-data py-2 text-[14px]" style={{ color: r.not_in_register ? 'var(--ns-no-record)' : undefined }}>{fmt.format(r.not_in_register)}</td>
                 <td className="t-data py-2 text-[14px]" style={{ color: r.differ ? 'var(--ns-discrepancy)' : undefined }}>{fmt.format(r.differ)}</td>

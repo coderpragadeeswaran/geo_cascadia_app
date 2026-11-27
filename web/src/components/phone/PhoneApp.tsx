@@ -22,6 +22,7 @@ import { useRequests } from '@/api/requests'
 import { useOwnerAnswers } from '@/api/setup'
 import { useVisitChecks, useWo, useWoList, whenText, assignWo, refreshWo } from '@/api/workorders'
 import { AccountMenu } from '@/components/AccountMenu'
+import { AskTile } from '@/components/copilot/Copilot'
 import { OwnerChip } from '@/components/AskOwner'
 import { TodayLines } from '@/components/Briefing'
 import { DueChip, Num, REDUCED, Skel } from '@/components/DueChip'
@@ -45,7 +46,7 @@ export default function PhoneApp() {
   const me = useMe().data?.user
   const zonal = me?.role === 'zonal'
   const home = page === 'explore' && !section
-  const title = page === 'explore' ? (section === 'list' ? 'Map' : section === 'today' ? 'Today' : (zonal ? `${me?.zone_name ?? ''} zone` : me?.corporation_name ?? 'Head office'))
+  const title = page === 'explore' ? (section === 'list' ? 'Map' : section === 'today' ? 'Today' : (zonal ? `${me?.zone_name ?? ''} zone` : me?.city_name ?? me?.corporation_name ?? 'Head office'))
     : TITLE[page] ?? (LAPTOP_ONLY[page] ? 'Best on a laptop' : 'GEO-CASCADIA')
   useEffect(() => { document.getElementById('phone-scroll')?.scrollTo({ top: 0 }) }, [page, section])
   // explore's sections (Today, Map list) have no address of their own: back is home; other pages use the browser's history
@@ -58,7 +59,7 @@ export default function PhoneApp() {
             <path d="M16 2 29 9.5v13L16 30 3 22.5v-13z" fill="none" stroke="var(--ns-sodium)" strokeWidth="2.6" /><circle cx="16" cy="16" r="4" fill="var(--ns-sodium)" />
           </svg>
         ) : <button className="btn tap-icon gc-press" onClick={back} aria-label="Back"><ArrowLeft className="size-5" /></button>}
-        <h1 className="min-w-0 flex-1 truncate text-[17.5px] font-[640]" style={{ fontStretch: '88%' }}>{title}</h1>
+        <h1 className="min-w-0 flex-1 truncate text-[17.5px] font-[640]" style={{ fontStretch: '88%' }} title={title}>{title}</h1>
         <button className="btn tap-icon" aria-label={mode === 'night' ? 'Switch to Daylight' : 'Switch to Night'}
           onClick={() => useUi.getState().setMode(mode === 'night' ? 'daylight' : 'night')}>{mode === 'night' ? <Sun className="size-5" /> : <MoonStar className="size-5" />}</button>
         {/* Fix 2: on Home the big "Notifications" tile is the way in; the bell would be the same button twice on one screen */}
@@ -119,7 +120,9 @@ function Home() {
       <p className="t-small ink2">Good {hour < 12 ? 'morning' : hour < 17 ? 'afternoon' : 'evening'}{me?.name ? `, ${me.name.split(' ')[0]}` : ''}</p>
       <h2 className="t-title mt-0.5" style={{ fontSize: 23 }}>{zonal ? 'Your zone today' : 'Your city today'}</h2>
       <ul className="gc-stagger mt-4 grid grid-cols-2 gap-3" aria-label="Home">
-        {tiles.map((t) => <li key={t.k} className={t.wide ? 'col-span-2' : ''}><Tile t={t} /></li>)}
+        {tiles.slice(0, 1).map((t) => <li key={t.k} className={t.wide ? 'col-span-2' : ''}><Tile t={t} /></li>)}
+        <li className="col-span-2"><AskTile /></li>{/* D90: the assistant */}
+        {tiles.slice(1).map((t) => <li key={t.k} className={t.wide ? 'col-span-2' : ''}><Tile t={t} /></li>)}
       </ul>
       <p className="t-small ink3 mt-6 flex items-start gap-2"><Laptop className="mt-0.5 size-4 shrink-0" />Review, Settings, reports and City setup are on the laptop.</p>
     </>

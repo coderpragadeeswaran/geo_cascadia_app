@@ -685,6 +685,17 @@ POLICY = {
     ("POST", "/workorders/{wid}/status"): WO_EDIT,
     ("POST", "/workorders/{wid}/zone"): Rule(HO, why="Only Head office sends a work order to a zone."), ("PATCH", "/workorders/{wid}"): WO_EDIT,
     ("POST", "/workorders/{wid}/visit"): Rule(frozenset({F}), why="Only the Field user the work order is assigned to records the visit."),
+    ("POST", "/workorders/remind"): WO_EDIT,              # D90: a reminder about overdue orders (preview first)
+    # D90: the assistant ("Ask"): every signed-in office and field user; each tool calls the routes above as the user
+    ("POST", "/copilot/ask"): Rule(HZF, why="The assistant is for signed-in staff."),
+    ("POST", "/copilot/confirm"): Rule(HZF, why="The assistant is for signed-in staff."),
+    ("POST", "/copilot/cancel"): Rule(HZF, why="The assistant is for signed-in staff."),
+    ("POST", "/copilot/undo"): Rule(HZF, why="The assistant is for signed-in staff."),
+    ("GET", "/copilot/chats"): Rule(HZF, why="The assistant is for signed-in staff."),
+    ("GET", "/copilot/chats/{chat_id}"): Rule(HZF, why="The assistant is for signed-in staff."),
+    ("GET", "/copilot/nudge"): Rule(HZF, why="The assistant is for signed-in staff."),
+    ("POST", "/copilot/nudge/dismiss"): Rule(HZF, why="The assistant is for signed-in staff."),
+    ("GET", "/copilot/status"): Rule(HZF, why="The assistant is for signed-in staff."),
     ("GET", "/workorders/notices"): WO_NOTICES, ("POST", "/workorders/notices/draft"): WO_NOTICES,
     ("GET", "/workorders/notices.pdf"): WO_NOTICES, ("GET", "/workorders/notices.xlsx"): WO_NOTICES,
     # D82: deadlines (due days per work-order type: Head office edits), the bell (each user only their own), the zone
@@ -755,7 +766,11 @@ POLICY = {
 # write nothing for a demo session (audit.build_event skips it)
 DEMO_READS = {("POST", "/auth/logout"), ("POST", "/query"), ("POST", "/audit/open"), ("POST", "/audit/verify"),
               ("POST", "/workorders/bulk"), ("POST", "/demo/photo"),
-              ("PUT", "/me/prefs"), ("POST", "/briefing/dismiss")}          # D83: they save nothing for a demo session
+              ("PUT", "/me/prefs"), ("POST", "/briefing/dismiss"),          # D83: they save nothing for a demo session
+              # D90: the assistant keeps a demo conversation in memory only; its actions go through the routes above,
+              # which refuse every change of a demo session ("Read only — changes are not saved.")
+              ("POST", "/copilot/ask"), ("POST", "/copilot/confirm"), ("POST", "/copilot/cancel"), ("POST", "/copilot/undo"),
+              ("POST", "/copilot/nudge/dismiss"), ("POST", "/workorders/remind")}
 
 
 def demo_refuse(p):

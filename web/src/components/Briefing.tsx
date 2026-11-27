@@ -96,7 +96,7 @@ export function TodayCard() {
             <CalendarClock className="size-[18px] shrink-0" style={{ color: 'var(--ns-sodium)' }} aria-hidden />
             <div className="min-w-0 flex-1">
               <h2 className="text-[16.5px] font-[640] leading-tight">Today</h2>
-              <p className="t-small ink3 truncate">{q.data ? `${q.data.scope ?? ''} · ${sinceText(q.data.since, q.data.first_visit)}` : 'Since your last visit'}</p>
+              <p className="t-small ink3 truncate" title={q.data ? `${q.data.scope ?? ''} · ${sinceText(q.data.since, q.data.first_visit)}` : undefined}>{q.data ? `${q.data.scope ?? ''} · ${sinceText(q.data.since, q.data.first_visit)}` : 'Since your last visit'}</p>
             </div>
             {canSpeak() && q.data && (
               <Tip label={talking ? 'Stop reading' : 'Read it aloud'}>
@@ -139,7 +139,7 @@ function Line({ l }: { l: BriefLine }) {
       <span className="min-w-0 flex-1">
         <span className={cn('block text-[15px] leading-snug', l.n ? 'font-[580] text-ink' : 'ink3')}>
           <span className="t-data mr-1"><Num v={l.n} ms={650} /></span>{l.text.replace(/^\d+\s/, '')}</span>
-        {l.sub && <span className="t-small ink3 block truncate">{l.sub}</span>}
+        {l.sub && <span className="t-small ink3 block truncate" title={l.sub}>{l.sub}</span>}
       </span>
       {live && <ChevronRight className="size-4 shrink-0 ink3 transition-transform group-hover:translate-x-0.5" aria-hidden />}
     </>

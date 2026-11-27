@@ -34,16 +34,19 @@ def _pool(request):
 
 
 def _prefs(c, uid):
-    r = c.execute("""select briefing_on, briefing_dismissed, visit_day, last_visit_at, prev_visit_at, welcome_done_at
+    r = c.execute("""select briefing_on, briefing_dismissed, visit_day, last_visit_at, prev_visit_at, welcome_done_at, copilot
                      from user_prefs where user_id = %s""", (uid,)).fetchone()
-    keys = ("briefing_on", "briefing_dismissed", "visit_day", "last_visit_at", "prev_visit_at", "welcome_done_at")
+    keys = ("briefing_on", "briefing_dismissed", "visit_day", "last_visit_at", "prev_visit_at", "welcome_done_at", "copilot")
     return dict(zip(keys, r)) if r else {"briefing_on": True, "briefing_dismissed": None, "visit_day": None,
-                                          "last_visit_at": None, "prev_visit_at": None, "welcome_done_at": None}
+                                          "last_visit_at": None, "prev_visit_at": None, "welcome_done_at": None, "copilot": {}}
 
 
 def _public(p, pr):
+    cp = pr.get("copilot") or {}
     return {"offline": False, "briefing_on": bool(pr["briefing_on"]), "welcome_done": pr["welcome_done_at"] is not None,
-            "demo": bool(getattr(p, "demo", False))}
+            "demo": bool(getattr(p, "demo", False)),
+            # D90: the assistant's voice switches, off by default
+            "copilot_voice": bool(cp.get("voice")), "copilot_speak": bool(cp.get("speak"))}
 
 
 @router.get("/me/prefs")
@@ -56,6 +59,8 @@ def prefs_get(request: Request):
 class PrefsIn(BaseModel):
     briefing_on: Optional[bool] = None
     welcome_done: Optional[bool] = None
+    copilot_voice: Optional[bool] = None                       # D90: the assistant's mic button
+    copilot_speak: Optional[bool] = None                       # D90: read answers aloud
 
 
 @router.put("/me/prefs")
@@ -71,6 +76,10 @@ def prefs_put(body: PrefsIn, request: Request):
             if body.welcome_done is not None:
                 c.execute("update user_prefs set welcome_done_at = case when %s then coalesce(welcome_done_at, now()) end, "
                           "updated_at = now() where user_id = %s", (body.welcome_done, p.id))
+            for k, v in (("voice", body.copilot_voice), ("speak", body.copilot_speak)):
+                if v is not None:
+                    c.execute("update user_prefs set copilot = coalesce(copilot, '{}'::jsonb) || jsonb_build_object(%s::text, %s::boolean), "
+                              "updated_at = now() where user_id = %s", (k, v, p.id))
         return _public(p, _prefs(c, p.id))
 
 

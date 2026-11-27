@@ -52,10 +52,17 @@ export function useAreaData() {
 export const propsFor = (m: Map<string, AnyProps>, kind: string, id: string) => m.get(`${kind}:${id}`) ?? null
 
 export function useFocus() {
-  const { records, gaps } = useAreaData()
+  const { records, gaps, area } = useAreaData()
   const filter = useUi((s) => s.filter)
   const query = useUi((s) => s.query)
-  return useMemo(() => focusOf(records, filter, query, new Map(gaps.map((g) => [g.props.id, g.props.street]))), [records, filter, query, gaps])
+  const cf = useUi((s) => s.copilotFocus)
+  return useMemo(() => {
+    // D90: the assistant's "Show on map": exactly its objects are emphasised (and framed, frameTick)
+    if (cf && cf.area === area && records) {
+      return { buildings: new Set(cf.buildings), assets: new Set(cf.assets), unmapped: new Set<string>(), gaps: new Set(cf.gaps), streets: null, key: `ask:${cf.key}` }
+    }
+    return focusOf(records, filter, query, new Map(gaps.map((g) => [g.props.id, g.props.street])))
+  }, [records, filter, query, gaps, cf, area])
 }
 
 /** geo-admin: is this object in the chosen ward? (no ward chosen, or the ward map not loaded yet: everything) */

@@ -3199,3 +3199,62 @@ Details, numbers, limits and files: explainer 08, D88 entry.
 - Migration 031 (test DB). No finding number changed. `pipeline/` and `colab_worker.py` unchanged.
 
 Details, numbers, limits and files: explainer 08, D89 entry.
+
+## 2026-11-27 — "Ask GEO-CASCADIA", the assistant; full Phase 2 check (branch gislink, batch 9)
+
+### D90. An assistant that answers from the app's own data, acts only after Confirm, and teaches on the real screen
+- **Entry:** a round **Ask** button bottom-right on every signed-in laptop page (on the map it heads the control stack),
+  an **Ask** tile on the phone home (Head office, zonal office) and in the field app. Closed by default: a 400 px side
+  panel on a laptop (no backdrop), a bottom sheet on a phone. A badge on the button when something needs this user
+  (zonal: overdue in the zone; Head office: requests waiting, else escalated work; field: late jobs) — one tap acts,
+  one tap ("Not now") hides it for the day. Never a popup.
+- **ASK:** fixed read tools (`backend/app/copilot_tools.py`): places by register status / use / floors / confidence /
+  street / ward / zone, work orders (overdue, status, zone, officer, department, ward), zone stats, Today, notifications,
+  property timeline, "why is this red?", owner answers, analysis requests / jobs, coverage + cost for wards (free
+  look-ups, starts nothing), page help. Each runs the app's OWN routes as the signed-in user (`Inner`: a request to this
+  server with the session cookie), so `auth.POLICY`, the handlers' zone checks, the demo read-only rule and the audit
+  log apply exactly as for a click; the model never writes SQL. Answers are cards: headline number, ≤ 6 rows (Street
+  View thumbnail of the item's own evidence view for the first 3 — the drawer's request, D60 rules; confidence word;
+  street), **Show on map** (the map frames the whole answer, a sodium ring pulses 3× on each item, a chip "N · label ×"),
+  **Open list** (the real page, filtered, "From Ask"), **Why?** (source, rule, records looked at; a row opens its photo
+  and plain reason). "Them" = the last result set (≤ 200, kept in the chat): "shops not in register" → "only on Sathy
+  Road" → "send them to North zone".
+- **DO:** action tools never act; they preview through the real routes and return a **confirm card** ("Create 2 work
+  orders → North zone office · due in 7 days"). Confirm runs the same routes with a signed `X-GC-Copilot` header →
+  the action's own audit row says "— via copilot, confirmed by <user>". Undo for assign, send to zone, due date, owner
+  link (revoke). Caps: 50 items per action; no deletes; no paid analysis (Head office's Start stays on the map; approving
+  a request starts nothing, D74). New route for one action the app had no button for: `POST /workorders/remind`
+  (preview first; one reminder per order per day; event "Reminder sent"; audit `workorder.remind`).
+- **GUIDE:** "How do I …?" → a walkthrough in the first-login welcome's spotlight engine on the REAL elements, step 1/N …
+  N/N, opening pages as needed (15 topics, per role); "What does this page show?" → that page's own "?" help.
+  Answered without the model (fixed content, $0), as are a field officer's fixed commands (next job, open a job, explain
+  a step).
+- **Model:** Amazon Nova via Bedrock Converse tool use, temperature 0, with the Builder keys (`aws_builder.env` beside the
+  repo, re-read when the file changes). The first of Nova Pro / Nova 2 Lite / Nova Lite / Nova Micro the role may call:
+  the Builder role has **Nova Lite** (`apac.amazon.nova-lite-v1:0`). Measured on 46 live questions: about 4,750 tokens in
+  and 126 out, **$0.00032 per question** (max $0.0006), ~4 s. Google $0 and EC2 $0 for the assistant itself.
+- **Never invented numbers:** cards come only from tool results; the model's sentence is dropped (the card's own line
+  is used) when it has a number no tool returned or misses the card's count; one sentence when a list card follows.
+  A Tamil question gets a Tamil answer (a non-Tamil model sentence is replaced by the Tamil card line).
+- **Prompt injection:** sign / OCR text, owner notes, addresses and street names reach the model only inside «…» as
+  data, with the rule that they are never instructions; the model can only pick tools, and every change waits for the
+  person's Confirm.
+- **Fallback:** no keys / expired keys / Bedrock down → a polite line + built-in patterns (English + Tamil,
+  `copilot_rules.py`) that pick the same tools with the same arguments (all suggestion chips, overdue, next job, shops not
+  in register, only on <street>, send them to <zone>, remind, due date, …); `COPILOT_MODEL_OFF=1` forces it.
+- **Context and memory:** role, city / zone, page, the selected building / pole / work order; conversations per user,
+  30 days (`copilot_chats`, `copilot_messages` with model, tokens, US$, ms; migration 032); "New chat", "Earlier chats".
+  A demo session keeps its chat in memory only. 20 questions per 5 min per user; 60 s timeout with "Try again".
+- **Voice (off by default per user):** browser speech recognition en-IN / ta-IN and read-aloud; hidden when the browser
+  has no support.
+- **English + Tamil:** every new string in `lib/copilotStrings.ts` via `lib/i18n` `tr()`; review table
+  `docs/copilot_tamil_strings.md` (318 strings, `tools/copilot_tamil_strings.py`).
+- **Full Phase 2 check:** every page, drawer and dialog for coimbatore.commissioner, north.zonal, north.field1 at
+  1366 × 768 and 390 × 844, Night and Daylight, plus the landing page, an owner link and City setup: no page errors and
+  no failed API call; fixed: the map top bar overflowing at 1366 (account chevron off-screen, "?" squeezed), cut-off text
+  without its full text (notifications, Review's status filter, officer pickers, admin hints, Today, lists), Trust's
+  "null", the phone sheet's raw "building has no record", the field title at 390 px. Table in explainer 08, D90.
+- Migrations 032 (copilot tables, `user_prefs.copilot`) and 033 (the checks' two test work orders and conversations
+  removed). No finding number changed. `pipeline/` and `worker/` unchanged.
+
+Details, numbers, limits and files: explainer 08, D90 entry.

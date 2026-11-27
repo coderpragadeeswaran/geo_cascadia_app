@@ -48,6 +48,10 @@ export const attrActive = (f: Filter) => !!(f.match || f.use || f.nameQ || f.goo
 
 export interface Dive { pano: string; heading: number; pitch: number; fov: number; at: { lat: number; lng: number } | null }
 export interface ReviewFocus { area: string; ids: number[]; label: string }
+/** D90: what the assistant asked the map to show ("Show on map"): these objects of one area are emphasised and framed */
+export interface CopilotFocus { area: string; buildings: string[]; assets: string[]; gaps: string[]; label: string; key: string }
+/** D90: what the assistant asked the map to show ("Show on map"): these objects of one area are emphasised and framed */
+export interface CopilotFocus { area: string; buildings: string[]; assets: string[]; gaps: string[]; label: string; key: string }
 export type DriveView = 'forward' | 'left' | 'right'
 export interface Drive { street: string; branch: number; i: number; view: DriveView }
 /** Hood / Trust reading level (P5): same numbers, plain sentences or method names + sources */
@@ -104,6 +108,9 @@ interface UiState {
   reviewFocus: ReviewFocus | null
   openRequest: OpenRequest | null
   listPreset: ListPreset | null
+  /** D90: the assistant's "Show on map" (cleared by any other filter, question or area) */
+  copilotFocus: CopilotFocus | null
+  setCopilotFocus: (f: CopilotFocus | null) => void
   /** D83: open a page with its list filtered (the page shows the filter as a chip and can clear it) */
   openList: (p: ListPreset) => void
   /** who is reviewing: asked once, remembered in this browser, saved with every decision (no login) */
@@ -189,6 +196,9 @@ export const useUi = create<UiState>((set, get) => ({
   reviewFocus: null,
   openRequest: null,
   listPreset: null,
+  copilotFocus: null,
+  setCopilotFocus: (copilotFocus) => set((s) => ({ copilotFocus, frameTick: copilotFocus ? s.frameTick + 1 : s.frameTick,
+    ...(copilotFocus ? { selected: null, query: null, kpi: null, builder: false, panelOpen: false, filter: { ...EMPTY_FILTER } } : {}) })),
   openList: (listPreset) => { get().go(listPreset.page); set({ listPreset }) },
   reviewer: stored<string | null>('reviewer', null),
   detail: stored<string>('detail', 'plain') === 'technical' ? 'technical' : 'plain',
@@ -197,7 +207,8 @@ export const useUi = create<UiState>((set, get) => ({
   setWardFilter: (wardFilter) => set({ wardFilter, selected: null }),
   setArea: (area) => {
     persist('area', area)
-    set({ area, selected: null, filter: EMPTY_FILTER, kpi: null, query: null, dive: null, drive: null, reviewFocus: null, wardFilter: null })
+    set((s) => ({ area, selected: null, filter: EMPTY_FILTER, kpi: null, query: null, dive: null, drive: null, reviewFocus: null, wardFilter: null,
+      copilotFocus: s.copilotFocus?.area === area ? s.copilotFocus : null }))
   },
   setMode: (mode) => { persist('mode', mode); applyMode(mode); set({ mode }) },
   setFlat: (flat) => { persist('threeD', !flat); set({ flat }) },
@@ -213,17 +224,17 @@ export const useUi = create<UiState>((set, get) => ({
   setOffline: (offline) => { if (offline !== get().offline) set({ offline }) },
   setApiReachable: (apiReachable) => { if (apiReachable !== get().apiReachable) set({ apiReachable }) },
   setFilter: (f, opts) => set((s) => ({
-    filter: { ...s.filter, ...f }, query: null, selected: null,
+    filter: { ...s.filter, ...f }, query: null, selected: null, copilotFocus: null,
     kpi: opts && 'kpi' in opts ? opts.kpi ?? null : s.kpi,
     frameTick: opts?.frame ? s.frameTick + 1 : s.frameTick,
   })),
-  resetFilter: () => set({ filter: EMPTY_FILTER, kpi: null, query: null }),
+  resetFilter: () => set({ filter: EMPTY_FILTER, kpi: null, query: null, copilotFocus: null }),
   // a by-street question (grouped chart) stays open while you pick its streets; other questions give way to the street
-  selectStreet: (street) => set((s) => ({ filter: { ...s.filter, street }, query: s.query?.groups ? s.query : null, selected: null,
+  selectStreet: (street) => set((s) => ({ filter: { ...s.filter, street }, query: s.query?.groups ? s.query : null, selected: null, copilotFocus: null,
     frameTick: s.frameTick + 1 })),
   // one scope (review fix 3): a question replaces the street / KPI filter with its own street (Street chip), so the
   // KPIs, map and list never show one street while the answer counts another. A by-street chart covers every street.
-  setQuery: (query) => set((s) => ({ query, selected: null, builder: query ? s.builder : false,
+  setQuery: (query) => set((s) => ({ query, selected: null, builder: query ? s.builder : false, ...(query ? { copilotFocus: null } : {}),
     ...(query ? { kpi: null, filter: { ...EMPTY_FILTER, street: query.groups ? null : query.parsed_filters.street ?? null } } : {}),
     frameTick: query && (query.accepted || !query.understanding || query.understanding.status === 'ok') ? s.frameTick + 1 : s.frameTick })),
   setQueryBusy: (queryBusy) => set({ queryBusy }),
@@ -233,6 +244,7 @@ export const useUi = create<UiState>((set, get) => ({
   closePanel: () => {
     const s = get()
     if (s.selected) return set({ selected: null, dive: null })
+    if (s.copilotFocus) return set({ copilotFocus: null })           // D90: Esc clears the assistant's highlight
     if (s.query || s.builder) return set({ query: null, builder: false })
     if (s.kpi || attrActive(s.filter)) return set({ kpi: null, filter: { ...EMPTY_FILTER, street: s.filter.street } })
     if (s.filter.street) return set({ filter: { ...s.filter, street: null } })
@@ -264,7 +276,7 @@ export const useUi = create<UiState>((set, get) => ({
     if (location.hash) history.replaceState(null, '', location.pathname + location.search)
     set({ camera: null, band: 'area', page: 'explore', section: null, hovered: null, selected: null, filter: EMPTY_FILTER,
       kpi: null, query: null, queryBusy: false, builder: false, panelOpen: false, dive: null, svCam: null, analyse: false,
-      drive: null, paletteOpen: false, reviewFocus: null, openRequest: null, wardFilter: null, listPreset: null })
+      drive: null, paletteOpen: false, reviewFocus: null, openRequest: null, wardFilter: null, listPreset: null, copilotFocus: null })
   },
 }))
 

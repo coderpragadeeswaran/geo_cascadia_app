@@ -772,6 +772,49 @@ Z6 would buy Street View photos (≈ $0.007 each) and Nova calls — the checks 
 
 ---
 
+## AA. "Ask GEO-CASCADIA" — the assistant; full Phase 2 check fixes (D90, 27 Nov, branch gislink)
+
+Needs migrations 032 + 033 (already applied on the test project) and fresh Builder keys in `C:\full project\projects - Copy\aws_builder.env` (without them the built-in answers are used: rows AA19–AA20 say what to expect).
+
+| # | Do | Expected | Result |
+|---|---|---|---|
+| AA1 | coimbatore.commissioner → Map (Ward 29) | A round sodium **Ask** button heads the bottom-right map controls, with a pink badge **9** (escalated work); nothing else changed on the map | |
+| AA2 | Click Ask | A panel slides in from the right (400 px, the map stays usable on the left): a line "9 work orders escalated — which zone?" with **Do it** / **Not now**, "Hello, Coimbatore. …" and three suggestions: Shops not in register · Most overdue zone · Today's summary | |
+| AA3 | Tap **Shops not in register** | Typing dots, then one sentence and a card: **6** "Shops not in register" · Ward 29, Coimbatore; rows with a small Street View photo for the first three, "Needs a check", the street; **Show on map**, **Open list**, **Make work orders for these**, **Why?**; under it "Cost: Nova $0.0003… · Google $0 · EC2 $0" | |
+| AA4 | Tap the first row, then **Why?** | The row opens: the evidence photo with its box, "Not in the property register", Show on map / Open. Why?: the source (street-photo analysis vs the property register, sample data) and "Looked at 22 records." | |
+| AA5 | **Show on map** | The map flies to the six shops (left of the panel); a sodium ring pulses three times on each, then stays; a chip "6 · Shops not in register ×" at the top; × (or Esc) clears it | |
+| AA6 | Type `only on Sakthi Main Road` | **2** "Shops not in register on Sakthi Main Road" (sri abiraami jewellery, hindustan) | |
+| AA7 | Type `send them to North zone` | A confirm card "Create 2 work orders → North zone office · due in 7 days", "Departments: Revenue", the two rows → North Bill Collector 1, "This can't be undone here.", **Confirm** / **Cancel**; press **Cancel** → "Cancelled — nothing was changed", Orders unchanged | |
+| AA8 | Type `Most overdue zone` | "North zone has the most overdue work": North 5 · West 4 · Central 2 · South 2 · East 0 (each row opens Orders filtered); the same numbers as the **Zones** page | |
+| AA9 | Type `பதிவேட்டில் இல்லாத கடைகள்` | The answer and the card are in Tamil ("கடைகள் பதிவேட்டில் இல்லை"), buttons in Tamil (வரைபடத்தில் காட்டு …) | |
+| AA10 | Type `How do I create a work order?` | The panel closes; a spotlight "Step 1 of 4 · Pick what to act on" on the key numbers row; Next → the drawer's Create work order (or the panel), → a list's "Create work orders for these", → Orders in the rail; Close at any step | |
+| AA11 | Orders page → Ask → `What does this page show?` | The Orders "?" help as a card ("Every work order in your city …") + "Open the full help" | |
+| AA12 | north.zonal → Orders → Ask | Badge **5**; chips Overdue in my zone · Owner answers this week · Remind officers about overdue work | |
+| AA13 | **Overdue in my zone** | **5** Overdue work orders · North zone: WO-N-0006 (8th Street, Ganapathy, 11 days late), WO-N-0004, WO-N-0011, WO-N-0008, WO-N-0012; **Open list** → Orders with "From Ask: Overdue work orders" and the Overdue tile on | |
+| AA14 | Ask `Remind officers about the overdue work orders in my zone` | Confirm card "Send a reminder to 2 people about 5 overdue work orders" (North Bill Collector 1, North Electrical 1) — Cancel unless you want the two officers to get "Reminder: overdue" | |
+| AA15 | Open WO-N-0012 → Ask `assign this to Ravi` | "No field officer called 'Ravi' in North zone · Revenue. You can assign: North Bill Collector 1." — nothing else | |
+| AA16 | coimbatore.commissioner → open any work order → Ask `assign this to North Bill Collector 1` | "Head office sends a work order to a zone; the zonal office assigns its field staff." | |
+| AA17 | north.field1 on the phone (390 × 844) | My jobs: an **Ask** tile under Today ("1 job late — open the next one?" badge); the title "என் பணிகள்" is whole | |
+| AA18 | Tap Ask → **அடுத்த வேலை** (Next job) | Bottom sheet; "அடுத்து: …" and a card with the street, the due chip, **வழிகாட்டு** (opens Google Maps directions) and **பார்வைப் படிகளைத் திற** (opens the job's steps); cost line "$0 (built-in answer)" | |
+| AA19 | Type `How do I submit?` | A 3-step walkthrough on the real screen: the jobs list → the job opens ("Six short steps …") → Send | |
+| AA20 | Without valid Builder keys (or the API started with `COPILOT_MODEL_OFF=1`): coimbatore.commissioner → Ask → Shops not in register | The same card, plus the line "The AI helper is resting right now, so I used the built-in answers …"; `what is the weather` → "I can't answer that yet." + the chips | |
+| AA21 | Ask button → the sliders icon | "Speak your question (microphone)" and "Read answers aloud", both off; switch the mic on → a mic button and EN / தமி beside the input (Chrome / Edge); Firefox: "This browser can't listen to speech." | |
+| AA22 | Ask → the clock icon (Earlier chats) | This user's chats of the last 30 days (newest first); **+** starts a new chat | |
+| AA23 | Admin › Audit after a confirmed assignment through Ask | The row reads "… assigned to … — via copilot, confirmed by north.zonal" | |
+| AA24 | Phone (390 × 844), coimbatore.commissioner home | An "Ask GEO-CASCADIA" tile under Today with the badge; the header says "Coimbatore" (not a cut corporation name) | |
+| AA25 | Full-check fixes at 1366 × 768: Map top bar | The account chip's chevron is inside the window; the "?" is a full round button | |
+| AA26 | Bell → the list | Titles wrap ("Escalated to Head office · 8 days late"), nothing cut | |
+| AA27 | Review | The four filters one per row ("Waiting for review" whole); Assign to shows "North Bill Collector 1" (no cut title) | |
+| AA28 | Admin › Trust → the position card's Uncertainty | "… 2-camera results and others: not estimated" (no "null") | |
+| AA29 | Phone → Map → Not in register → tap MACAOECATMA | The sheet says "Not in the property register" (not "building has no record") | |
+
+Cost of this section: Amazon Nova ≈ $0.0003 per question typed or tapped (Nova Lite, about 4,750 tokens in and 126 out),
+≈ $0.01 for the whole section; built-in answers (walkthroughs, page help, the field officer's next job / steps, the
+fallback) $0. Google: the assistant calls nothing itself; the answer thumbnails are the evidence drawer's own Street
+View requests (three at most per answer, ≈ $0.007 list each; none in a demo session). EC2 $0.
+
+---
+
 ## H. Not visible in the app (check the docs only)
 
 | # | Do | Expected | Result |

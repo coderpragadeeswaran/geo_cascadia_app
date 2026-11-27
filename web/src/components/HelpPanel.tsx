@@ -21,7 +21,7 @@ export function HelpButton({ big = false, className }: { big?: boolean; classNam
   const open = useHelp((s) => s.open)
   return (
     <Tip label="Explain this screen">
-      <button className={cn('btn gc-press', big ? 'tap-icon' : 'btn-icon', open && 'btn-solid', className)} aria-label="Explain this screen"
+      <button className={cn('btn gc-press shrink-0', big ? 'tap-icon' : 'btn-icon', open && 'btn-solid', className)} aria-label="Explain this screen"
         aria-expanded={open} data-help-button onClick={() => useHelp.getState().set(!open)}>
         <CircleHelp className={big ? 'size-5' : 'size-[18px]'} />
       </button>

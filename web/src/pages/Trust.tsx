@@ -495,7 +495,7 @@ function Gate1({ g, names }: { g: Any; names: Record<string, string> }) {
         {g.rule?.wall_centre && <li><b className="text-ink">Front-wall centre:</b> {g.rule.wall_centre}</li>}
         <li><b className="text-ink">Middle of the outline:</b> {g.rule?.footprint_centre}</li>
         {g.rule?.wall_hit_aim && <li><b className="text-ink">Camera aim:</b> {g.rule.wall_hit_aim}</li>}
-        <li><b className="text-ink">Uncertainty:</b> {g.rule?.uncertainty_m}</li>
+        <li><b className="text-ink">Uncertainty:</b> {g.rule?.uncertainty_m?.replace(/\bnull \((not estimated)\)/g, '$1')}</li>{/* D90 full check: the model card's "null" in plain words */}
         {g.rule?.plausibility && <li><b className="text-ink">Plausibility:</b> {g.rule.plausibility}</li>}
       </ul>
 

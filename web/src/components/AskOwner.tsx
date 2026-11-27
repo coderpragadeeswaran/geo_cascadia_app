@@ -7,6 +7,7 @@ import { useQueryClient } from '@tanstack/react-query'
 import { AnimatePresence, motion } from 'framer-motion'
 import { Check, Copy, ImageIcon, Link2, Link2Off, Loader2, MessageCircle, Phone, RefreshCw, Send, X } from 'lucide-react'
 import { useEffect, useState } from 'react'
+import { useOwnerShare } from '@/components/copilot/store'
 import { ApiError } from '@/api/client'
 import { makeOwnerLink, ownerPhoto, revokeOwnerLink, type OwnerCompare, type OwnerStatus, type OwnerSummary } from '@/api/owner'
 import { refreshWo, whenText, type WoDetail } from '@/api/workorders'
@@ -28,7 +29,12 @@ export function OwnerChip({ o }: { o: OwnerSummary }) {
 export function OwnerSection({ w, canAsk }: { w: WoDetail; canAsk: boolean }) {
   const qc = useQueryClient()
   const o = w.owner ?? null
-  const [made, setMade] = useState<{ url: string; compare: OwnerCompare | null } | null>(null)
+  // D90: a link the assistant made (after the person's Confirm) opens here with its share card
+  const [made, setMade] = useState<{ url: string; compare: OwnerCompare | null } | null>(() => {
+    const s = useOwnerShare.getState().share
+    if (s && s.wid === w.id) { useOwnerShare.getState().set(null); return { url: s.url, compare: (s.compare as OwnerCompare | null) ?? null } }
+    return null
+  })
   const [busy, setBusy] = useState<'make' | 'revoke' | 'photo' | null>(null)
   const [msg, setMsg] = useState<string | null>(null)
   const [photo, setPhoto] = useState<string | null>(null)

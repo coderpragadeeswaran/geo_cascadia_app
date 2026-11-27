@@ -13,6 +13,7 @@ import { Rail } from '@/components/Rail'
 import { Welcome } from '@/components/Welcome'
 import { HelpButton, HelpPanel } from '@/components/HelpPanel'
 import { TodayButton } from '@/components/Briefing'
+import { AskFabFixed, CopilotHost } from '@/components/copilot/Copilot'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { MapView } from '@/map/MapView'
 import { useUi } from '@/store/ui'
@@ -103,7 +104,7 @@ function MainApp() {
 /** D87: Head office / zonal office — the laptop layout, or on a phone the phone layout (same permissions) */
 function Office({ mapsKey, mapIdCfg }: { mapsKey: string; mapIdCfg: string }) {
   const phone = usePhone()
-  if (phone) return <TooltipProvider><Suspense fallback={<Splash />}><SessionEffects /><PhoneApp /><Welcome /></Suspense></TooltipProvider>
+  if (phone) return <TooltipProvider><Suspense fallback={<Splash />}><SessionEffects /><PhoneApp /><CopilotHost /><Welcome /></Suspense></TooltipProvider>
   return <Shell mapsKey={mapsKey} mapIdCfg={mapIdCfg} />
 }
 
@@ -155,8 +156,10 @@ function Shell({ mapsKey, mapIdCfg }: { mapsKey: string; mapIdCfg: string }) {
           {mapId ? <><MapView mapId={mapId} /><Explore /></> : <NoMap />}
           <EmptyZone />
           <Pages />
+          <AskFabFixed />
         </div>
         <CommandPalette />
+        <CopilotHost />
         <Welcome />
         <HelpPanel />
         <ApiLost />

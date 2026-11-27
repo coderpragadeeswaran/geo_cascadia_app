@@ -26,7 +26,12 @@ export const useLang = create<{ lang: Lang; setLang: (l: Lang) => void }>((set) 
 export type Entry = { en: string; ta: string }
 export type Vars = Record<string, string | number>
 
-const fill = (s: string, v?: Vars) => (v ? s.replace(/\{(\w+)\}/g, (m, k) => (k in v ? String(v[k]) : m)) : s)
+export const fill = (s: string, v?: Vars) => (v ? s.replace(/\{(\w+)\}/g, (m, k) => (k in v ? String(v[k]) : m)) : s)
+
+/** D90: one string of a dictionary in a GIVEN language (not the page's): the assistant answers each question in the
+ *  language it was asked in, so its cards' buttons follow that message, not the app */
+export const tr = <D extends Record<string, Entry>>(dict: D, key: keyof D & string, lang: Lang, vars?: Vars) =>
+  fill(dict[key]?.[lang] || dict[key]?.en || key, vars)
 
 /** a hook for one dictionary: const t = useT(); t('hero.title', { n: 3 }) */
 export function makeT<D extends Record<string, Entry>>(dict: D) {

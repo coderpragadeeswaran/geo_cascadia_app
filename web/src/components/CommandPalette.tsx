@@ -67,7 +67,7 @@ export function CommandPalette() {
   const Item = ({ value, onSelect, icon, children, hint }: { value: string; onSelect: () => void; icon?: React.ReactNode; children: React.ReactNode; hint?: string }) => (
     <Command.Item value={value} onSelect={onSelect}
       className="flex cursor-pointer items-center gap-2.5 rounded-[var(--ns-r-control)] px-2.5 py-2 text-[16px] data-[selected=true]:bg-accent-soft">
-      <span className="ink3 [&_svg]:size-4">{icon}</span><span className="min-w-0 flex-1 truncate">{children}</span>
+      <span className="ink3 [&_svg]:size-4">{icon}</span><span className="min-w-0 flex-1 truncate" title={typeof children === 'string' ? children : undefined}>{children}</span>
       {hint && <span className="t-data ink3 shrink-0">{hint}</span>}
     </Command.Item>
   )

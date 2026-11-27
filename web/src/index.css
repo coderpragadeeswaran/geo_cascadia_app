@@ -175,5 +175,8 @@ select option:checked {
 .gc-rail { scrollbar-width: none; }
 .gc-rail::-webkit-scrollbar { display: none; }
 
+/* D90: the assistant's "typing" dots */
+@keyframes gc-dot { 0%, 80%, 100% { transform: translateY(0); opacity: 0.45 } 40% { transform: translateY(-3px); opacity: 1 } }
+
 /* D86 (fix 1): a hover hint never takes a click — neither the hint nor Radix's positioning wrapper around it */
 [data-radix-popper-content-wrapper]:has(> [data-tip]) { pointer-events: none !important; }

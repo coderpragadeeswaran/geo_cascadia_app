@@ -61,7 +61,7 @@ export default function TimelinePage() {
                             style={{ boxShadow: `inset 0 0 0 ${on ? 1.5 : 1}px ${on ? 'var(--ns-sodium)' : 'var(--ns-line)'}`, background: on ? 'var(--ns-sodium-soft)' : undefined }}>
                             <Icon className="mt-0.5 size-4 shrink-0 ink2" aria-hidden />
                             <span className="min-w-0 flex-1">
-                              <span className="block truncate text-[15.5px] font-[540]">{it.title}</span>
+                              <span className="block truncate text-[15.5px] font-[540]" title={it.title}>{it.title}</span>
                               <span className="t-small ink3 block truncate text-[13px]">{[it.number, it.last_at ? ago(it.last_at) : null].filter(Boolean).join(' · ') || it.street}</span>
                             </span>
                           </button>

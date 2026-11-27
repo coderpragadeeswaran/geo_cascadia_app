@@ -153,7 +153,7 @@ function Group({ label, items, onGo, numbers }: { label: string; items: Notice[]
                   </span>
                   <span className="min-w-0 flex-1">
                     <span className="flex items-baseline gap-2">
-                      <b className={cn('min-w-0 flex-1 truncate text-[15.5px]', n.read ? 'font-[520]' : 'font-[640]')}>{trServer(n.title)}</b>
+                      <b className={cn('min-w-0 flex-1 text-[15.5px] leading-snug', n.read ? 'font-[520]' : 'font-[640]')}>{trServer(n.title)}</b>
                       <span className="t-small ink3 shrink-0 text-[13px]">{ago(n.at)}</span>
                     </span>
                     {n.body && <span className="t-small ink2 line-clamp-2 block">{trServer(n.body)}</span>}

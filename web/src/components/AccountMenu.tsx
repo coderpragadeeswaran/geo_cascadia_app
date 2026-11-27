@@ -38,8 +38,8 @@ export function AccountMenu({ compact = false, className }: { compact?: boolean;
           aria-label={`Account: ${u.name}, ${u.role_label}. Open the account menu`}>
           <span className="t-data flex size-8 shrink-0 items-center justify-center rounded-full text-[12.5px]"
             style={{ boxShadow: 'inset 0 0 0 1.5px var(--ns-sodium)', color: 'var(--ns-ink)', background: 'var(--ns-bg1)' }}>{initials(u.name)}</span>
-          {!compact && <Clip inControl text={u.name} className="max-w-[170px] text-[14.5px] font-[560] text-ink min-[1280px]:max-w-[240px]" />}
-          <ChevronDown className="size-4 shrink-0 ink3 transition-transform group-data-[state=open]:rotate-180" />
+          {!compact && <Clip inControl text={u.name} className="max-w-[120px] text-[14.5px] font-[560] text-ink min-[1500px]:max-w-[240px]" />}
+          <ChevronDown className={cn('size-4 shrink-0 ink3 transition-transform group-data-[state=open]:rotate-180', compact && 'max-[430px]:hidden')} />
         </button>
       </PopoverTrigger>
       <PopoverContent align="end" className="w-[300px] p-0" aria-label="Account">

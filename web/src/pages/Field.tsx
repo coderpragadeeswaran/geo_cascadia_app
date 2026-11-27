@@ -31,6 +31,8 @@ import { deptColor, refreshWo, useWo, useWoList, type WoDetail, type WoResult, t
 import { AccountMenu } from '@/components/AccountMenu'
 import { NotificationBell } from '@/components/Notifications'
 import { HelpButton, HelpPanel } from '@/components/HelpPanel'
+import { AskTile, CopilotHost } from '@/components/copilot/Copilot'
+import { useFieldRoute } from '@/components/copilot/store'
 import { Welcome } from '@/components/Welcome'
 import { FieldToday } from '@/components/FieldToday'
 import { TimelineView } from '@/components/TimelineView'
@@ -88,14 +90,20 @@ export default function Field() {
   useEffect(() => { if (openWo != null) logOpen({ kind: 'work_order', id: String(openWo) }) }, [openWo])   // D71
   useEffect(() => { if (open != null) logOpen({ kind: 'review_item', id: String(open) }) }, [open])        // D70
   useEffect(() => { window.scrollTo?.(0, 0); document.getElementById('field-scroll')?.scrollTo({ top: 0 }) }, [openWo, open])
+  // D90: the assistant opens a job ("Open visit steps", a walkthrough) or goes back to the list (null)
+  useEffect(() => {
+    const f = (e: Event) => { const id = (e as CustomEvent<number | null>).detail; setOpen(null); setOpenWo(id ?? null) }
+    window.addEventListener('gc:field-open', f)
+    return () => window.removeEventListener('gc:field-open', f)
+  }, [])
   return (
     <div id="field-scroll" className="h-full overflow-y-auto" style={{ background: 'var(--ns-bg0)' }}>
-      <header className="sticky top-0 z-20 flex h-[60px] items-center gap-1.5 px-3 sm:px-5" style={{ background: 'var(--ns-bg1)', borderBottom: '1px solid var(--ns-line)' }}>
-        <svg width="24" height="24" viewBox="0 0 32 32" aria-hidden className="ml-1 hidden shrink-0 min-[380px]:block">
+      <header className="sticky top-0 z-20 flex h-[60px] items-center gap-1 px-2.5 sm:gap-1.5 sm:px-5" style={{ background: 'var(--ns-bg1)', borderBottom: '1px solid var(--ns-line)' }}>
+        <svg width="24" height="24" viewBox="0 0 32 32" aria-hidden className="ml-1 hidden shrink-0 min-[430px]:block">
           <path d="M16 2 29 9.5v13L16 30 3 22.5v-13z" fill="none" stroke="var(--ns-sodium)" strokeWidth="2.6" />
           <circle cx="16" cy="16" r="4" fill="var(--ns-sodium)" />
         </svg>
-        <span className="ml-1 min-w-0 truncate whitespace-nowrap text-[18px] font-[640]" style={{ fontStretch: '85%' }}>{ft('My jobs')}</span>
+        <span className="ml-1 min-w-0 truncate whitespace-nowrap text-[18px] font-[640]" style={{ fontStretch: '85%' }} title={ft('My jobs')}>{ft('My jobs')}</span>
         <span className="flex-1" />
         <LangSwitch />
         <HelpButton big />
@@ -111,6 +119,7 @@ export default function Field() {
             : <HomeList onWo={setOpenWo} onItem={setOpen} queue={queue.items} onDrop={queue.drop} />}
       </main>
       <HelpPanel />
+      <CopilotHost />
       <Welcome />
     </div>
   )
@@ -158,6 +167,8 @@ function HomeList({ onWo, onItem, queue, onDrop }: { onWo: (id: number) => void;
   // D84: today's route — the jobs to visit (not waiting on the phone) in an efficient order
   const route = useTodayRoute(open.filter((w) => !byWo.has(w.id)), you, loc.state === 'off')
   const routed = new Set(route.order.map((w) => w.id))
+  const routeKey = route.order.map((w) => w.id).join(',')
+  useEffect(() => { useFieldRoute.getState().set(routeKey ? routeKey.split(',').map(Number) : []) }, [routeKey])   // D90: "next job" follows it
   const todo = [...route.order, ...open.filter((w) => !routed.has(w.id))]
   const done = all.filter((w) => w.status !== 'assigned')
   const toVisit = todo.filter((w) => !byWo.has(w.id)).length
@@ -169,6 +180,7 @@ function HomeList({ onWo, onItem, queue, onDrop }: { onWo: (id: number) => void;
       <h1 className="t-title mt-1" style={{ fontSize: 24 }}>{wos.isPending ? ft('Loading your jobs…') : toVisit ? ftn(toVisit, '{n} job to visit', '{n} jobs to visit') : ft('Nothing to visit')}</h1>
       {wos.isError && <p className="t-small mt-3">{ft('Couldn’t load your jobs.')} <button className="link" onClick={() => wos.refetch()}>{ft('Try again')}</button></p>}
       {wos.data && <FieldToday rows={todo} />}
+      <div className="mt-3"><AskTile compact /></div>{/* D90: the assistant */}
       {failed.map((q) => (
         <div key={q.key} role="alert" className="sheet mt-3 flex items-start gap-3 px-4 py-3" style={{ boxShadow: 'inset 0 0 0 1.5px var(--ns-no-record)' }}>
           <XCircle className="mt-0.5 size-5 shrink-0" style={{ color: 'var(--ns-no-record)' }} />

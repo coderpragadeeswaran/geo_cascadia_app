@@ -152,7 +152,7 @@ function AdminMenu({ items, page, running }: { items: Item[]; page: Page; runnin
               <it.Icon className="size-[18px] shrink-0" style={{ color: active ? 'var(--ns-sodium)' : 'var(--ns-ink2)' }} strokeWidth={1.7} />
               <span className="min-w-0 flex-1">
                 <span className="block text-[15px] font-[580] leading-tight">{it.label}{it.k === 'jobs' && running > 0 && <span className="t-small ml-1.5" style={{ color: 'var(--ns-sodium)' }}>· {running} running</span>}</span>
-                <span className="t-small ink3 block truncate">{it.hint}</span>
+                <span className="t-small ink3 block leading-snug">{it.hint}</span>
               </span>
               <ChevronRight className="size-4 shrink-0 ink3 opacity-0 transition-opacity group-hover:opacity-100" aria-hidden />
             </button>

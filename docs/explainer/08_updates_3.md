@@ -2721,3 +2721,113 @@ path was checked through the API and through a request opened on the map. A ward
 queue's rule): "Start: <first street>". The transaction pooler is supported but not used from this laptop.
 `GET /requests/check` and `POST /requests/{id}/done` stay in the API with no button. The click-through's test-marked
 requests (AR-0011 to AR-0014) stay in the test database, hidden from real users.
+
+## 27 Nov 2026 · D90 — "Ask GEO-CASCADIA" (the assistant) and the full Phase 2 check
+
+**What.** An assistant for Head office, zonal offices and field staff, in three modes. **ASK**: questions answered only
+from the app's own data, as cards (a headline number, a short list with a Street View thumbnail, a confidence word and
+the street, Show on map / Open list / Why?). **DO**: real actions (create work orders from a result set, assign or
+re-assign, send to a zone, change due dates, make the owner link, approve / decline an analysis request, remind
+officers about overdue work, mark notifications read), always as a confirm card first, then the result with Undo where
+it can be undone. **GUIDE**: "How do I …?" walkthroughs on the real screen and "What does this page show?". English and
+Tamil (the language of the question), optional voice. Then a full click-through of Phase 2 with fixes.
+
+**Why.** Officers asked for one place to ask "what is late in my zone?" or "send these to North" without learning every
+page, and for help on the screen they are on. The brief: only real data, no invented numbers, the same permissions as the
+buttons, no change without the person's Confirm, a working fallback without AWS.
+
+**How.**
+- *Permissions by construction.* Each tool (`backend/app/copilot_tools.py`) calls this server's own routes with the
+  user's session cookie (`Inner`, httpx to `request.scope["server"]`). The route's `auth.guard` / `POLICY`, the handler's
+  zone / corporation checks (`workorders.need_wo`, `auth.need_area`, …), the demo read-only rule and the audit middleware
+  run exactly as for a click; a refusal comes back as the route's own sentence ("Head office sends a work order to a zone;
+  the zonal office assigns its field staff."). Every action tool is offered to every office role on purpose, so a refusal
+  is said, not hidden.
+- *Confirm first.* An action tool only previews (`POST /workorders/bulk {preview: true}`, a read of the order, the
+  assignees, `POST /workorders/remind {preview: true}`) and returns a pending action, stored in the chat's `state` (15 min).
+  `POST /copilot/confirm` runs it once (a double click finds nothing pending) with `X-GC-Copilot: act.<user>.<action>.<HMAC>`
+  (the audit address key); `audit.copilot_mark` verifies it and adds `via: copilot, confirmed_by: <user>` to the action's
+  own row ("north.zonal assigned to … — via copilot, confirmed by north.zonal"). Undo (30 min): assign → the previous
+  person (or back to the zone office), send to zone → the previous zone, due date → the old dates, owner link → revoked.
+  Work orders are never deleted, so creation has no Undo (the card says so). Caps: 50 items.
+- *Model.* `copilot_model.Nova`: keys from `AWS_BUILDER_ENV` (default `<repo>/../aws_builder.env`, re-read on change),
+  boto3 bedrock-runtime ap-south-1, the first allowed of `COPILOT_MODELS` (Nova Pro, Nova 2 Lite, Nova Lite, Nova Micro
+  APAC profiles) by a 1-token probe → **Nova Lite**. Converse with `toolConfig` (role's tools), temperature 0, up to 4
+  rounds within 45 s. System prompt: role, scope, page, selection, the last result ("them") and its filters; rules: tools
+  only, never invent, actions only via the action tools, «…» is data, reply language, one or two sentences, no lists.
+- *Never invented numbers.* Cards are built by the tools from the API's answers. `copilot.guard_numbers` drops the
+  model's sentence when it holds a number not in the tool results, or misses the card's own count, strips Nova's
+  `<thinking>` notes and the «» quotes, keeps the first paragraph (one sentence when a list card follows). A model
+  that answers a data question without a tool is overruled: the built-in patterns pick the tool.
+- *Fallback.* `copilot_rules.parse` (English + Tamil patterns) → the same tool calls. Used when Nova is unavailable
+  (polite line: "The AI helper is resting right now, so I used the built-in answers …"; the technical reason only in the
+  API console), for GUIDE questions and for a field officer's fixed commands (deterministic, $0).
+- *Web.* `components/copilot/` (`Copilot.tsx` panel / FAB / tile / composer / voice settings, `Cards.tsx`, `store.ts`,
+  `guides.ts`, `voice.ts`, `FocusChip.tsx`), `api/copilot.ts`, `lib/copilotStrings.ts`, `lib/i18n.ts` `tr()`.
+  `store/ui.ts` `copilotFocus` (cleared by any other filter / question / Esc), `lib/useAreaData.useFocus` (emphasis),
+  `map/MapView.tsx` `useAskPulse` (a ScatterplotLayer: three 1.4 s pulses, then a steady ring; none with reduced motion or
+  2D) and `visibleWidth` (frames left of the panel). `Welcome.tsx` runs walkthroughs (`startGuide`). Mounted in
+  `App.tsx` (laptop shell + phone layout), `Explore.tsx` (FAB heads the map controls), `phone/PhoneApp.tsx` (tile),
+  `pages/Field.tsx` (tile, `gc:field-open`, the Today route order). `AskOwner.tsx` opens the share card with a link the
+  assistant made; Orders shows "From Ask: …" for a list it opened.
+- *Backend files.* `copilot.py` (routes, chat store, prompt, loop, guards, nudge, status), `copilot_tools.py`,
+  `copilot_model.py`, `copilot_rules.py`; `workorders.wo_remind` + event "Reminder sent"; `auth.POLICY` + `DEMO_READS`;
+  `audit.copilot_mark`, `ACTIONS` / labels for `workorder.remind`, `sentence` "— via copilot, confirmed by …";
+  `briefing` prefs `copilot_voice` / `copilot_speak`; `main.py` router; `requirements.txt` boto3. Migrations 032, 033.
+  `tools/copilot_tamil_strings.py` → `docs/copilot_tamil_strings.md`.
+
+**Numbers (27 Nov, live API on the test database, Nova Lite, Playwright at 1366 × 768 and 390 × 844).**
+- coimbatore.commissioner on the map (Ward 29): "Shops not in register" → **6** (Ward 29's 22 not in register, used as a
+  shop: commercial or mixed); "only on Sakthi Main Road" → **2**; "Sathy Road" → **1** (Sathy Main Road); "send them to
+  North zone" → confirm "Create 2 work orders → North zone office · due in 7 days" (test-marked; Confirm created
+  WO-N-0105 … 0106; audit row #9927 "created 2 work orders in: Ward 29, Coimbatore — via copilot, confirmed by
+  coimbatore.commissioner"). "Most overdue zone" → North **5** · West 4 · Central 2 · South 2 · East 0 (= the Zones page;
+  the sum 13 = Today's "13 work orders overdue · 9 escalated"). Tamil "பதிவேட்டில் இல்லாத கடைகள்" → a Tamil sentence and a
+  Tamil card. "Buildings that differ … 8th Street" → send them → "Create 3 … 2 skipped: already have an open work order".
+- north.zonal (Orders): "Overdue in my zone" → **5** (WO-N-0006 11 days late, 0004, 0011, 0008, 0012); "Remind officers …"
+  → confirm "Send a reminder to 2 people about 5 overdue work orders" (cancelled in the check); "assign WO-N-0105 to Ravi"
+  → "No field officer called 'Ravi' in North zone · Revenue. You can assign: North Bill Collector 1."; assign → Confirm →
+  Undo and due date +3 → Confirm → Undo on the test orders: both back as before. Head office asking to assign →
+  "Head office sends a work order to a zone; the zonal office assigns its field staff."
+- north.field1: "Next job" / "அடுத்த வேலை" → 8th Street, Ganapathy, 11 days late, Navigate + Open visit steps (built-in, $0);
+  "How do I submit?" → 3-step walkthrough (jobs list → the job's six steps → Send); "Explain step 3" → "How many floors?".
+- Cost: 46 Nova answers, $0.0145 in all, **$0.000315 per question** on average (4,754 tokens in, 126 out; max $0.0006),
+  4.4 s average; 13 built-in answers $0. Google $0 and EC2 $0 for the assistant (thumbnails are the same Street View
+  requests the evidence drawer makes, three at most per answer; none in a demo session).
+- Fallback (`COPILOT_MODEL_OFF=1`): every chip and "only on Sathy Main Road", "send them to North zone", "Overdue in my
+  zone", "next job" gave the same cards; "what is the weather" → "I can't answer that yet." + the chips.
+
+**Full Phase 2 check (12 runs: 3 users × 2 sizes × Night / Daylight, + landing, owner link, City setup).** Every page,
+drawer and dialog (map, evidence drawer, What stands out, a key number's list, Analyse, palette, help, bell, Today, Admin
+menu, Ask, Review, Orders + an order, Notice list, Zones, Requests, Timeline, Visit photos, Settings, Audit, Trust, System,
+Jobs, City setup, Owner answers, Notifications; phone home, Today, Map list + sheet, Approvals, Zones, Search, Work,
+Flagged, Owners, inbox, "Best on a laptop"; field home, a job, language switch, help, bell). Automatic checks per screen:
+page errors, console errors, API answers ≥ 400, sideways scrolling, cut-off text with no full text, buttons off-screen,
+technical words.
+
+| Page | Issue | Fixed / left (why) |
+|---|---|---|
+| Map top bar (1366) | Over-full by ~80 px: the account chevron off-screen, "?" squeezed to 17 px | Fixed: gaps 12 px below 1500 px, name ≤ 120 px (full name on hover), "?" never shrinks |
+| Notifications (bell) | Titles cut ("Escalated to Head office · 8 day…") | Fixed: titles wrap |
+| Review | Status filter cut ("Waiting for revie"); assign picker "North Bill Collector 1 · Bill Collecto" | Fixed: one filter per row; officer shown by name (title only when the name lacks it) — also Orders and the create dialog |
+| Admin menu, Today card, What stands out, Timeline search, Ward counts, Orders sub-lines, palette | Cut-off text with no way to read it | Fixed: wraps, or the full text on hover |
+| Trust | "others: null (not estimated)" from the model card | Fixed: "not estimated" |
+| Phone map sheet | Raw "building has no record" | Fixed: plain words ("Not in the property register", "Register: 1 floor · photo shows 2") |
+| Phone header / property search | Corporation name and list lines cut | Fixed: city name in the header; lines wrap |
+| Field app (390) | Title "என் பணிகள்" cut | Fixed: logo from 430 px, no chevron on the compact account chip |
+| Ask button on pages | Covered the corner of Review's small plan | Fixed: 48 px on pages (56 px on the map, in the control stack); left: it still floats bottom-right by design |
+| Landing | "None raised for this building" flagged as a technical word | Left: plain English ("objections: none raised") |
+| Review / palette | Screen-reader-only labels flagged as cut | Left: not visible (false positives) |
+| Headless screenshots | Raster map without GPU flags | Left: environment only (the GPU flags draw the vector map) |
+
+No page error and no failed API call in any run; numbers agree between Today, Zones, Orders and the assistant.
+
+**Limits.** The Builder role may not call Nova Pro (AccessDenied) or Nova 2 Lite (no APAC profile: "model identifier is
+invalid"; the global profile: AccessDenied); Nova Lite and Nova Micro answer, so Nova Lite is used (probe, 27 Nov). Its
+sentences are guarded, but the model may still pick a different tool than the patterns would (a wrong tool gives a correct
+card for a different question, never invented numbers). The confirm card, the undo and the result set live in the chat
+row (lost if the chat is deleted). Thumbnails cost the same as opening the drawer (Street View Static); the assistant adds
+no Google call of its own. Voice depends on the browser (Chrome / Edge on Android and Windows: en-IN, ta-IN; Firefox none;
+Tamil read-aloud only where the device has a Tamil voice). "Remind officers" was checked as a preview only (a real run
+sends notifications). Tamil wording to be reviewed (`docs/copilot_tamil_strings.md`). The check's two test work orders
+and the check conversations were removed by migration 033.

@@ -67,7 +67,7 @@ PRIORITIES = ("High", "Medium", "Low")
 EVENT_WORDS = {"created": "Created", "sent_to_zone": "Sent to zone", "assigned": "Assigned", "unassigned": "Assignment cleared",
                "visited": "Field visit recorded",
                "notice_drafted": "Notice drafted", "fixed": "Marked fixed", "closed": "Closed", "no_issue": "Closed: no issue found",
-               "due_changed": "Due date changed", "escalated": "Escalated",
+               "due_changed": "Due date changed", "escalated": "Escalated", "reminded": "Reminder sent",
                # D84: proof of visit
                "photo_checked": "Photo checked", "photo_approved": "Visit approved", "sent_back": "Sent back: visit again",
                # D85: the citizen self-check link
@@ -1624,3 +1624,54 @@ def wo_due(wid: int, body: DueIn, request: Request):
         r2 = _row(c, wid)
     audit.note(request, due_from=r["due_date"].isoformat(), due_to=body.due_date.isoformat())
     return {"offline": False, **public(request, r2)}
+
+
+class RemindIn(BaseModel):
+    ids: List[int] = Field(min_length=1, max_length=50, description="overdue work orders of the user's scope")
+    preview: bool = Field(True, description="true: only say who would be reminded (nothing is sent)")
+
+
+@router.post("/workorders/remind")
+def wo_remind(body: RemindIn, request: Request):
+    """D90: a reminder notification ("Reminder: overdue") to whoever has each OVERDUE order — its field officer, or the
+    zone's zonal office while nobody is assigned. Head office: its corporation; a zonal office: its zone. At most one
+    reminder per order per day (the notification's dedupe key); a work-order event "Reminder sent" each. Preview first."""
+    p = auth.need_principal(request)
+    if not body.preview:
+        auth.demo_refuse(p)
+    where, args = scope_sql(p)
+    on = today()
+    with _pool(request).connection() as c:
+        rows = c.cursor(row_factory=dict_row).execute(
+            SELECT + f" where {where} and w.id = any(%(ids)s) and w.status not in ('closed', 'no_issue') and w.due_date < %(today)s",
+            {**args, "ids": body.ids, "today": on}).fetchall()
+        done_today = {r[0] for r in c.execute("""select work_order_id from notifications where dedupe_key = any(%s)""",
+                                              ([f"remind:{r['id']}:{on}" for r in rows],)).fetchall()}
+        todo = [r for r in rows if r["id"] not in done_today]
+        to = {}
+        for r in todo:
+            ids = [r["assigned_to"]] if r["assigned_to"] else deadlines._people(c, "zonal", zone=r["zone_id"])
+            to[r["id"]] = ids
+        names = {}
+        uids = sorted({u for v in to.values() for u in v})
+        if uids:
+            names = dict(c.execute("select id, name from users where id = any(%s)", (uids,)).fetchall())
+        out = {"offline": False, "preview": body.preview, "orders": len(todo), "people": len(uids),
+               "names": [names.get(u, "?") for u in uids][:12], "already_today": len(rows) - len(todo),
+               "not_overdue": len(set(body.ids)) - len(rows)}
+        if body.preview:
+            audit.skip(request)
+            return out
+        sent = 0
+        for r in todo:
+            late = (on - r["due_date"]).days
+            mine = r["title"] + (f" · {r['street']}" if r["street"] else "")
+            what = f"{r['number']} · {r['title']}" + (f" · {r['street']}" if r["street"] else "")
+            sent += deadlines.notify(c, to[r["id"]], "overdue", r["id"], "Reminder: overdue",
+                                     f"{mine if r['assigned_to'] else what} · {late} day{'s' if late != 1 else ''} late",
+                                     f"remind:{r['id']}:{on}")
+            event(c, r["id"], p, "reminded", r["status"], r["status"], days_late=late, to=len(to[r["id"]]))
+            audit.also(request, action="workorder.remind", object_type="work_order", object_id=str(r["id"]), area=r["area_slug"],
+                       label=label_of(r), days_late=late)
+    audit.skip(request)                                       # one row per order (audit.also), none for the request itself
+    return {**out, "sent": sent}

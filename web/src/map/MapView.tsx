@@ -2,6 +2,8 @@
  *  Night = the Map ID's dark-mode style on roadmap (Cloud dark mode does not apply to satellite); Daylight = light-mode
  *  style, with satellite as an option. Tilt and extrusion only at street zoom (docs/DESIGN.md). */
 import { GoogleMapsOverlay } from '@deck.gl/google-maps'
+import { ScatterplotLayer } from '@deck.gl/layers'
+import { COPILOT_W, useCopilot } from '@/components/copilot/store'
 import type { PickingInfo } from '@deck.gl/core'
 import { AdvancedMarker, Map, useMap, type MapCameraChangedEvent } from '@vis.gl/react-google-maps'
 import { useEffect, useMemo, useRef, useState } from 'react'
@@ -232,12 +234,14 @@ function DeckLayers({ introDone }: { introDone: boolean }) {
     return () => { clearTimeout(t); o?.finalize(); setOverlay(null) }
   }, [map])
 
-  const layers = useMemo(
+  const base = useMemo(
     () => [...boundaryLayers(geography, mode, band, { zones: layerToggles.zones, wards: layerToggles.wards }, wardFilter), ...buildLayers({ mode, band, flat, layers: layerToggles, areas: areas ?? [], activeArea: area, split, jobs, pulse: animate ? pulse : 0,
       jobShown: shown.current,
       selectedId: selected && 'id' in selected ? selected.id : null, focus, lightsOn, analyseLines, analysePoly, analyseRest, analyseElsewhere, drive, predicted, cameraBuildings, osmPoints, overtureMissed, workOrders })],
     [mode, band, flat, layerToggles, areas, area, split, jobs, pulse, animate, selected, focus, lightsOn, analyseLines, analysePoly, analyseRest, analyseElsewhere, drive, predicted, cameraBuildings, osmPoints, overtureMissed, workOrders, geography, wardFilter],
   )
+  const ask = useAskPulse(split, area, mode)
+  const layers = useMemo(() => (ask ? [...base, ask] : base), [base, ask])
 
   useEffect(() => {
     if (!overlay) return
@@ -275,13 +279,59 @@ function DeckLayers({ introDone }: { introDone: boolean }) {
   return null
 }
 
-/** Visible map width left of the right panel (the panel floats over the map). */
+/** D90: the assistant's "Show on map": a sodium ring pulses out from each highlighted object three times (about 4 s),
+ *  then stays as a steady ring until the highlight is cleared. Reduced motion / 2D: the steady ring at once. Only this
+ *  one small layer changes per frame (the base layers are memoised apart). */
+function useAskPulse(split: Split | null, area: string | null, mode: string) {
+  const cf = useUi((s) => s.copilotFocus)
+  const still = useUi((s) => s.flat) || REDUCED
+  const [t, setT] = useState(4)
+  useEffect(() => {
+    if (!cf || still) { setT(4); return }
+    let raf = 0, last = 0
+    const t0 = performance.now()
+    const tick = (now: number) => {
+      const k = (now - t0) / 1400
+      if (now - last > 33 || k >= 4) { setT(Math.min(4, k)); last = now }
+      if (k < 4) raf = requestAnimationFrame(tick)
+    }
+    raf = requestAnimationFrame(tick)
+    return () => cancelAnimationFrame(raf)
+  }, [cf?.key, still])                                       // eslint-disable-line react-hooks/exhaustive-deps
+  const pts = useMemo(() => {
+    if (!cf || !split || cf.area !== area) return null
+    const b = new Set(cf.buildings), a = new Set(cf.assets), g = new Set(cf.gaps)
+    const out: Position[] = [
+      ...[...split.extruded, ...split.unclassified].filter((d) => b.has(d.p.id)).map((d) => [d.p.lon, d.p.lat] as Position),
+      ...split.assets.filter((d) => a.has(d.p.id)).map((d) => d.position as Position),
+      ...split.gaps.filter((d) => g.has(d.p.id)).map((d) => d.path[Math.floor(d.path.length / 2)] as Position),
+    ]
+    return out.length ? out : null
+  }, [cf, split, area])
+  return useMemo(() => {
+    if (!pts) return null
+    const hex = colors[mode as 'night' | 'daylight'].sodium.replace('#', '')
+    const rgb = [0, 2, 4].map((i) => parseInt(hex.slice(i, i + 2), 16)) as [number, number, number]
+    const k = t >= 4 ? 1 : t % 1
+    const steady = t >= 4
+    return new ScatterplotLayer<Position>({
+      id: 'ask-pulse', data: pts, getPosition: (d) => d, stroked: true, filled: false, radiusUnits: 'pixels', lineWidthUnits: 'pixels',
+      getRadius: steady ? 11 : 7 + 22 * k, getLineWidth: steady ? 2.5 : 3,
+      getLineColor: [...rgb, steady ? 230 : Math.round(255 * (1 - k))] as [number, number, number, number],
+      pickable: false, updateTriggers: { getRadius: t, getLineColor: [t, mode] },
+    })
+  }, [pts, t, mode])
+}
+
+/** Visible map width left of the right panel (the panel floats over the map). D90: the assistant's panel too. */
 export const PANEL_W = 420
 export function visibleWidth(map: google.maps.Map) {
   const w = map.getDiv().clientWidth
   const s = useUi.getState()
   const open = !!(s.selected || s.query || s.kpi || s.filter.street || s.panelOpen || s.drive) && !s.analyse
-  return open && w > 900 ? w - PANEL_W : w
+  const ask = useCopilot.getState().open && w > 900 ? COPILOT_W : 0
+  const cover = Math.max(open && w > 900 ? PANEL_W : 0, ask)
+  return w - cover
 }
 
 /** Fit a lon/lat bbox into the part of the map not covered by the right panel (and, with bottomPx, above a bottom

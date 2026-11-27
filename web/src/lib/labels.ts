@@ -126,6 +126,20 @@ export function reviewReasons(reasons: string[], finding: { match_status?: strin
   return out
 }
 
+/** D90 full check: a building's own finding reason (the register comparison) in plain words — the phone sheet showed`n *  the raw "building has no record". Same wording as the assistant's cards (copilot_tools.plain_reason). */
+export function plainFinding(r: string) {
+  let m = /^record (\d+) floor\(s\), imagery shows (\d+)/.exec(r)
+  if (m) return `Register: ${m[1]} floor${m[1] === '1' ? '' : 's'} · photo shows ${m[2]}`
+  m = /^record says (\w+), imagery shows (\w+)/.exec(r)
+  if (m) return `Register: ${m[1]} · photo shows ${m[2]}`
+  m = /^record pin (\d+) m from the building/.exec(r)
+  if (m) return `The register's pin is ${m[1]} m away`
+  m = /^record (\d+) m2 vs footprint (\d+) m2/.exec(r)
+  if (m) return `Register area ${m[1]} m² · outline ${m[2]} m²`
+  if (r === 'building has no record') return 'Not in the property register'
+  return r.charAt(0).toUpperCase() + r.slice(1)
+}
+
 /** Predicted building position method (D27), as a badge: plain words; the technical name is positionMethodTerm */
 export function positionMethodLabel(p: { method: string; n_cameras: number }) {
   if (p.method === 'triangulated') return `Where ${plural(p.n_cameras, 'camera view')} cross`

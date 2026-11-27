@@ -18,7 +18,7 @@ import { useVisitChecks, useWoForObject, useWoList, whenText, type WorkOrder } f
 import { DueChip, Num, REDUCED, Skel, Sparkline } from '@/components/DueChip'
 import { GeoMini, type MiniPoint } from '@/components/GeoMini'
 import { TimelineView } from '@/components/TimelineView'
-import { useLabel } from '@/lib/labels'
+import { plainFinding, useLabel } from '@/lib/labels'
 import { cn } from '@/lib/utils'
 import { VisitCheckDetail } from '@/pages/VisitChecks'
 import { useUi, type Page } from '@/store/ui'
@@ -211,7 +211,7 @@ function PropertySearch({ section }: { section: string | null }) {
                 <button className="sheet gc-press flex min-h-[64px] w-full items-center gap-3 px-4 py-3 text-left" onClick={() => go('timeline', tlSection(it.kind, it.area, it.id))} data-phone-property>
                   <History className="size-5 shrink-0 ink2" />
                   <span className="min-w-0 flex-1"><span className="block text-[16px] font-[580] leading-snug">{it.title}</span>
-                    <span className="t-small ink3 block truncate">{[it.street, it.number, it.last_at ? whenText(it.last_at) : null].filter(Boolean).join(' · ')}</span></span>
+                    <span className="t-small ink3 block leading-snug">{[it.street, it.number, it.last_at ? whenText(it.last_at) : null].filter(Boolean).join(' · ')}</span></span>
                   <ChevronRight className="size-5 shrink-0 ink3" />
                 </button>
               </li>
@@ -385,7 +385,7 @@ function MapList() {
                   <button className="sheet gc-press flex min-h-[64px] w-full items-center gap-3 px-4 py-3 text-left" onClick={() => setSel(x)} data-phone-finding={x.id}>
                     <span className="size-3 shrink-0 rounded-full" style={{ background: TONE[chip] }} />
                     <span className="min-w-0 flex-1"><span className="block text-[16px] font-[580] leading-snug">{x.attributes?.name?.value ?? (x.attributes?.use?.value ? label(x.attributes.use.value) : 'Building')}</span>
-                      <span className="t-small ink3 block truncate">{x.street ?? '—'}{x.attributes?.floors?.value ? ` · ${x.attributes.floors.value} floors` : ''}</span></span>
+                      <span className="t-small ink3 block leading-snug">{x.street ?? '—'}{x.attributes?.floors?.value ? ` · ${x.attributes.floors.value} floors` : ''}</span></span>
                     <ChevronRight className="size-5 shrink-0 ink3" />
                   </button>
                 </li>
@@ -410,7 +410,7 @@ function FindingSheet({ b, area, onClose }: { b: Building | null; area: string |
             <Fact k="We saw">{[b.attributes?.use?.value ? label(b.attributes.use.value) : null, b.attributes?.floors?.value ? `${b.attributes.floors.value} floors` : null].filter(Boolean).join(' · ') || '—'}</Fact>
             <Fact k="Register (sample)">{b.match_status === 'no_record' ? 'Not in the register' : [reg?.record_use ? label(reg.record_use) : null, reg?.record_floors ? `${reg.record_floors} floors` : null].filter(Boolean).join(' · ') || '—'}</Fact>
           </dl>
-          {(b.reasons ?? []).length > 0 && <p className="t-small ink2 mt-3">{(b.reasons ?? []).join('; ')}</p>}
+          {(b.reasons ?? []).length > 0 && <p className="t-small ink2 mt-3">{(b.reasons ?? []).map(plainFinding).join('; ')}</p>}
           <div className="mt-4 grid gap-2">
             {order && <button className="btn btn-solid tap justify-center gc-press" onClick={() => { onClose(); go('workorders', String(order.id)) }}>Work order · {order.status_label}</button>}
             {area && <button className="btn btn-line tap justify-center gc-press" onClick={() => { onClose(); go('timeline', tlSection('building', area, b.id)) }}><History className="size-5" /> View timeline</button>}

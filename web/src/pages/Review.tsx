@@ -379,7 +379,7 @@ function FilterBar({ f, setF, facets, shown }: { f: Filters; setF: (f: Filters) 
   )
   const active = (Object.keys(ALL) as (keyof Filters)[]).some((k) => f[k] !== ALL[k])
   return (
-    <div className="mt-3 grid grid-cols-2 gap-1.5" role="group" aria-label="Filter the queue">
+    <div className="mt-3 grid grid-cols-1 gap-1.5" role="group" aria-label="Filter the queue">
       {sel('status', 'Status', 'Any status', opts(facets.status), (s) => reviewLabel(s))}
       {sel('priority', 'Priority', 'Any priority', opts(facets.priority, 'key'), (p) => `P${p}`)}
       <div className="col-span-2">{sel('street', 'Street', 'All streets', opts(facets.street))}</div>

@@ -80,6 +80,7 @@ ACTIONS = {
     ("POST", "/workorders/{wid}/visit"): ("workorder.visit", "work_order", "wid"),
     ("POST", "/workorders/{wid}/status"): ("workorder.status", "work_order", "wid"),
     ("PATCH", "/workorders/{wid}"): ("workorder.due", "work_order", "wid"),
+    ("POST", "/workorders/remind"): ("workorder.remind", None, None),           # D90: one row per order (audit.also)
     ("PUT", "/org/due-days"): ("settings.due_days", None, None),                 # D82: due days per work-order type
     ("PUT", "/org/escalation"): ("settings.escalation", None, None),            # D83: the escalation steps
     ("PUT", "/org/visit-proof"): ("settings.visit_proof", None, None),         # D84: the visit radius
@@ -158,6 +159,7 @@ VERB = {
     "setup.staff": "added staff",
     "setup.zone_add": "added a zone (city setup)",
     "settings.lang": "changed the app language",
+    "workorder.remind": "sent an overdue reminder about",
 }
 ACTION_LABEL = {
     "setup.outline_find": "Setup: outline looked up",
@@ -171,6 +173,7 @@ ACTION_LABEL = {
     "setup.staff": "Setup: staff added",
     "setup.zone_add": "Setup: zone added",
     "settings.lang": "Settings: language",
+    "workorder.remind": "Work order: reminder",
     "auth.login": "Sign-in", "auth.logout": "Sign-out", "auth.session_expired": "Session expired",
     "object.open": "Opened an object", "review.decide": "Review decision", "review.undo": "Review undo",
     "review.assign": "Review assignment", "report.download": "Report download", "analyse.preview": "Analyse: preview",
@@ -511,6 +514,25 @@ def is_test_request(scope, p=None):
     return False
 
 
+COPILOT_HEADER = b"x-gc-copilot"
+
+
+def copilot_mark(scope, p):
+    """D90: a request the assistant sent for this user (copilot_tools.Inner): its genuine signed header adds
+    {via: copilot, confirmed_by: <user name>} for an action the person confirmed; a forged or foreign one adds nothing"""
+    got = dict(scope.get("headers") or []).get(COPILOT_HEADER)
+    if not got or p is None or getattr(p, "id", None) is None:
+        return {}
+    try:
+        from .copilot_tools import verify_header
+        v = verify_header(scope["app"], got.decode("ascii"), p.id)
+    except Exception:                                            # noqa: BLE001
+        return {}
+    if not v:
+        return {}
+    return {"via": "copilot", **({"confirmed_by": p.username, "copilot_action": v["action"]} if v["confirmed"] else {})}
+
+
 # D74 / D75: the only rows a demo session writes: its start, and once (at most) the demo photo limit
 DEMO_LOGGED = ("auth.demo", "demo.photo_cap")
 
@@ -527,8 +549,9 @@ def build_events(scope, code):
         return out
     app = scope["app"]
     client = scope.get("client")
+    cp = copilot_mark(scope, p)
     for kw in st.get("audit_more") or []:
-        kw = dict(kw)
+        kw = {**dict(kw), **cp}
         out.append({"action": kw.pop("action"), "who": p, "result": kw.pop("result", None) or result_of(code),
                     "object_type": kw.pop("object_type", None), "object_id": kw.pop("object_id", None),
                     "area": kw.pop("area", None), "review_event_id": None,
@@ -567,6 +590,7 @@ def build_event(scope, code):
                 extra["street"] = st_q[0]
     if p is None and action != "auth.login":
         return None                                              # signed out (401): no person to trace
+    extra.update(copilot_mark(scope, p))                         # D90: "via copilot, confirmed by <user>"
     pp = scope.get("path_params") or {}
     area = extra.pop("area", None) or next((pp[k] for k in AREA_PARAMS if pp.get(k)), None)
     app = scope["app"]
@@ -750,6 +774,8 @@ def sentence(r):
     if a in ("settings.user_create", "settings.user_change") and d.get("target_user"):
         target = d["target_user"]
     s = f"{who} {verb}" + (f": {target}" if target else "") + d.get("_tail", "")
+    if d.get("via") == "copilot":                               # D90: an action asked of the assistant
+        s += f" — via copilot, confirmed by {d.get('confirmed_by') or who}" if d.get("confirmed_by") else " — via copilot"
     if res == "denied":
         s += " — refused"
     elif res == "failed":

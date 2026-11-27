@@ -12,7 +12,7 @@ import {
   bulkWo, createWo, dayText, deptColor, refreshWo, useWoForObject, useWoMap, useWoMeta, whenText,
   type BulkPreview, type TimelineEvent, type WoDetail, type WoObject, type WorkOrder,
 } from '@/api/workorders'
-import { cn, fmt, plural } from '@/lib/utils'
+import { cn, fmt, personLabel, plural } from '@/lib/utils'
 import { useUi } from '@/store/ui'
 import { GeoMini, type MiniLine, type MiniPoint, type MiniPolygon } from './GeoMini'
 import { tlSection, type DueState } from '@/api/deadlines'
@@ -109,7 +109,7 @@ export function WorkOrderSection({ area, type, id, kinds }: { area: string | nul
             : (
               <div className="flex flex-wrap items-center gap-3">
                 {can.create_workorders
-                  ? <button className="btn btn-sodium" onClick={() => setOpen(true)}><ClipboardPlus /> Create work order</button>
+                  ? <button className="btn btn-sodium" onClick={() => setOpen(true)} data-create-wo><ClipboardPlus /> Create work order</button>
                   : <p className="t-small ink3">No open work order.</p>}
                 {last && <span className="t-small ink3">Last: <button className="link" onClick={() => useUi.getState().go('workorders', String(last.id))}>{last.number}</button> ({last.status_label})</span>}
               </div>
@@ -215,7 +215,7 @@ export function BulkButton({ area, items, label }: { area: string | null; items:
   if (!can.create_workorders || offline || !area || !items.length) return null
   return (
     <>
-      <button className="btn btn-line" onClick={() => setOpen(true)} title="See a preview first: by department, and what is skipped">
+      <button className="btn btn-line" onClick={() => setOpen(true)} title="See a preview first: by department, and what is skipped" data-bulk-create>
         <ClipboardPlus /> Create work orders for {items.length === 1 ? 'this 1' : `these ${fmt.format(items.length)}`}
       </button>
       <AnimatePresence>{open && <BulkDialog area={area} items={items} label={label} onClose={() => setOpen(false)} />}</AnimatePresence>
@@ -298,7 +298,7 @@ export function BulkDialog({ area, items, label, onClose }: { area: string; item
               <label className="mt-4 flex flex-col gap-1"><span className="t-micro">Assign all to (optional)</span>
                 <select className={field} style={ring} value={assignee} onChange={(e) => setAssignee(e.target.value)} aria-label="Assign all to">
                   <option value="">{byWard ? 'Automatic: by ward' : 'Not yet: assign later'}</option>
-                  {(who.data?.users ?? []).map((u) => <option key={u.id} value={u.id}>{u.name}{u.title ? ` · ${u.title}` : ''}</option>)}
+                  {(who.data?.users ?? []).map((u) => <option key={u.id} value={u.id}>{personLabel(u)}</option>)}
                 </select>
                 <span className="t-small ink3">Only {oneDept.name} field staff are offered.</span></label>
             ) : <p className="t-small ink3 mt-4">These go to more than one department: assign them one by one after creating them.</p>)}

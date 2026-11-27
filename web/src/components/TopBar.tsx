@@ -23,7 +23,7 @@ export function TopBar() {
   const analyse = useUi((s) => s.analyse)
   const drive = useUi((s) => !!s.drive)
   return (
-    <header className="pointer-events-auto flex h-[58px] items-center gap-5 px-5">
+    <header className="pointer-events-auto flex h-[58px] items-center gap-3 px-5 min-[1500px]:gap-5">
       <div className="flex min-w-0 shrink-0 items-baseline gap-3">
         <span className="hidden min-[1500px]:inline" style={{ fontWeight: 700, fontStretch: '75%', letterSpacing: '0.16em', fontSize: 15.5 }}>GEO·CASCADIA</span>
         <AreaSwitcher />
@@ -45,7 +45,7 @@ export function TopBar() {
 /** D72: the account menu at the far right; with a side panel open it keeps its badge and drops the name (fits 1366 px) */
 function Account() {
   const panel = usePanel()
-  return <><TodayButton /><HelpButton /><NotificationBell /><AccountMenu compact={!!panel} className="-mr-2" /></>
+  return <><TodayButton /><HelpButton /><NotificationBell /><AccountMenu compact={!!panel} /></>
 }
 
 function AreaSwitcher() {

@@ -29,7 +29,7 @@ export function Panel() {
   return (
     <AnimatePresence>
       {kind && (
-        <motion.aside key="panel" initial={{ x: 24, opacity: 0 }} animate={{ x: 0, opacity: 1 }} exit={{ x: 24, opacity: 0 }}
+        <motion.aside key="panel" data-panel initial={{ x: 24, opacity: 0 }} animate={{ x: 0, opacity: 1 }} exit={{ x: 24, opacity: 0 }}
           transition={{ duration: 0.2, ease: [0.2, 0.7, 0.2, 1] }}
           // leaves the bottom strip free: Google's attribution must stay visible (§9.6)
           className="surface rule-l pointer-events-auto absolute right-0 top-0 z-30 flex flex-col" style={{ width: PANEL_W, bottom: 26 }}
@@ -117,7 +117,7 @@ function OverviewPanel() {
         <ul>
           {lines.map((l) => (
             <li key={l.street}><button onClick={() => selectStreet(l.street)} className="grid w-full cursor-pointer grid-cols-[1fr_auto] gap-3 px-5 py-2 text-left rule-t hover:bg-line">
-              <span className="min-w-0"><span className="block truncate">{l.street}</span><span className="t-small ink3">{l.text}</span></span>
+              <span className="min-w-0"><span className="block truncate" title={l.street}>{l.street}</span><span className="t-small ink3">{l.text}</span></span>
               <span className="t-data ink3 self-center">{fmt.format(l.buildings)} bldg</span>
             </button></li>
           ))}
@@ -277,7 +277,7 @@ function StreetListSheet({ street, tab, setTab, rows, onClose }: { street: strin
       className="surface pointer-events-auto fixed z-40 flex flex-col rounded-[var(--ns-r-panel,10px)] shadow-2xl"
       style={{ right: PANEL_W + 12, top: 72, bottom: 40, width: `min(720px, calc(100vw - ${PANEL_W + 100}px))`, boxShadow: '0 0 0 1px var(--ns-line-strong), 0 18px 48px rgb(0 0 0 / 0.35)' }}>
       <header className="flex items-start justify-between gap-3 px-5 pb-2 pt-4">
-        <div className="min-w-0"><div className="t-micro">Full list</div><h2 className="t-title mt-1 truncate">{street}</h2></div>
+        <div className="min-w-0"><div className="t-micro">Full list</div><h2 className="t-title mt-1 truncate" title={street}>{street}</h2></div>
         <button ref={close} className="btn btn-icon" onClick={onClose} aria-label="Close the full list (Esc)"><X /></button>
       </header>
       <div className="flex gap-1 px-5 pb-2" role="tablist" aria-label="Show">

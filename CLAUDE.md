@@ -169,6 +169,8 @@ Map data (D53, migration 008): `map_cities(city, name, box, box_source, osm_snap
 - D71: `/workorders` (list + counts), `/workorders/{id}` (+ `/plan`, `/photo`, `/assign`, `/visit`, `/status`, PATCH due
   date), `/workorders/bulk` (preview first), `/workorders/map`, `/workorders/notices` (+ `/draft`, `.pdf`, `.xlsx`);
   departments in `data/org/departments.json`; tables `work_orders`, `work_order_events` (migration 016)
+- D90: `/copilot/ask` (+ `/confirm`, `/cancel`, `/undo`, `/chats`, `/chats/{id}`, `/nudge`, `/nudge/dismiss`, `/status`) — the
+  assistant; its tools call the routes above as the user (backend/app/copilot*.py); `POST /workorders/remind` (preview first)
 
 ## 8. Worker (`worker/colab_worker.py`)
 A single Colab cell to paste **after** the owner's existing setup cells (S0 install package, S1a deps, S1b keys → gives `cfg`, `run_area`, `D`).

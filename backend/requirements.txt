@@ -21,3 +21,4 @@ pypdfium2>=4.0       # tests only: reads the report PDF back (tests/test_report.
 pyshp>=2.3           # extras: zipped Shapefile export of the report (pure Python)
 pyogrio>=0.7         # D76: the GeoPackage download (a wheel that bundles GDAL; no system install)
 bcrypt==4.2.1           # D69: password hashes (sign-in)
+boto3>=1.34         # D90: the assistant's Amazon Nova calls (Bedrock Converse); no model runs on the laptop

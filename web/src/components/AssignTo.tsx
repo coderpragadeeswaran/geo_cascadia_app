@@ -6,6 +6,7 @@ import { useState } from 'react'
 import { useCan } from '@/api/auth'
 import { api, ApiError } from '@/api/client'
 import type { ReviewRow } from '@/api/types'
+import { personLabel } from '@/lib/utils'
 
 export function AssignTo({ row }: { row: ReviewRow }) {
   const can = useCan()
@@ -35,7 +36,7 @@ export function AssignTo({ row }: { row: ReviewRow }) {
           className="h-9 min-w-0 flex-1 rounded-[var(--ns-r-control)] bg-transparent px-2.5 outline-none" style={{ boxShadow: 'inset 0 0 0 1px var(--ns-line-strong)' }}>
           <option value="">Not assigned</option>
           {row.assigned_to && !users.some((u) => u.id === row.assigned_to!.id) && <option value={row.assigned_to.id}>{row.assigned_to.name}</option>}
-          {users.map((u) => <option key={u.id} value={u.id}>{u.name}{u.title ? ` · ${u.title}` : ''}</option>)}
+          {users.map((u) => <option key={u.id} value={u.id}>{personLabel(u)}</option>)}
         </select>
         {busy && <Loader2 className="size-4 animate-spin ink3" />}
       </div>
