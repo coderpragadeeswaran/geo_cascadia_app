@@ -3059,3 +3059,4 @@ Details, numbers, limits and files: explainer 08, D84 entry.
 - No finding number changed. `pipeline/` and `worker/` unchanged. Migration 026 (test DB).
 
 Details, numbers, limits and files: explainer 08, D85 entry.
+- **Tidy (migration 027, test DB):** the click-through leftovers became a sample — WO-N-0001 owner disputed with a photo, WO-N-0032 owner confirmed, WO-N-0006 / 0010 back to normal with their original priority; audit rows untouched. "Ask again" and the owner page's photo fallback checked; `east.zonal` and `central.field1` sign in.
