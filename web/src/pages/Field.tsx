@@ -11,7 +11,12 @@
  *   4 Add (optional) — a note and the person's own photo from the phone camera (made small on the phone).
  *   5 Confirm — what will be sent, then Send; then the result: on site / off site, or "Waiting to send" when the network
  *     dropped (kept on the phone and sent again automatically, lib/visitQueue.ts).
- *  Review items assigned by the zonal office are listed below the jobs, with Yes / No / Not sure. */
+ *  Review items assigned by the zonal office are listed below the jobs, with Yes / No / Not sure.
+ *
+ *  D84 (components/FieldHelper.tsx): My jobs opens with "Today" — the jobs in an efficient order (nearest-neighbour +
+ *  2-opt from the phone, else the zone office / centre of the wards), a small plan with numbered stops and "Start
+ *  route". A BUILDING job is the Field helper's step-by-step visit with proof of visit (GPS gate, live camera only, the
+ *  local photo check); poles, streetlights and dark stretches keep the steps above, with the live camera too. */
 import { useQueryClient } from '@tanstack/react-query'
 import {
   ArrowLeft, ArrowRight, Building2, Camera, Check, ChevronRight, CloudUpload, HelpCircle, Home, Lightbulb,
@@ -36,18 +41,19 @@ import { QuestionBlock } from '@/components/ReviewAsk'
 import { WoPlanMini } from '@/components/WorkOrder'
 import { logOpen } from '@/lib/audit'
 import { reviewLabel, useLabel } from '@/lib/labels'
-import { resizePhoto, type ResizedPhoto } from '@/lib/photoResize'
+import type { ResizedPhoto } from '@/lib/photoResize'
 import { patchReviewCaches, saveDecision, undoDecision, type Decision } from '@/lib/review'
 import { reviewQuestions } from '@/lib/reviewQuestions'
 import { submitVisit, useVisitQueue } from '@/lib/useVisitQueue'
 import { newClientId, type QueuedVisit } from '@/lib/visitQueue'
-import { chipOf, distText, metres, sortJobs, type ChipTone, type Gps, type Sort } from '@/lib/fieldJobs'
+import { chipOf, distText, metres, type ChipTone } from '@/lib/fieldJobs'
+import { BuildingVisit, LiveCamera, ProofLine, TodayRoute, useTodayRoute } from '@/components/FieldHelper'
 import { cn, plural } from '@/lib/utils'
 import { useUi } from '@/store/ui'
 import { Clip } from '@/components/ui/clip'
 
 const ANSWER: Record<string, string> = { approved: 'Yes', rejected: 'No', appealed: 'Not sure' }
-const SORT_KEY = 'gc.fieldSort'
+type Gps = { lat: number; lon: number; accuracy: number | null }
 type Loc = { state: 'idle' | 'asking' } | { state: 'ok'; gps: Gps } | { state: 'off'; why: string }
 
 function title(r: ReviewRow) {
@@ -95,7 +101,7 @@ export default function Field() {
       </header>
       {queue.waiting > 0 && <WaitingStrip n={queue.waiting} onSend={queue.flush} />}
       <main className="mx-auto w-full max-w-[680px] px-4 pb-32 pt-4 sm:px-6">
-        {openWo != null ? <Job id={openWo} onBack={() => setOpenWo(null)} queued={queue.items.find((v) => v.woId === openWo) ?? null} />
+        {openWo != null ? <Job key={openWo} id={openWo} onBack={() => setOpenWo(null)} queued={queue.items.find((v) => v.woId === openWo) ?? null} />
           : open != null ? <ReviewItem id={open} onBack={() => setOpen(null)} />
             : <HomeList onWo={setOpenWo} onItem={setOpen} queue={queue.items} onDrop={queue.drop} />}
       </main>
@@ -138,14 +144,16 @@ function HomeList({ onWo, onItem, queue, onDrop }: { onWo: (id: number) => void;
   const me = useMe().data?.user
   const wos = useWoList({ page_size: 200 })
   const { data: rows, isPending, isError, refetch } = useReviewRows(null)
-  const [sort, setSortState] = useState<Sort>(() => { try { return localStorage.getItem(SORT_KEY) === 'nearest' ? 'nearest' : 'oldest' } catch { return 'oldest' } })
   const [loc, setLoc] = useState<Loc>({ state: 'idle' })
-  const setSort = (s: Sort) => { setSortState(s); try { localStorage.setItem(SORT_KEY, s) } catch { /* private mode */ } }
-  useEffect(() => { if (sort === 'nearest' && loc.state === 'idle') { setLoc({ state: 'asking' }); askLocation().then(setLoc) } }, [sort, loc.state])
+  useEffect(() => { if (loc.state === 'idle') { setLoc({ state: 'asking' }); askLocation().then(setLoc) } }, [loc.state])
   const you = loc.state === 'ok' ? loc.gps : null
   const byWo = new Map(queue.map((q) => [q.woId, q]))
   const all = wos.data?.rows ?? []
-  const todo = sortJobs(all.filter((w) => w.status === 'assigned'), sort, you)
+  const open = all.filter((w) => w.status === 'assigned')
+  // D84: today's route — the jobs to visit (not waiting on the phone) in an efficient order
+  const route = useTodayRoute(open.filter((w) => !byWo.has(w.id)), you, loc.state === 'off')
+  const routed = new Set(route.order.map((w) => w.id))
+  const todo = [...route.order, ...open.filter((w) => !routed.has(w.id))]
   const done = all.filter((w) => w.status !== 'assigned')
   const toVisit = todo.filter((w) => !byWo.has(w.id)).length
   const waitingQ = rows?.filter((r) => r.status === 'pending').length ?? 0
@@ -163,18 +171,12 @@ function HomeList({ onWo, onItem, queue, onDrop }: { onWo: (id: number) => void;
           <button className="btn tap-icon" aria-label="Remove this answer from the phone" onClick={() => onDrop(q.key)}><Trash2 className="size-5" /></button>
         </div>
       ))}
-      {todo.length > 1 && (
-        <div className="mt-4 grid grid-cols-2 gap-1 rounded-[var(--ns-r-control)] p-1" style={{ background: 'var(--ns-bg1)' }} role="radiogroup" aria-label="Order">
-          {([['nearest', 'Nearest', LocateFixed], ['oldest', 'Oldest', Clock]] as const).map(([k, label, Icon]) => (
-            <button key={k} role="radio" aria-checked={sort === k} onClick={() => setSort(k)}
-              className={cn('btn tap-md justify-center', sort === k ? 'btn-solid' : '')}><Icon className="size-5" /> {label}</button>
-          ))}
-        </div>
-      )}
-      {sort === 'nearest' && loc.state === 'asking' && <p className="t-small ink2 mt-2">Finding where you are…</p>}
-      {sort === 'nearest' && loc.state === 'off' && <p className="t-small ink2 mt-2">{loc.why} Showing the oldest first.</p>}
-      <ul className="mt-3 space-y-3" aria-label="Jobs to visit" data-field-jobs>
-        {todo.map((w, i) => <li key={w.id} data-field-job={i === 0 ? '' : undefined}><JobCard w={w} chip={chipOf(w, byWo.get(w.id))} dist={you ? metres(you, w) : null} onOpen={() => onWo(w.id)} /></li>)}
+      {wos.isPending && <div className="mt-4 space-y-3" aria-hidden><Skel className="h-[300px]" /><Skel className="h-[96px]" /><Skel className="h-[96px]" /></div>}
+      {loc.state === 'asking' && route.order.length > 1 && <p className="t-small ink2 mt-2">Finding where you are…</p>}
+      {loc.state === 'off' && route.order.length > 1 && <p className="t-small ink2 mt-2">{loc.why}</p>}
+      <TodayRoute order={route.order} metresTotal={route.metres} from={route.from} fromLabel={route.fromLabel} onOpen={onWo} />
+      <ul className="gc-stagger mt-3 space-y-3" aria-label="Jobs to visit" data-field-jobs>
+        {todo.map((w, i) => <li key={w.id} data-field-job={i === 0 ? '' : undefined}><JobCard w={w} n={routed.has(w.id) ? i + 1 : undefined} chip={chipOf(w, byWo.get(w.id))} dist={you ? metres(you, w) : null} onOpen={() => onWo(w.id)} /></li>)}
       </ul>
       {wos.data && !todo.length && (
         <div className="sheet mt-4 flex items-center gap-3 px-4 py-5"><Check className="size-6 shrink-0" style={{ color: 'var(--ns-discrepancy)' }} />
@@ -209,12 +211,14 @@ function HomeList({ onWo, onItem, queue, onDrop }: { onWo: (id: number) => void;
   )
 }
 
-function JobCard({ w, chip, dist, onOpen, quiet }: { w: WorkOrder; chip: Chip; dist?: number | null; onOpen: () => void; quiet?: boolean }) {
+function JobCard({ w, chip, dist, onOpen, quiet, n }: { w: WorkOrder; chip: Chip; dist?: number | null; onOpen: () => void; quiet?: boolean; n?: number }) {
   return (
-    <button onClick={onOpen} className={cn('sheet flex w-full cursor-pointer items-center gap-3.5 px-4 text-left hover:bg-line', quiet ? 'min-h-[68px] py-3' : 'min-h-[96px] py-4')}
+    <button onClick={onOpen} className={cn('sheet gc-press flex w-full cursor-pointer items-center gap-3.5 px-4 text-left hover:bg-line', quiet ? 'min-h-[68px] py-3' : 'min-h-[96px] py-4')}
       style={{ boxShadow: `inset 4px 0 0 ${deptColor(w.department)}` }} data-job-card data-job={w.id}>
-      <span className={cn('flex shrink-0 items-center justify-center rounded-full', quiet ? 'size-10' : 'size-12')} style={{ background: 'var(--ns-bg2)' }}>
+      <span className={cn('relative flex shrink-0 items-center justify-center rounded-full', quiet ? 'size-10' : 'size-12')} style={{ background: 'var(--ns-bg2)' }}>
         <ObjIcon w={w} className={quiet ? 'size-5' : 'size-6'} />
+        {n != null && <span className="t-data absolute -left-1.5 -top-1.5 flex size-6 items-center justify-center rounded-full text-[13px] font-[700]"
+          style={{ background: 'var(--ns-sodium)', color: 'var(--ns-bg0)' }} aria-label={`Stop ${n}`}>{n}</span>}
       </span>
       <span className="min-w-0 flex-1">
         <span className={cn('block leading-snug', quiet ? 'text-[16px] ink2' : 'text-[18px] font-[580]')}>{w.street ?? 'This place'}</span>
@@ -223,7 +227,8 @@ function JobCard({ w, chip, dist, onOpen, quiet }: { w: WorkOrder; chip: Chip; d
           <StatusChip c={chip} />
           {dist != null && <span className="t-small ink2 inline-flex items-center gap-1"><Navigation className="size-3.5" />{distText(dist)}</span>}
           {!quiet && chip.tone !== 'wait' && <span className="t-small ink3">due {dayText(w.due_date)}</span>}
-          {quiet && w.onsite_label && <span className="t-small ink3">{w.onsite_label}</span>}
+          {quiet && (w.proof?.status === 'verified' || w.proof?.review === 'approved') && <span className="t-small" style={{ color: 'var(--ns-discrepancy)' }}>Verified ✓</span>}
+          {quiet && !w.proof && w.onsite_label && <span className="t-small ink3">{w.onsite_label}</span>}
         </span>
       </span>
       <ChevronRight className="size-6 shrink-0 ink3" />
@@ -238,11 +243,15 @@ function Job({ id, onBack, queued }: { id: number; onBack: () => void; queued: Q
   // "Waiting to send" result screen instead)
   const [waitingAtOpen] = useState(() => queued?.state === 'waiting')
   const w = q.data
+  // D84: once the Field helper is open it stays open (its own Sent screen follows the photo check after Send)
+  const [helper, setHelper] = useState(false)
+  useEffect(() => { if (w && w.next.includes('visit') && w.object_type === 'building') setHelper(true) }, [w])
   if (!w) return (
     <div><BackButton onClick={onBack} />
       <p className="t-body ink2 mt-4">{q.isError ? 'Couldn’t open this job. Go back and try again.' : 'Loading…'}</p></div>
   )
   if (waitingAtOpen && queued?.state === 'waiting') return <Waiting w={w} onBack={onBack} />
+  if (helper || (w.next.includes('visit') && w.object_type === 'building')) return <BuildingVisit w={w} onBack={onBack} />   // D84
   return w.next.includes('visit') ? <Steps w={w} onBack={onBack} /> : <Recorded w={w} onBack={onBack} />
 }
 
@@ -268,7 +277,8 @@ function Steps({ w, onBack }: { w: WoDetail; onBack: () => void }) {
   const [loc, setLoc] = useState<Loc>({ state: 'idle' })
   const [photo, setPhoto] = useState<ResizedPhoto | null>(null)
   const [preview, setPreview] = useState<string | null>(null)
-  const [photoBusy, setPhotoBusy] = useState(false)
+  const photoBusy = false                             // D84: the camera makes the photo small itself
+  const [camera, setCamera] = useState(false)
   const [note, setNote] = useState('')
   const [busy, setBusy] = useState(false)
   const [msg, setMsg] = useState<string | null>(null)
@@ -282,15 +292,10 @@ function Steps({ w, onBack }: { w: WoDetail; onBack: () => void }) {
     setStep(2)
     setLoc(await askLocation())                          // asked when answering: the server decides on site / off site
   }
-  const pick = async (f: File | null) => {
+  const shot = (r: ResizedPhoto) => {                     // D84: from the in-app camera (no gallery)
     setMsg(null)
-    if (!f) return
-    setPhotoBusy(true)
-    try {
-      const r = await resizePhoto(f)
-      if (preview) URL.revokeObjectURL(preview)
-      setPhoto(r); setPreview(URL.createObjectURL(r.blob))
-    } catch (e) { setMsg(e instanceof Error ? e.message : 'The photo couldn’t be used. Take it again.') } finally { setPhotoBusy(false) }
+    if (preview) URL.revokeObjectURL(preview)
+    setPhoto(r); setPreview(URL.createObjectURL(r.blob)); setCamera(false)
   }
   const dropPhoto = () => { if (preview) URL.revokeObjectURL(preview); setPhoto(null); setPreview(null) }
   const send = async () => {
@@ -321,7 +326,8 @@ function Steps({ w, onBack }: { w: WoDetail; onBack: () => void }) {
       <div className="mt-4">
         {step === 0 && <><Look w={w} /><History w={w} /></>}
         {step === 1 && <AnswerStep w={w} result={result} onAnswer={answer} />}
-        {step === 2 && <AddStep photo={photo} preview={preview} busy={photoBusy} pick={pick} drop={dropPhoto} note={note} setNote={setNote} />}
+        {step === 2 && <AddStep photo={photo} preview={preview} busy={photoBusy} open={() => setCamera(true)} drop={dropPhoto} note={note} setNote={setNote} />}
+        {camera && <LiveCamera onShot={shot} onClose={() => setCamera(false)} />}
         {step === 3 && <ConfirmStep w={w} result={result} loc={loc} preview={preview} note={note} go={setStep} />}
       </div>
       {msg && <p role="alert" className="t-body mt-4" style={{ color: 'var(--ns-no-record)' }}>{msg}</p>}
@@ -386,27 +392,23 @@ function AnswerStep({ w, result, onAnswer }: { w: WoDetail; result: WoResult | n
 }
 
 /** 4 · optional: a note and the person's own photo */
-function AddStep({ photo, preview, busy, pick, drop, note, setNote }: { photo: ResizedPhoto | null; preview: string | null; busy: boolean
-  pick: (f: File | null) => void; drop: () => void; note: string; setNote: (s: string) => void }) {
-  const input = (
-    <input type="file" accept="image/*" capture="environment" className="sr-only" aria-label="Take a photo"
-      onChange={(e) => { pick(e.target.files?.[0] ?? null); e.target.value = '' }} />
-  )
+function AddStep({ photo, preview, busy, open, drop, note, setNote }: { photo: ResizedPhoto | null; preview: string | null; busy: boolean
+  open: () => void; drop: () => void; note: string; setNote: (s: string) => void }) {
   return (
     <>
       <p className="t-body ink2">Both are optional.</p>
       {!photo ? (
-        <label className="mt-3 flex h-[168px] w-full cursor-pointer flex-col items-center justify-center gap-2.5 rounded-[var(--ns-r-sheet)] text-[18px] font-[560]"
+        <button onClick={open} className="mt-3 flex h-[168px] w-full cursor-pointer flex-col items-center justify-center gap-2.5 rounded-[var(--ns-r-sheet)] text-[18px] font-[560] gc-press"
           style={{ background: 'var(--ns-sodium-soft)', boxShadow: 'inset 0 0 0 2px var(--ns-sodium)' }} data-camera>
           <span className="flex size-16 items-center justify-center rounded-full" style={{ background: 'var(--ns-sodium)', color: 'var(--ns-bg0)' }}>
             {busy ? <Loader2 className="size-8 animate-spin" /> : <Camera className="size-8" />}</span>
-          {busy ? 'Preparing the photo…' : 'Take a photo'}{input}
-        </label>
+          {busy ? 'Preparing the photo…' : 'Take a photo'}
+        </button>
       ) : (
         <>
           {preview && <img src={preview} alt="Your photo" className="mt-3 max-h-[42vh] w-full rounded-[var(--ns-r-sheet)] object-contain" style={{ background: 'var(--ns-bg1)' }} />}
           <div className="mt-3 grid grid-cols-2 gap-3">
-            <label className="btn btn-line tap cursor-pointer justify-center"><RotateCcw className="size-5" /> Retake{input}</label>
+            <button className="btn btn-line tap cursor-pointer justify-center" onClick={open}><RotateCcw className="size-5" /> Retake</button>
             <button className="btn btn-line tap justify-center" onClick={drop}><Trash2 className="size-5" /> Remove</button>
           </div>
         </>
@@ -486,6 +488,12 @@ function Waiting({ w, onBack }: { w: WoDetail; onBack: () => void }) {
 
 /** a job already answered: what was sent */
 function Recorded({ w, onBack }: { w: WoDetail; onBack: () => void }) {
+  const qc = useQueryClient()
+  useEffect(() => {                                   // D84: the photo check's result, while it runs
+    if (w.proof?.status !== 'checking') return
+    const t = setInterval(() => qc.invalidateQueries({ queryKey: ['wo', 'one', w.id] }), 5000)
+    return () => clearInterval(t)
+  }, [w.proof?.status, w.id, qc])
   return (
     <div>
       <BackButton onClick={onBack} />
@@ -496,7 +504,7 @@ function Recorded({ w, onBack }: { w: WoDetail; onBack: () => void }) {
           <>
             <p className="text-[18px]">Your answer: <b className="font-[640]">{answerLabel(w.field_result)}</b></p>
             {w.field_details_text && <p className="t-body ink2 mt-1">{w.field_details_text}</p>}
-            <OnsiteLine w={w} />
+            {w.proof ? <ProofLine p={w.proof} /> : <OnsiteLine w={w} />}
             <p className="t-small ink3 mt-1">{whenText(w.visited_at)}</p>
           </>
         ) : <p className="text-[18px]">{w.status_label}</p>}

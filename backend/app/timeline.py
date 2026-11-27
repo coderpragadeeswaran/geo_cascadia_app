@@ -11,6 +11,7 @@ Who sees what (enforced here and in auth.POLICY): Head office any object of its 
 Field only the objects of the work orders assigned to it, as a minimal view (its own orders' steps; no review
 decisions, no register details). No owner names anywhere (the synthetic register's owner fields are never read).
 """
+import re
 from datetime import datetime, timezone
 from typing import Optional
 
@@ -35,7 +36,10 @@ REVIEW = {"approve": ("Confirmed in review", "check"), "reject": ("Rejected in r
 FIELD_REVIEW = {"approve": "Field answer: Yes", "reject": "Field answer: No", "appeal": "Field answer: Not sure"}
 WO_ICON = {"created": "clipboard", "sent_to_zone": "send", "assigned": "user", "unassigned": "user", "due_changed": "calendar",
            "escalated": "alarm", "visited": "camera", "notice_drafted": "file", "fixed": "wrench", "closed": "done",
-           "no_issue": "done"}
+           "no_issue": "done", "photo_checked": "scan", "photo_approved": "check", "sent_back": "undo"}
+# D84 (Fix 3): one quiet line, never a stamp
+REGISTER_NOTE = "sample data (no real register provided)"
+VERDICT = {"verified": "Verified ✓", "unsure": "Unsure", "mismatch": "Doesn't match"}
 ANSWER = {"confirmed": "Yes, it's there", "not_found": "Not there", "unsure": "Not sure", "different": "Different"}
 
 
@@ -104,7 +108,7 @@ def _ai_events(b, kind, rec):
                     "tone": "no_record" if ms == "no_record" else "discrepancy" if ms == "discrepancy" else None,
                     "details": [x for x in [{"k": "Record", "v": reg.get("property_id")} if reg.get("property_id") else None,
                                             {"k": "Record says", "v": f"{rs} · {rf}"} if reg.get("property_id") else None,
-                                            {"k": "Register", "v": "synthetic (demo)"}] if x]})
+                                            {"k": "Register", "v": REGISTER_NOTE}] if x]})
     elif kind == "asset":
         reg = rec.get("register") or {}
         out.append({"cat": "ai", "icon": "scan", "who": "Street View analysis", "at": at,
@@ -115,7 +119,7 @@ def _ai_events(b, kind, rec):
                     "title": ASSET_REG.get(reg.get("status"), "Compared with the asset register"),
                     "tone": "no_record" if reg.get("status") == "unrecorded_asset" else None,
                     "details": [x for x in [{"k": "Register entry", "v": reg.get("asset_no")} if reg.get("asset_no") else None,
-                                            {"k": "Register", "v": "synthetic (demo)"}] if x]})
+                                            {"k": "Register", "v": REGISTER_NOTE}] if x]})
     else:
         out.append({"cat": "ai", "icon": "scan", "who": "Street View analysis", "at": at,
                     "title": f"Possible dark stretch: {rec.get('length_m')} m with no streetlight seen",
@@ -141,7 +145,7 @@ def _review_events(c, b, rec):
         title, icon = REVIEW.get(r["action"], (r["action"], "check"))
         if field and r["action"] in FIELD_REVIEW:
             title = FIELD_REVIEW[r["action"]]
-        out.append({"cat": "field" if field else "office", "icon": "camera" if field else icon, "who": r["reviewer"] or "—",
+        out.append({"cat": "field" if field else "office", "icon": "camera" if field else icon, "who": re.sub(r"\s*\(demo\)\s*$", "", r["reviewer"] or "") or "—",
                     "at": r["created_at"], "title": title,
                     "details": [x for x in [{"k": "Note", "v": r["note"]} if r["note"] else None,
                                             {"k": "Photo", "v": "attached"} if r["has_photo"] else None] if x]})
@@ -152,7 +156,7 @@ def _wo_events(c, kind, area, oid, field_user=None):
     from .workorders import EVENT_WORDS, STATUS_LABEL
     q = """select w.id, w.number, w.title, w.status, w.due_date, w.closed_at, w.field_note, w.field_result,
                   w.field_photo is not null as has_photo, w.onsite, w.onsite_m, w.notice_no, w.notice_date, w.objection_due,
-                  w.department, w.assigned_to
+                  w.department, w.assigned_to, w.demo_set, w.weak_gps
            from work_orders w where w.area_slug = %s and w.object_type = %s and w.object_id = %s and not w.is_test"""
     args = [area, kind, oid]
     if field_user is not None:
@@ -176,6 +180,9 @@ def _wo_events(c, kind, area, oid, field_user=None):
         if a == "created":
             title = f"Work order {w['number']} created"
             det = [{"k": "What", "v": w["title"]}] + ([{"k": "Due", "v": f"{d['due_date']}"}] if d.get("due_date") else [])
+            if w.get("demo_set"):                              # D84: the scorecard orders (no street analysis there)
+                from .workorders import SAMPLE_NOTE
+                det.append({"k": "Source", "v": SAMPLE_NOTE})
         elif a == "sent_to_zone" and d.get("zone"):
             title = f"Sent to {d['zone']} zone · {w['number']}"
         elif a == "assigned" and d.get("assigned_to_id"):
@@ -185,7 +192,7 @@ def _wo_events(c, kind, area, oid, field_user=None):
         elif a == "due_changed":
             title = f"Due date changed · {w['number']}"
             det = [{"k": "From", "v": d.get("from")}, {"k": "To", "v": d.get("due")}] + (
-                [{"k": "Note", "v": "set for the demo (backfilled)"}] if d.get("backfill") else [])
+                [{"k": "Note", "v": "sample due date (backfilled)"}] if d.get("backfill") else [])
         elif a == "escalated":
             title = f"{'Reminder' if d.get('step') == 1 else 'Escalated'} to {d.get('to_whom', '—')} · {d.get('days_late')} days late"
             det = [{"k": "Order", "v": w["number"]}, {"k": "Rule", "v": "1+ days late: field officer · 3+: zonal office · 7+: Head office"}]
@@ -195,13 +202,29 @@ def _wo_events(c, kind, area, oid, field_user=None):
                                {"k": "Where", "v": ("on site" + (f" ({d['onsite_m']} m)" if d.get("onsite_m") is not None else ""))
                                 if d.get("onsite") else "off site" + (f" ({d['onsite_m']} m away)" if d.get("onsite_m") is not None else "")}
                                if "onsite" in d else None,
-                               {"k": "Note", "v": w["field_note"]} if w["field_note"] and d.get("has_note", True) else None] if x]
+                               {"k": "Note", "v": w["field_note"]} if w["field_note"] and d.get("has_note", True) else None,
+                               # D84: the Field helper's answers and the GPS distance to the building's front
+                               {"k": "Floors", "v": str(d["floors"])} if d.get("floors") else None,
+                               {"k": "Use", "v": str(d["use"]).capitalize()} if d.get("use") else None,
+                               {"k": "GPS", "v": f"{d['front_m']} m from the front" + (" · weak GPS" if d.get("weak_gps") else "")}
+                               if d.get("proof") else None] if x]
+        elif a == "photo_checked":
+            title = f"Photo check: {VERDICT.get(d.get('verdict'), 'done')}"
+            det = [x for x in [{"k": "Order", "v": w["number"]}, {"k": "Why", "v": d.get("reason")},
+                               {"k": "How", "v": "compared on this computer with the street photo (no cloud AI)"}] if x.get("v")]
+        elif a == "photo_approved":
+            title = f"Visit approved after a photo check · {w['number']}"
+            det = [{"k": "Note", "v": d.get("note")}] if d.get("note") else []
+        elif a == "sent_back":
+            title = f"Sent back: visit again · {w['number']}"
+            det = [{"k": "Note", "v": d.get("note")}] if d.get("note") else []
         elif a == "notice_drafted" and d.get("notice_no"):
             det = [{"k": "Notice", "v": d["notice_no"]}, {"k": "Objection by", "v": d.get("objection_due")}]
-        cat = "field" if a == "visited" else "office"
+        cat = "field" if a == "visited" else "ai" if a == "photo_checked" else "office"
         item = {"cat": cat, "icon": WO_ICON.get(a, "clipboard"), "who": e["user_name"] or "system", "at": e["at"],
                 "title": title, "details": [x for x in det if x.get("v")], "link": {"kind": "work_order", "id": w["id"]},
-                "tone": "no_record" if a == "escalated" else None}
+                "tone": "no_record" if a == "escalated" or (a == "photo_checked" and d.get("verdict") in ("unsure", "mismatch"))
+                else None}
         if a == "visited" and w["has_photo"]:
             item["photo"] = {"work_order_id": w["id"]}
         out.append(item)

@@ -6,7 +6,7 @@ import { api } from './client'
 
 export interface DemoPhoto { url: string | null; capped: 'session' | 'day' | null; text?: string }
 export interface DemoPhotoView { pano_id: string; heading: number; pitch?: number | null; fov?: number | null }
-export const DEMO_CAP_TEXT = 'Demo photo limit reached — sign in for full access.'
+export const DEMO_CAP_TEXT = 'Photo limit reached — sign in for full access.'
 
 const body = (v: DemoPhotoView, size: string) =>
   ({ pano_id: v.pano_id, heading: Math.round(v.heading * 10) / 10, pitch: Math.round((v.pitch ?? 0) * 10) / 10, fov: Math.round((v.fov ?? 90) * 10) / 10, size })

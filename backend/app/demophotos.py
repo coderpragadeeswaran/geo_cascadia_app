@@ -26,7 +26,7 @@ DEMO_PHOTOS_PER_DAY = 300
 IST = timezone(timedelta(hours=5, minutes=30))
 SIZES = ("640x640", "640x400")
 LOCK_KEY = 707501                       # pg_advisory_xact_lock: the day's count is exact under parallel requests
-CAP_TEXT = "Demo photo limit reached — sign in for full access."
+CAP_TEXT = "Photo limit reached — sign in for full access."
 
 router = APIRouter(tags=["demo"])
 

@@ -124,7 +124,7 @@ export function GisConnect() {
                   <span className="t-small ink2">{areaName ? `${areaName}: the same layers in one .gpkg file.` : 'Choose an area on the map first.'}</span>
                 </div>
               </section>
-              <p className="t-small ink3 md:col-span-2">Read only: an OGC API – Features service (also works with GDAL). Registers are synthetic demo data. Every GIS read and download is in the audit log. Map data © OpenStreetMap contributors; findings derived from Google Street View (no photo is shared).</p>
+              <p className="t-small ink3 md:col-span-2">Read only: an OGC API – Features service (also works with GDAL). Register: sample data (no real register provided). Every GIS read and download is in the audit log. Map data © OpenStreetMap contributors; findings derived from Google Street View (no photo is shared).</p>
             </div>
           </motion.div>
         )}

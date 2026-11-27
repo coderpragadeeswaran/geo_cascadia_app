@@ -14,7 +14,7 @@ export interface DueState {
 }
 
 export interface Notice {
-  id: number; kind: 'assigned' | 'due_soon' | 'overdue' | 'escalated' | 'verified'; title: string; body: string | null
+  id: number; kind: 'assigned' | 'due_soon' | 'overdue' | 'escalated' | 'verified' | 'photo_check' | 'sent_back'; title: string; body: string | null
   at: string; read: boolean; work_order_id: number | null; number: string | null; due: DueState | null
 }
 export interface Notices { unread: number; items: Notice[] }

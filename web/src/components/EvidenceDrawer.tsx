@@ -63,7 +63,6 @@ const Loading = () => <div className="space-y-2 p-5" role="status"><p className=
 /** the area's records are loaded but this item is not among them (another area is open, or it was re-analysed) */
 const Gone = () => <p className="t-small ink2 p-5">This item is not in the loaded results for this area. It may belong to another area, or the area was analysed again. Close this panel and pick it on the map.</p>
 const Body = ({ children }: { children: React.ReactNode }) => <div className="min-h-0 flex-1 overflow-y-auto px-5 pb-6">{children}</div>
-const Synthetic = () => <span className="tag">synthetic register (demo)</span>
 const Row = ({ k, children }: { k: string; children: React.ReactNode }) => (
   <div className="grid grid-cols-[96px_1fr] items-baseline gap-3 rule-t py-2"><span className="t-small ink3">{k}</span><span>{children}</span></div>
 )
@@ -102,7 +101,7 @@ function registerSummary(b: Building) {
   const d = (b.discrepancies ?? []).filter((x) => x !== 'missing_record').map(diffLabel)
   const r = b.match_status === 'matched' ? 'it matches the record.' : b.match_status === 'no_record' ? 'there is no record for it.'
     : `the record differs${d.length ? `: ${d.join(', ')}` : ''}.`
-  return `We compared this building with the property register (made-up demo data: it copies what the photos show, except a few planted mistakes; paired by location): ${r}`
+  return `We compared this building with the property register (paired by location): ${r}`
 }
 /** "Listed as a shop or business with 2 floors." Fields the register leaves empty are said to be not recorded (D42). */
 function registerLine(reg: NonNullable<Building['register']>) {
@@ -205,7 +204,7 @@ function BuildingBody({ b }: { b: Building }) {
             <Fact k="Where it stands"><PositionMini b={b} /></Fact>
           </HowWeKnow>
         </Section>
-        <Section title="What the register says" right={<Synthetic />}>
+        <Section title="What the register says">
           {reg?.property_id ? (
             <p className="t-body">{registerLine(reg)}</p>
           ) : <p className="t-body">No record for this building.</p>}
@@ -218,7 +217,7 @@ function BuildingBody({ b }: { b: Building }) {
             <Fact k="Record says">{reg?.record_use?.replace(/_/g, ' ') ?? 'use not recorded (not compared)'} · {reg?.record_floors != null ? plural(reg.record_floors, 'floor') : 'floors not recorded (not compared)'} · {reg?.record_area_m2 != null ? `${fmt.format(Math.round(reg.record_area_m2))} m²` : '—'}</Fact>
             <Fact k="Record's map pin">{reg?.record_dist_m != null ? `${fmt1.format(reg.record_dist_m)} m from the building outline` : '—'}</Fact>
             <Fact k="Result">{matchLabel(b.match_status, true, !!b.attributes?.use?.value)}{b.discrepancies?.length ? `: ${b.discrepancies.map(diffLabel).join(', ')}` : ''}</Fact>
-            <Fact k="Register" hint={reg?.source ?? 'SYNTHETIC'}>{reg?.source === 'IMPORTED' ? 'An imported property register' : 'Made-up demo data: it copies what the photos show, except a few planted mistakes (no open property records were available)'}</Fact>
+            <Fact k="Register" hint={reg?.source ?? 'SYNTHETIC'}>{reg?.source === 'IMPORTED' ? 'An imported property register' : 'Sample data (no real register provided)'}</Fact>
           </HowWeKnow>
         </Section>
         <WorkOrderSection area={area} type="building" id={b.id} kinds={woKinds(b)} />
@@ -262,10 +261,10 @@ function AssetBody({ a }: { a: Asset }) {
             <Fact k="ID"><span className="t-data">{a.id}</span></Fact>
           </HowWeKnow>
         </Section>
-        <Section title="What the register says" right={<Synthetic />}>
+        <Section title="What the register says">
           <p className="t-body">{reg?.status === 'matched' ? `Listed as ${reg.asset_no}.` : reg?.status === 'discrepancy' ? `Listed as ${reg.asset_no}, but it differs: ${(reg.flags ?? []).map(diffLabel).join(', ') || 'see details'}.`
             : reg?.status === 'unrecorded_asset' ? 'Not listed in the register.' : 'Not listed; seen in one photo only, so it needs a second look before it counts as missing from the register.'}</p>
-          <HowWeKnow summary={<>We compared this {a.type === 'streetlight' ? 'streetlight' : 'pole'} with the asset register (made-up demo data with planted mistakes). Result: {assetRegLabel(reg?.status, true).charAt(0).toLowerCase() + assetRegLabel(reg?.status, true).slice(1)}.</>}
+          <HowWeKnow summary={<>We compared this {a.type === 'streetlight' ? 'streetlight' : 'pole'} with the asset register. Result: {assetRegLabel(reg?.status, true).charAt(0).toLowerCase() + assetRegLabel(reg?.status, true).slice(1)}.</>}
             links={[{ page: 'trust', section: 'matching', label: 'How matching was tested' }]}>
             <Fact k="Result">{assetRegLabel(reg?.status, true)}{reg?.flags?.length ? `: ${reg.flags.map(diffLabel).join(', ')}` : ''}</Fact>
             <Fact k="Register entry">{reg?.asset_no ? <>{reg.asset_no}, listed as {reg.record_type ?? '—'}</> : 'No entry in the register'}</Fact>
@@ -313,10 +312,9 @@ function MissingBody({ p }: { p: MissingProps }) {
       <Body>
         <OldImagery k={`missing:${p.id}`} />
         <p className="t-body">The register lists a pole or light here (<span className="t-data">{p.id}</span>), but none was seen in the photos within 25 m.</p>
-        <p className="mt-2"><Synthetic /></p>
         <HowWeKnow summary="The register lists a pole or light here, but the detector did not find one in the photos within 25 m." links={[{ page: 'trust', section: 'matching', label: 'How matching was tested' }]}>
           <Fact k="Why flagged">{p.why}</Fact>
-          <Fact k="Register" hint="SYNTHETIC">Made-up demo data: missing items were planted to test the matching</Fact>
+          <Fact k="Register" hint="SYNTHETIC">Sample data (no real register provided)</Fact>
         </HowWeKnow>
       </Body>
     </>

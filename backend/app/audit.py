@@ -82,6 +82,8 @@ ACTIONS = {
     ("PATCH", "/workorders/{wid}"): ("workorder.due", "work_order", "wid"),
     ("PUT", "/org/due-days"): ("settings.due_days", None, None),                 # D82: due days per work-order type
     ("PUT", "/org/escalation"): ("settings.escalation", None, None),            # D83: the escalation steps
+    ("PUT", "/org/visit-proof"): ("settings.visit_proof", None, None),         # D84: the visit radius
+    ("POST", "/visit-checks/{wid}"): ("workorder.visit_check", "work_order", "wid"),   # D84: approve / send back
     ("GET", "/workorders/{wid}/photo"): ("workorder.photo", "work_order", "wid"),
     ("POST", "/workorders/notices/draft"): ("workorder.notices_draft", None, None),
     ("GET", "/workorders/notices.pdf"): ("workorder.notices_export", None, None),
@@ -112,6 +114,7 @@ VERB = {
     "workorder.visit": "recorded the field visit for", "workorder.due": "changed the due date of",
     "workorder.escalate": "escalated", "settings.due_days": "changed the default due days",
     "settings.escalation": "changed the escalation steps",
+    "settings.visit_proof": "changed how close a field visit must be", "workorder.visit_check": "decided the photo check of",
     "workorder.photo": "opened the field photo of", "workorder.notices_draft": "drafted notices",
     "access": "tried to",
     "settings.user_wards": "set the wards of the user", "auth.password": "changed their password",
@@ -140,6 +143,7 @@ ACTION_LABEL = {
     "workorder.status": "Work order: status", "workorder.due": "Work order: due date",
     "workorder.escalate": "Work order: escalated (deadline check)", "settings.due_days": "Settings: due days",
     "settings.escalation": "Settings: escalation steps",
+    "settings.visit_proof": "Settings: visit distance", "workorder.visit_check": "Work order: photo check decision",
     "workorder.photo": "Work order: field photo", "workorder.notices_draft": "Notices: drafted",
     "workorder.notices_export": "Notices: download",
     "settings.user_wards": "Settings: a Field user's wards", "auth.password": "Password change",

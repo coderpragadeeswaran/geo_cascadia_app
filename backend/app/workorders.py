@@ -35,7 +35,7 @@ from psycopg.rows import dict_row
 from psycopg.types.json import Jsonb
 from pydantic import BaseModel, Field
 
-from . import audit, auth, autoroute, deadlines, fieldphoto, lighting, minimap, storage
+from . import audit, auth, autoroute, deadlines, fieldphoto, lighting, minimap, proofcheck, storage
 
 router = APIRouter(tags=["workorders"])
 IST = timezone(timedelta(hours=5, minutes=30))
@@ -67,8 +67,13 @@ PRIORITIES = ("High", "Medium", "Low")
 EVENT_WORDS = {"created": "Created", "sent_to_zone": "Sent to zone", "assigned": "Assigned", "unassigned": "Assignment cleared",
                "visited": "Field visit recorded",
                "notice_drafted": "Notice drafted", "fixed": "Marked fixed", "closed": "Closed", "no_issue": "Closed: no issue found",
-               "due_changed": "Due date changed", "escalated": "Escalated"}
-NOTICE_HEADER = "Draft — for officer review. Register data is synthetic (demo)."
+               "due_changed": "Due date changed", "escalated": "Escalated",
+               # D84: proof of visit
+               "photo_checked": "Photo checked", "photo_approved": "Visit approved", "sent_back": "Sent back: visit again"}
+NOTICE_HEADER = "Draft — for officer review. Register: sample data (no real register provided)."
+SAMPLE_NOTE = "Sample data - no street analysis for this zone yet"
+# D84: the Field helper's "Use" answer
+FIELD_USE = {"shop": "a shop", "house": "a house", "mixed": "mixed (shop + house)", "other": "other use"}
 USE_WORD = {"commercial": "shop / business", "residential": "house", "mixed": "mixed use", "institutional": "institution",
             "industrial": "industrial", "under_construction": "under construction", "other": "other use"}
 
@@ -153,11 +158,12 @@ def is_test(request, p):
 SELECT = """select w.*, ua.name as assigned_name, ua.title as assigned_title, ua.username as assigned_username,
                    ua.department as assigned_department, uc.name as created_name, uv.name as visited_name,
                    ub.name as assigned_by_name, uz.name as zone_assigned_by_name, wd.number as ward_number,
-                   uwc.name as ward_confirmed_by_name
+                   uwc.name as ward_confirmed_by_name, upr.name as proof_reviewed_name
             from work_orders w left join users ua on ua.id = w.assigned_to left join users uc on uc.id = w.created_by
             left join users uv on uv.id = w.visited_by left join users ub on ub.id = w.assigned_by
             left join users uz on uz.id = w.zone_assigned_by left join wards wd on wd.id = w.ward_id
-            left join users uwc on uwc.id = w.ward_confirmed_by"""
+            left join users uwc on uwc.id = w.ward_confirmed_by
+            left join users upr on upr.id = w.proof_reviewed_by"""
 
 
 def overdue(r, on=None):
@@ -194,6 +200,9 @@ def public(request, r, on=None):
         "onsite_label": ONSITE_LABEL.get(r.get("onsite")) if r["field_result"] else None,
         "onsite_rule_m": round(ONSITE_M),
         "photo_taken_at": iso(r.get("photo_taken_at")),
+        "proof": proofcheck.public(r),                        # D84: GPS gate + the local photo check + its review
+        # D84 (Fix 3): orders made for the zone scorecard on map buildings, in zones with no street analysis yet
+        "sample_note": SAMPLE_NOTE if r.get("demo_set") else None,
         "visited_at": iso(r["visited_at"]),
         "gps": ({"lat": r["gps_lat"], "lon": r["gps_lon"], "accuracy_m": r["gps_accuracy_m"]} if r["gps_lat"] is not None else None),
         "notice_no": r["notice_no"], "notice_date": iso(r["notice_date"]), "objection_due": iso(r["objection_due"]),
@@ -240,8 +249,12 @@ def details_text(d):
     for k in ("shop_to_house", "house_to_shop", "bigger"):
         if d.get(k):
             out.append(DIFF_LABEL[k])
+    if d.get("use") in FIELD_USE:
+        out.append(f"used as {FIELD_USE[d['use']]}")
     if d.get("other"):
         out.append(f"other: {d['other']}")
+    if d.get("reason"):
+        out.append(f"couldn't find it: {d['reason']}")
     return "; ".join(out) or None
 
 
@@ -904,7 +917,7 @@ def notice_rows(request, c, zone, stage, ids=None, on=None):
         out.append({"id": r["id"], "work_order": r["number"], "notice_no": no, "proposed": proposed,
                     "notice_date": ndate.isoformat(), "objection_due": (ndate + timedelta(days=days)).isoformat(),
                     "assessment_no": assess, "assessment_note": None if assess else "not in the register (new assessment)",
-                    "assessment_source": "synthetic register (demo)", "street": r["street"], "area": r["area_slug"],
+                    "assessment_source": "register: sample data (no real register provided)", "street": r["street"], "area": r["area_slug"],
                     "finding": r["title"], "kind_label": KIND_LABEL.get(r["kind"], r["kind"]),
                     "verified_by": r["visited_name"], "verified_on": r["visited_at"].astimezone(IST).date().isoformat() if r["visited_at"] else None,
                     "evidence_link": f"{base}/#/workorders/{r['id']}", "has_photo": bool(r["field_photo"])})
@@ -1045,7 +1058,7 @@ def notice_xlsx(doc):
     ws.append([_notice_title(doc)])
     ws["A2"].font = Font(bold=True, size=13)
     ws.append([f"Objection due = notice date + {doc['objection_days']} days. Made {doc['today']}. Assessment numbers come "
-               f"from the synthetic register (demo). Owner names are not shown."])
+               f"from the register (sample data, no real register provided). Owner names are not shown."])
     ws.append([])
     ws.append(NOTICE_COLS)
     hdr = ws.max_row
@@ -1158,8 +1171,16 @@ def wo_get(wid: int, request: Request):
                          "label": EVENT_WORDS.get(e["action"], e["action"]), "from": e["from_status"], "to": e["to_status"],
                          "from_label": STATUS_LABEL.get(e["from_status"]), "to_label": STATUS_LABEL.get(e["to_status"]),
                          "details": d})
-    return {"offline": False, **public(request, r), "timeline": timeline, "plan": _shape(request, r),
-            "next": next_actions(p, r, depts(request))}
+    out = {"offline": False, **public(request, r), "timeline": timeline, "plan": _shape(request, r),
+           "next": next_actions(p, r, depts(request))}
+    if r["object_type"] == "building":                        # D84: the Field helper (front point, radius, what the system found)
+        with _pool(request).connection() as c:
+            flat, flon = proofcheck.front_point(c, r)
+            rad = proofcheck.radius(c, r["corporation_id"])
+        f = proofcheck.system_facts(request, r)
+        out["front"] = {"lat": flat, "lon": flon, "radius_m": rad}
+        out["system"] = {"floors": f["floors"], "use": f["use"], "sign": f["name"]}
+    return out
 
 
 def next_actions(p, r, D):
@@ -1415,7 +1436,13 @@ def wo_visit(wid: int, request: Request,
              client_id: Optional[str] = Form(None, max_length=64, description="D75: the phone's id for this answer: a "
                                              "resend of an answer that already arrived is answered, not refused"),
              photo_taken_at: Optional[str] = Form(None, max_length=40, description="D75: when the photo was taken "
-                                                  "(ISO 8601), if the phone knows")):
+                                                  "(ISO 8601), if the phone knows"),
+             proof: Optional[bool] = Form(None, description="D84: the Field helper's building visit: the GPS gate "
+                                          "(within the corporation's radius of the building's front), a live photo "
+                                          "(required) and the local photo check"),
+             floors: Optional[int] = Form(None, ge=1, le=60, description="D84: floors the officer counted"),
+             use: Optional[str] = Form(None, description="D84: shop | house | mixed | other"),
+             reason: Optional[str] = Form(None, max_length=300, description="D84: with Can't find it: why")):
     """Field (the assigned user only): the answer (Yes / No / Not sure), an optional note and an optional own photo ->
     Visited. D75: the phone's location (optional; the browser gives it only over HTTPS) decides "Answered on site"
     (within ONSITE_M of the object) or "Answered off site" (farther, or no location); both are saved. The photo is
@@ -1432,6 +1459,18 @@ def wo_visit(wid: int, request: Request,
     if result not in RESULT_LABEL:
         raise HTTPException(422, "Choose an answer: Yes, No or Not sure.")
     diff = parse_details(details) if result == "different" else None
+    if proof:                                                   # D84: the Field helper's own answers
+        if r["object_type"] != "building" or result not in ("confirmed", "not_found"):
+            raise HTTPException(422, "Choose: This is the building, or Can't find it.")
+        if use is not None and use not in FIELD_USE:
+            raise HTTPException(422, "Choose the use: Shop, House, Mixed or Other.")
+        if result == "not_found" and not (reason or "").strip():
+            raise HTTPException(422, "Say why you can't find it.")
+        if photo is None or not photo.filename:
+            raise HTTPException(422, "Take a photo of the front or the signboard to send this visit.")
+        diff = {k: v for k, v in {"floors": floors if result == "confirmed" else None,
+                                  "use": use if result == "confirmed" else None,
+                                  "reason": (reason or "").strip()[:300] if result == "not_found" else None}.items() if v}
     content, taken = None, None
     if photo is not None and photo.filename:
         if photo.content_type != "image/jpeg":
@@ -1446,23 +1485,35 @@ def wo_visit(wid: int, request: Request,
             raise HTTPException(422, "The location needs both latitude and longitude.")
         gps = (gps_lat, gps_lon, gps_accuracy_m)
     note = (note or "").strip() or None
+    with _pool(request).connection() as c:
+        front = proofcheck.gate(c, r, gps) if proof else None     # D84: refuses (422) when too far with good GPS
     path = storage.upload_photo(request.app.state.settings, r["area_slug"], r["number"], content, "image/jpeg",
                                 kind="workorder") if content else None
+    proof_status = ("checking" if result == "confirmed" and content else "not_checked") if proof else None
     with _pool(request).connection() as c:
         dist = onsite_distance(c, r, gps[0], gps[1]) if gps else None
         onsite = onsite_verdict(dist)
         n = c.execute("""update work_orders set status = 'visited', field_result = %s, field_note = %s, field_photo = %s,
                          visited_by = %s, visited_at = now(), gps_lat = %s, gps_lon = %s, gps_accuracy_m = %s, updated_at = now(),
-                         field_details = %s, onsite = %s, onsite_m = %s, field_client_id = %s, photo_taken_at = %s
+                         field_details = %s, onsite = %s, onsite_m = %s, field_client_id = %s, photo_taken_at = %s,
+                         proof_status = %s, proof_score = null, proof_reason = %s, proof_checked_at = null,
+                         weak_gps = %s, front_m = %s, proof_review = null, proof_reviewed_by = null, proof_reviewed_at = null
                          where id = %s and status = 'assigned' and assigned_to = %s""",
                       (result, note, path, p.id, *(gps or (None, None, None)), Jsonb(diff) if diff else None, onsite,
-                       dist, cid, taken, wid, p.id)).rowcount
+                       dist, cid, taken, proof_status,
+                       "Not compared: the building wasn't found" if proof_status == "not_checked" else None,
+                       bool(front and front[1]), front[0] if front else None, wid, p.id)).rowcount
         if n != 1:
             raise HTTPException(409, "This work order changed meanwhile: open it again.")
         event(c, wid, p, "visited", "assigned", "visited", result=result, has_note=bool(note), has_photo=bool(path),
               gps=bool(gps), onsite=onsite, onsite_m=round(dist) if dist is not None else None,
-              different=sorted(k for k in (diff or {}) if k != "other") + (["other"] if (diff or {}).get("other") else []) or None)
+              different=(sorted(k for k in (diff or {}) if k != "other") + (["other"] if (diff or {}).get("other") else []) or None)
+              if result == "different" else None,
+              **({"proof": True, "front_m": round(front[0]), "weak_gps": front[1], "radius_m": front[2],
+                  "floors": (diff or {}).get("floors"), "use": (diff or {}).get("use")} if front else {}))
         r2 = _row(c, wid)
+    if proof_status == "checking":                              # D84: the local photo check, after the answer is saved
+        proofcheck.start_check(request.app, wid, content, (diff or {}).get("floors"))
     audit.note(request, field_result=result, has_note=bool(note), has_photo=bool(path), gps=bool(gps),
                onsite=onsite, onsite_m=round(dist) if dist is not None else None,
                different=sorted((diff or {}).keys()) or None)                   # the choices, never the note text

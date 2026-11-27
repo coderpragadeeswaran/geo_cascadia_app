@@ -4,6 +4,7 @@ ui-polish-2 (D59): each item is asked as a plain question with Yes / No answers 
 Yes = approve (the finding is right), No = reject. A "No" can carry the reviewer's corrected value (floors / use / sign
 name) and a note; the value is saved in review_items.corrected with the decision (and in review_events, so Undo restores
 it) and is never written over the AI's value or the register."""
+import re
 import json
 from typing import Optional
 
@@ -308,6 +309,9 @@ def review_events(item_id: int, request: Request, D: Data = Depends(get_data)):
         for e in out:
             e["created_at"] = e["created_at"].isoformat() if e["created_at"] else None
             e["undone_by"] = undone.get(e["id"])
+            for k in ("reviewer", "previous_reviewer"):          # D84: names without "(demo)" (the rows are append-only)
+                if e.get(k):
+                    e[k] = re.sub(r"\s*\(demo\)\s*$", "", e[k])
         return out
     return {"offline": False, "events": D.write(fn)}
 

@@ -3,7 +3,7 @@
  *  screen at once (optimistic) and is then saved; a demo session keeps it on screen only (the API changes nothing). */
 import { useQueryClient } from '@tanstack/react-query'
 import { AnimatePresence, motion } from 'framer-motion'
-import { AlarmClock, Bell, CalendarClock, CheckCheck, CircleCheckBig, Siren, UserRoundPlus, X } from 'lucide-react'
+import { AlarmClock, Bell, CalendarClock, CheckCheck, CircleCheckBig, ImageOff, Siren, Undo2, UserRoundPlus, X } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { useCan, useDemo, useMe } from '@/api/auth'
@@ -18,6 +18,8 @@ const KIND: Record<Notice['kind'], { Icon: typeof Bell; tone: string; word: stri
   overdue: { Icon: AlarmClock, tone: 'var(--ns-no-record)', word: 'Overdue' },
   escalated: { Icon: Siren, tone: 'var(--ns-no-record)', word: 'Escalated' },
   verified: { Icon: CircleCheckBig, tone: 'var(--ns-discrepancy)', word: 'Visit done' },
+  photo_check: { Icon: ImageOff, tone: 'var(--ns-sodium)', word: 'Photo check' },        // D84: a flagged visit
+  sent_back: { Icon: Undo2, tone: 'var(--ns-sodium)', word: 'Visit again' },             // D84
 }
 
 export function ago(iso: string) {
@@ -60,6 +62,7 @@ export function NotificationBell({ onOpen, big = false, className }: { onOpen?: 
     setOpen(false)
     if (n.work_order_id == null) return
     if (onOpen) onOpen(n.work_order_id)
+    else if (n.kind === 'photo_check') useUi.getState().go('visits', String(n.work_order_id))   // D84: the review view
     else useUi.getState().go('workorders', String(n.work_order_id))
   }
   const fresh = (q.data?.items ?? []).filter((n) => !n.read)

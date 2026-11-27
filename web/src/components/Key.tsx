@@ -116,7 +116,6 @@ export function Key() {
               {drive && <Item sw={<span className="size-3" style={{ background: c.sodium, clipPath: 'polygon(50% 0, 100% 100%, 50% 75%, 0 100%)' }} />}>You, driving</Item>}
             </>
           )}
-          <li className="t-micro mt-1.5">Registers are synthetic (demo)</li>
         </ul>
       )}
       <button ref={btn} className="btn" onClick={() => setOpen(!open)} aria-expanded={open} style={{ background: 'color-mix(in srgb, var(--ns-bg1) 80%, transparent)' }}>

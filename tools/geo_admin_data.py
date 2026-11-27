@@ -27,7 +27,7 @@ from app.settings import Settings, points_at_live  # noqa: E402
 
 TEST_REF = "vasrdiqjlhksciwavbjw"
 SECRETS = os.path.join(ROOT, "data", "org", "demo_users.local.json")
-PLATFORM = ("platform.admin", "Platform admin (demo)", "Platform admin")
+PLATFORM = ("platform.admin", "Platform admin", "Platform admin")
 WARDS = {"north.field1": ["ccmc_w029", "ccmc_w030"], "north.electrical1": ["ccmc_w029"]}
 
 

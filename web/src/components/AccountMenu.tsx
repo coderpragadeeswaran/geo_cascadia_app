@@ -89,11 +89,11 @@ function FieldTodaySwitch() {
 function DemoBadge({ compact, className, busy, onExit, name }: { compact: boolean; className?: string; busy: boolean; onExit: () => void; name: string }) {
   return (
     <div className={cn('flex shrink-0 items-center gap-2', className)} data-demo-badge>
-      <span className="t-micro rounded-[var(--ns-r-hair)] px-2 py-1" title={`Demo: ${name}, read only. Nothing you do is saved.`}
-        style={{ color: 'var(--ns-bg0)', background: 'var(--ns-sodium)', letterSpacing: '0.12em' }}>Demo</span>
-      {!compact && <span className="hidden min-w-0 xl:block"><Clip text={`${name} · read only`} className="t-small ink2 max-w-[190px]" /></span>}
+      <span className="t-micro rounded-[var(--ns-r-hair)] px-2 py-1" title={`${name}, read only. Nothing you do is saved.`}
+        style={{ color: 'var(--ns-bg0)', background: 'var(--ns-sodium)', letterSpacing: '0.12em' }}>Read only</span>
+      {!compact && <span className="hidden min-w-0 xl:block"><Clip text={name} className="t-small ink2 max-w-[190px]" /></span>}
       {/* D75: a touch target on the phone (the Field app's header passes compact) */}
-      <button className={cn('btn btn-line px-3', compact ? 'tap-md' : 'h-9')} disabled={busy} onClick={onExit} aria-label="Exit demo"><LogOut /> {compact ? 'Exit' : 'Exit demo'}</button>
+      <button className={cn('btn btn-line px-3', compact ? 'tap-md' : 'h-9')} disabled={busy} onClick={onExit} aria-label="Exit read-only view"><LogOut /> Exit</button>
     </div>
   )
 }

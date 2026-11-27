@@ -26,16 +26,16 @@ SECRETS = os.path.join(ROOT, "data", "org", "demo_users.local.json")
 # (user name, display name, title, role, corporation, zone, department (Field only, D72))
 DEMO = [
     # D72: each corporation has its own Head office; there is no common commissioner (was "commissioner" until D72)
-    ("coimbatore.commissioner", "Coimbatore Commissioner (demo)", "Commissioner", "head", "ccmc", None, None),
-    ("north.zonal", "North Zone AC (demo)", "Zonal Assistant Commissioner", "zonal", "ccmc", "ccmc_north", None),
-    ("north.field1", "North Bill Collector 1 (demo)", "Bill Collector", "field", "ccmc", "ccmc_north", "revenue"),
+    ("coimbatore.commissioner", "Coimbatore Commissioner", "Commissioner", "head", "ccmc", None, None),
+    ("north.zonal", "North Zone AC", "Zonal Assistant Commissioner", "zonal", "ccmc", "ccmc_north", None),
+    ("north.field1", "North Bill Collector 1", "Bill Collector", "field", "ccmc", "ccmc_north", "revenue"),
     # D72: the Electrical title is a placeholder: confirm with the corporation
-    ("north.electrical1", "North Electrical 1 (demo)", "Junior Engineer (Electrical)", "field", "ccmc", "ccmc_north", "electrical"),
-    ("south.zonal", "South Zone AC (demo)", "Zonal Assistant Commissioner", "zonal", "ccmc", "ccmc_south", None),
+    ("north.electrical1", "North Electrical 1", "Junior Engineer (Electrical)", "field", "ccmc", "ccmc_north", "electrical"),
+    ("south.zonal", "South Zone AC", "Zonal Assistant Commissioner", "zonal", "ccmc", "ccmc_south", None),
     # one Head office per other corporation, so every analysed area has someone who may open it
-    ("trichy.commissioner", "Tiruchirappalli Commissioner (demo)", "Commissioner", "head", "tcmc", None, None),
-    ("tiruppur.commissioner", "Tiruppur Commissioner (demo)", "Commissioner", "head", "tpcmc", None, None),
-    ("madurai.commissioner", "Madurai Commissioner (demo)", "Commissioner", "head", "mcmc", None, None),
+    ("trichy.commissioner", "Tiruchirappalli Commissioner", "Commissioner", "head", "tcmc", None, None),
+    ("tiruppur.commissioner", "Tiruppur Commissioner", "Commissioner", "head", "tpcmc", None, None),
+    ("madurai.commissioner", "Madurai Commissioner", "Commissioner", "head", "mcmc", None, None),
 ]
 
 

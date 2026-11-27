@@ -13,8 +13,8 @@ export type LayerKey =
 export type MapTypeMode = 'map' | 'satellite'
 export type { Mode }
 export type Subject = 'buildings' | 'assets' | 'unmapped'
-export type Page = 'explore' | 'review' | 'hood' | 'trust' | 'jobs' | 'settings' | 'audit' | 'workorders' | 'field' | 'requests' | 'scorecard' | 'timeline'   // D69: settings = Head office only; D70: audit; D71: work orders; D72: field = Field's own app; D82: scorecard, timeline
-export const PAGES: Page[] = ['explore', 'review', 'hood', 'trust', 'jobs', 'settings', 'audit', 'workorders', 'field', 'requests', 'scorecard', 'timeline']   // D74: requests
+export type Page = 'explore' | 'review' | 'hood' | 'trust' | 'jobs' | 'settings' | 'audit' | 'workorders' | 'field' | 'requests' | 'scorecard' | 'timeline' | 'visits'   // D84: visits = flagged field visits; D69: settings = Head office only; D70: audit; D71: work orders; D72: field = Field's own app; D82: scorecard, timeline
+export const PAGES: Page[] = ['explore', 'review', 'hood', 'trust', 'jobs', 'settings', 'audit', 'workorders', 'field', 'requests', 'scorecard', 'timeline', 'visits']   // D74: requests
 /** D83: a list to open already filtered (a line of the "Today" card): the page reads it once and clears it */
 export interface ListPreset { page: Page; filters: Record<string, string | boolean>; label: string }
 /** D70: an object to open on the map once its area has loaded (a link on the Audit page) */

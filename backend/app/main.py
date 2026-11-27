@@ -764,6 +764,8 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
     app.include_router(timeline_router)                               # D82: the property timeline
     from .briefing import router as briefing_router
     app.include_router(briefing_router)                               # D83: the "Today" card, welcome / briefing prefs
+    from .proofcheck import router as proof_router
+    app.include_router(proof_router)                                  # D84: proof of visit, the Field helper's start point
 
     @app.on_event("startup")
     def _deadlines():

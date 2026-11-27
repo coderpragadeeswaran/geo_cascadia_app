@@ -626,6 +626,36 @@ Amazon Nova $0, EC2 $0.
 
 ---
 
+## U. Field helper, proof of visit, the photo check, no "(demo)" (D84, 27 Nov, branch gislink)
+
+Phone (390 × 844) as north.field1 unless said; the laptop's https address.
+
+| # | Do | Expected | Result |
+|---|---|---|---|
+| U1 | My jobs | "Today" card: "3 visits · ~2.8 km", a plan with numbered stops, Start route; the cards below carry the same numbers | |
+| U2 | Start route | Google Maps opens with the stops in that order | |
+| U3 | Turn location off, reload | The route still shows, "Shortest order from the centre of your wards" | |
+| U4 | Open the stop-1 building job | "Look for this building": the street photo, use / floors, Navigate; progress dots | |
+| U5 | I'm here → Can't find it | Four reasons; Next stays off until one is chosen | |
+| U6 | Back → This is the building → Next | Big − 2 + stepper; Next → four tiles Shop / House / Mixed / Other | |
+| U7 | Photo step → Open camera | The camera opens inside the app (no gallery choice); the shutter takes the photo; Retake works | |
+| U8 | Far from the building (or emulate a position 300 m away) | "You're 300 m away", red bar; Send disabled on the last step | |
+| U9 | At the building | "You're at the building", Send on → Sent → "Checking the photo…" → Verified ✓ or "Your zonal office will check the photo" | |
+| U10 | north.zonal, after a flagged visit | Bell: "Photo doesn't match this building - please check"; Orders title shows "1 visit photo to check" | |
+| U11 | Open it | Officer photo and street photo side by side; Officer said / Floors / Use / Location; Approve, Send back | |
+| U12 | Send back with a note | The visit leaves the list; the order is Assigned again; north.field1's bell: "Please visit again" | |
+| U13 | coimbatore.commissioner → Settings › "How close a visit must be" → 80 → Save | "Saved: within 80 m."; Audit "changed how close a field visit must be (50 → 80)"; set back to 50 | |
+| U14 | Account names everywhere (top bar, orders, timeline) | No "(demo)" | |
+| U15 | A building → More details | "Register: Sample data (no real register provided)"; no "synthetic register (demo)" tag | |
+| U16 | Trust | The lead says "Register: sample data (no real register provided)." | |
+| U17 | Orders → a West-zone order (e.g. WO-W-0001) | Row "Source: Sample data - no street analysis for this zone yet"; also on its timeline | |
+| U18 | Landing → Try as Field | Badge "Read only", button "Exit" | |
+
+Cost of this section: Google — each photo check fetches 1–3 Street View Static photos (≈ $0.007 each list), the Look
+step shows the building's photo as before; Amazon Nova $0 (the check is local); EC2 $0.
+
+---
+
 ## H. Not visible in the app (check the docs only)
 
 | # | Do | Expected | Result |

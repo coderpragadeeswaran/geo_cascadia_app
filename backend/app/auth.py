@@ -40,7 +40,7 @@ SESSION_CACHE_S = 60            # a session is re-read from the database at most
 # session" row), and it never asks Google for a Street View photo. Demo accounts are never flagged must_change_password.
 DEMO_ACCOUNTS = {"head": "coimbatore.commissioner", "zonal": "north.zonal", "field": "north.field1"}
 DEMO_HOURS = 2
-DEMO_MESSAGE = "Demo mode — changes are not saved."
+DEMO_MESSAGE = "Read only — changes are not saved."
 DEMO_MAX = 20                   # demo sessions per address within FAIL_WINDOW_S
 ROLE_LABEL = {"head": "Head office", "zonal": "Zonal office", "field": "Field", "platform": "Platform admin"}
 # D72: the department of a Field user (ids of data/org/departments.json; names to confirm with the corporation)
@@ -700,6 +700,13 @@ POLICY = {
     ("GET", "/briefing"): Rule(HZ, why="Field staff see their day on the My jobs screen."),
     ("POST", "/briefing/dismiss"): Rule(HZ, why="Field staff see their day on the My jobs screen."),
     ("GET", "/me/prefs"): Rule(HZF), ("PUT", "/me/prefs"): Rule(HZF),
+    # D84: proof of visit — the radius (Head office sets it; every office reads it), the flagged visits and their
+    # decision (zonal office its zone, Head office its corporation: checked in the handler), the Field route's start
+    ("GET", "/org/visit-proof"): Rule(HZ, why="Field users can't open Settings."),
+    ("PUT", "/org/visit-proof"): Rule(HO, why="Only Head office sets how close a visit must be."),
+    ("GET", "/visit-checks"): Rule(HZ, why="Field users don't review visits."),
+    ("POST", "/visit-checks/{wid}"): Rule(HZ, why="Only Head office and zonal offices review visits."),
+    ("GET", "/field/start"): Rule(frozenset({F}), why="Only Field staff have a day's route."),
     # analyses (Analyse, the cost cap and its approval, the Jobs page)
     ("POST", "/jobs/preview"): JOBS, ("POST", "/jobs/plan-estimate"): JOBS, ("GET", "/jobs/plan-estimate/{key}"): JOBS,
     ("POST", "/jobs"): JOBS, ("GET", "/jobs"): JOBS, ("POST", "/jobs/clear-test"): JOBS, ("GET", "/jobs/{job_id}"): JOBS,

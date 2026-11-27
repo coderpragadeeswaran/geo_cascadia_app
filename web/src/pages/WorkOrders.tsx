@@ -3,11 +3,11 @@
  *  corporation, Zonal office its zone (the API decides; Field users have their own page). Routes: #/workorders,
  *  #/workorders/<id>, #/workorders/notices. */
 import { useQueryClient } from '@tanstack/react-query'
-import { AlertTriangle, ArrowLeft, Camera, Check, ClipboardList, Download, ExternalLink, FileText, Loader2, MapPin, X } from 'lucide-react'
+import { AlertTriangle, ArrowLeft, Camera, Check, ClipboardList, Download, ExternalLink, FileText, ImageOff, Loader2, MapPin, X } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useCan, useMe } from '@/api/auth'
 import { ApiError } from '@/api/client'
-import {
+import { useVisitChecks,
   assignWo, commonWards, confirmWardBulk, confirmWardWo, dayText, deptColor, downloadNotices, draftNotices, dueWo, refreshWo, routeWo, statusWo, STATUS_ORDER, useNotices, useWo, useWoList,
   useWoMeta, whenText, woPhoto, type WoAction, type WoDetail, type WoFilters,
 } from '@/api/workorders'
@@ -36,6 +36,7 @@ export default function WorkOrders() {
         <div className="t-micro">Work orders · {me?.role === 'head' ? 'Head office' : 'Zonal office'}</div>
         <div className="mt-2 mb-1 flex flex-wrap items-end gap-4">
           <h1 className="t-display">Work orders</h1>
+          <VisitChecksChip />
           <span className="flex-1" />
           <div className="flex gap-1" role="tablist" aria-label="View">
             <button role="tab" aria-selected={tab === 'list'} aria-pressed={tab === 'list'} className="btn h-9" onClick={() => go('workorders')}><ClipboardList /> Work orders</button>
@@ -49,6 +50,18 @@ export default function WorkOrders() {
         {tab === 'notices' ? <Notices /> : <List openId={openId} focusConfirm={section === 'confirm'} />}
       </div>
     </div>
+  )
+}
+
+/** D84: "N visit photos to check" (only when some wait) -> #/visits */
+function VisitChecksChip() {
+  const q = useVisitChecks()
+  const n = q.data?.total ?? 0
+  if (!n) return null
+  return (
+    <button className="btn h-9 gc-rise gc-press" style={{ boxShadow: 'inset 0 0 0 1.5px var(--ns-sodium)', color: 'var(--ns-sodium)' }}
+      onClick={() => useUi.getState().go('visits')} data-visit-checks-chip>
+      <ImageOff className="size-4" /> {n} visit photo{n === 1 ? '' : 's'} to check</button>
   )
 }
 
@@ -309,7 +322,8 @@ function DetailBody({ w }: { w: WoDetail }) {
   return (
     <div>
       <div className="flex flex-wrap items-center gap-2"><span className="t-data text-[15px] font-[600]">{w.number}</span><StatusBadge s={w.status} label={w.status_label} overdue={w.overdue} due={w.due} />
-        {w.demo && <span className="tag">demo</span>}</div>
+        {w.proof && (w.proof.status === 'verified' || w.proof.review === 'approved') && <span className="tag" style={{ color: 'var(--ns-discrepancy)' }}>Verified ✓</span>}
+        {w.proof?.flagged && <button className="tag" style={{ color: 'var(--ns-sodium)' }} onClick={() => useUi.getState().go('visits', String(w.id))}>Photo to check</button>}</div>
       <h2 className="t-title mt-1.5" style={{ fontSize: 19 }}>{w.title}</h2>
       <p className="t-small ink2 mt-0.5">{w.street ?? '—'} · {w.zone_name} zone</p>
       <div className="mt-3">
@@ -328,6 +342,7 @@ function DetailBody({ w }: { w: WoDetail }) {
         <Row k="Due"><span style={w.overdue ? { color: 'var(--ns-no-record)', fontWeight: 560 } : undefined}>{dayText(w.due_date)}</span>
           {w.due && <span className="t-small ink2 block">{w.due.state === 'overdue' ? `${w.due.label}${w.due.step_label ? ` · ${w.due.step_label.toLowerCase()}` : ''}` : w.due.state === 'on_track' ? `on track · ${w.due.hint}` : w.due.label}</span>}</Row>
         <Row k="Created">{whenText(w.created_at)} · {w.created_by ?? '—'}</Row>
+        {w.sample_note && <Row k="Source"><span className="t-small ink3">{w.sample_note}</span></Row>}
       </div>
       <div className="mt-3 rounded-[var(--ns-r-control)] px-3 py-2" style={{ background: 'var(--ns-bg2)' }}>
         <div className="t-micro mb-0.5">What to check on site</div><p className="t-body">{w.check}</p>
@@ -343,7 +358,10 @@ function DetailBody({ w }: { w: WoDetail }) {
           <Row k="Result"><b className="font-[560]">{w.field_result_label}</b></Row>
           {w.onsite_label && <Row k="On site"><span data-onsite={w.onsite ? 'on' : 'off'} style={{ color: w.onsite ? 'var(--ns-discrepancy)' : undefined, fontWeight: 560 }}>{w.onsite ? 'Answered on site ✓' : 'Answered off site'}</span>
             <span className="t-small ink3 block">{w.onsite_m != null ? `${w.onsite_m} m from it when answering (on site = within ${w.onsite_rule_m} m)` : 'no location from the phone'}</span></Row>}
-          {w.field_details_text && <Row k="What differs">{w.field_details_text}</Row>}
+          {w.field_details_text && <Row k={w.proof ? 'Seen' : 'What differs'}>{w.field_details_text}</Row>}
+          {w.proof && <Row k="Proof">{/* D84: GPS gate + the local photo check */}
+            <b className="font-[560]" style={{ color: w.proof.status === 'verified' || w.proof.review === 'approved' ? 'var(--ns-discrepancy)' : w.proof.flagged ? 'var(--ns-sodium)' : undefined }}>{w.proof.label}</b>
+            <span className="t-small ink3 block">{[w.proof.reason, w.proof.front_m != null ? `${w.proof.front_m} m from the front` : null, w.proof.weak_gps ? 'weak GPS' : null].filter(Boolean).join(' · ')}</span></Row>}
           <Row k="By">{w.visited_by} · {whenText(w.visited_at)}</Row>
           {w.field_note && <Row k="Note">{w.field_note}</Row>}
           <Row k="Location">{w.gps ? <span className="t-data text-[13px]">{w.gps.lat.toFixed(5)}, {w.gps.lon.toFixed(5)}{w.gps.accuracy_m != null ? ` ±${Math.round(w.gps.accuracy_m)} m` : ''}</span> : <span className="ink3">not recorded (optional)</span>}</Row>
@@ -454,9 +472,9 @@ function Notices() {
         <span className="flex-1" />
         <button className="btn btn-line h-9" disabled={!!busy || !doc.data} onClick={() => exp('pdf')}>{busy === 'pdf' ? <Loader2 className="animate-spin" /> : <Download className="size-4" />} PDF</button>
         <button className="btn btn-line h-9" disabled={!!busy || !doc.data} onClick={() => exp('xlsx')}>{busy === 'xlsx' ? <Loader2 className="animate-spin" /> : <Download className="size-4" />} Excel</button></span>}
-      lead={<>Work orders whose field visit <b className="font-[560] text-ink">confirmed</b> the finding and that are <b className="font-[560] text-ink">Visited</b>. Objection due = notice date + {doc.data?.objection_days ?? 15} days. Assessment numbers come from the synthetic register (demo); owner names are not shown.</>}>
+      lead={<>Work orders whose field visit <b className="font-[560] text-ink">confirmed</b> the finding and that are <b className="font-[560] text-ink">Visited</b>. Objection due = notice date + {doc.data?.objection_days ?? 15} days. Assessment numbers come from the register (sample data); owner names are not shown.</>}>
       <div role="note" className="mb-4 flex items-start gap-2.5 rounded-[var(--ns-r-control)] px-3 py-2" style={{ background: 'var(--ns-sodium-soft)', boxShadow: 'inset 0 0 0 1px var(--ns-sodium)' }}>
-        <AlertTriangle className="mt-0.5 size-4 shrink-0 sodium" /><p className="t-small"><b className="font-[600]">{doc.data?.header ?? 'Draft — for officer review. Register data is synthetic (demo).'}</b></p>
+        <AlertTriangle className="mt-0.5 size-4 shrink-0 sodium" /><p className="t-small"><b className="font-[600]">{doc.data?.header ?? 'Draft — for officer review. Register: sample data (no real register provided).'}</b></p>
       </div>
       <div className="mb-3 flex flex-wrap items-end gap-3">
         {me?.role === 'head' && (

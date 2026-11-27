@@ -2987,3 +2987,44 @@ Details, numbers, limits and files: explainer 08, D82 entry.
 - No finding number changed (Ward 29 373 · 22 · 54 · 11 · 168 · 221).
 
 Details, numbers, limits and files: explainer 08, D83 entry.
+
+## 2026-11-27 — Field helper, proof of visit, the local photo check, no "(demo)" look (branch gislink, batch 3)
+
+### D84. The officer's day in order, proof that the visit happened at the building, a person for every doubtful photo
+- **Today route (Field app):** the open jobs in an efficient order — nearest-neighbour from the phone's position (else the
+  zone office, else the centre of the officer's wards, `GET /field/start`), then 2-opt until no reversal shortens the
+  path; straight-line km ("~"), a small SVG plan with numbered stops, **Start route** / **Navigate** = plain Google Maps
+  links (`/maps/dir/?api=1&destination=…`, no key, no cost). Replaces Nearest / Oldest. `zones.office_lat/lon` exist and
+  are empty: no verified office addresses were given.
+- **Building visit, one step per screen:** Look for this building (the street photo through the existing path, the sign
+  text, use and floors the system found) → This is the building / Can't find it (+ reason) → floors stepper → Shop /
+  House / Mixed / Other → photo → note + Send. Poles, streetlights and dark stretches keep the D75 steps. Same send
+  queue and `client_id` rule.
+- **Proof of visit:** Send only within the corporation's radius (default 50 m, Head office edits it in Settings, 20–300,
+  `visit_proof_rules`) of the building's **front point** (its outline's point nearest the nearest named OSM road); a live
+  "You're N m away" meter; the server checks again (422). GPS accuracy worse than the radius → allowed, marked "weak
+  GPS". The photo comes only from the in-app camera (`getUserMedia`, no file input / gallery); stored as in D75 (time in
+  the file, GPS on the order row).
+- **Photo check, local:** after the answer is saved, `tools/clip_check.py` runs in the detector venv (CLIP
+  `openai/clip-vit-base-patch32`, the pipeline's local use-router model), one at a time, and compares the officer's photo
+  with 1–3 Street View views of the building fetched in memory (never stored). Match (≥ 0.85 and floors within 1) →
+  "Verified ✓"; < 0.70 → Mismatch; otherwise Unsure. Unsure / Mismatch → notification "Photo doesn't match this building -
+  please check" to the zone's zonal office + a timeline event. **Deviation from CLAUDE.md §2 ("never load CLIP on the
+  laptop"), at the owner's request:** a separate process like D61's detector, ~20 s, ~1 GB, one at a time.
+- **Measured before choosing thresholds (27 Nov, 3 Ward 29 buildings, 9 Street View photos):** same building from another
+  panorama 0.84 / 0.85 / 0.90; nearest neighbour 15–30 m away 0.73 / 0.82 / 0.88; a blank image 0.32. CLIP does not
+  separate neighbours: it is a coarse filter, and a person decides everything not "Match". Not calibrated on officer
+  photos (none existed).
+- **Visit photos to check (`#/visits`):** zonal office (its zone) / Head office (its corporation): officer photo vs street
+  photo, the counts, Approve ("Verified ✓ (checked by the zonal office)") or Send back (back to Assigned, the officer gets
+  "Please visit again"). Entry: the bell, a chip by the Orders title, "Photo to check" on the order.
+- **Fix 3:** "(demo)" removed from display names (migration 025: users, work-order event names, notifications; the audit
+  log and review_events keep their rows and the app strips the suffix), menus, badges, cards ("Read only" badge for a
+  read-only session). One quiet line kept: "Register: sample data (no real register provided)" in More details and on
+  Trust; "Sample data - no street analysis for this zone yet" on the D83 scorecard orders (order details, timeline).
+  PDF / Excel / GIS exports keep their sentence.
+- **Fix 4 not done:** `tools/zone_user_passwords.py` (same mechanism as `seed_org.py`) was written but not run: it
+  writes to the database outside `tools/migrate_test.py`, which the owner's rules forbid; waiting for the owner.
+- No finding number changed (Ward 29 373 · 22 · 54 · 11 · 168 · 221). `pipeline/` and `worker/` unchanged.
+
+Details, numbers, limits and files: explainer 08, D84 entry.

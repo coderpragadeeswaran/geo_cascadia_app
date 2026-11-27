@@ -46,6 +46,6 @@ export function ObjectMini({ area, obj, streets, extra = [], label, height = 210
     <GeoMini area={area} outlines="auto" streets={streets} highlight={street} polygons={polygons} rays={rays} points={points} measure={single}
       height={height} minSpanM={60} frame={[at, ...cams, ...(polygons[0]?.ring.map(([lat, lon]) => ({ lat, lon })) ?? [])]} label={label}
       caption={<>{!views ? 'Loading the cameras… ' : !cams.length ? 'Camera position not recorded for this item. ' : cams.length === 1 && !caption ? 'One camera saw it: the distance is along its line of sight. ' : ''}
-        {obj.kind === 'building' ? 'Register: synthetic (demo). ' : null}{caption}</>} />
+        {caption}</>} />
   )
 }

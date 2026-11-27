@@ -16,7 +16,17 @@ export interface WoMeta {
   zones: { id: string; name: string }[]
 }
 /** D72: the "Different" quick choices of a field visit */
-export interface WoDetails { floors?: number; shop_to_house?: boolean; house_to_shop?: boolean; bigger?: boolean; other?: string }
+export interface WoDetails { floors?: number; shop_to_house?: boolean; house_to_shop?: boolean; bigger?: boolean; other?: string
+  /** D84: the Field helper's answers */
+  use?: FieldUse; reason?: string }
+/** D84: the Field helper's Use answer */
+export type FieldUse = 'shop' | 'house' | 'mixed' | 'other'
+/** D84: proof of visit (GPS gate + the local photo check + the zonal office's review) */
+export interface Proof {
+  status: 'checking' | 'verified' | 'unsure' | 'mismatch' | 'not_checked'; label: string; reason: string | null
+  score: number | null; floors_system: number | null; weak_gps: boolean; front_m: number | null
+  review: 'approved' | null; reviewed_by: string | null; flagged: boolean
+}
 export interface WorkOrder {
   id: number; number: string; corporation_id: string; corporation_name: string | null; zone_id: string; zone_name: string | null
   area: string; department: string; department_name: string; kind: string; kind_label: string; findings: string[]
@@ -42,6 +52,10 @@ export interface WorkOrder {
   /** D74: the ward border rule: the wards a person picks between (one click), or who confirmed it */
   confirm_ward?: { kind: 'border' | 'approximate'; text: string; wards: { id: string; number: number; name: string }[] } | null
   ward_confirmed_by?: string | null; ward_confirmed_at?: string | null
+  /** D84 */
+  proof?: Proof | null
+  /** D84 (Fix 3): "Sample data - no street analysis for this zone yet" (the zone scorecard's orders) */
+  sample_note?: string | null
 }
 export interface TimelineEvent { id: number; at: string; who: string | null; action: string; label: string; from: WoStatus | null; to: WoStatus | null
   from_label: string | null; to_label: string | null; details: Record<string, unknown> }
@@ -53,7 +67,12 @@ export interface WoPlan {
   camera_m?: number | null
 }
 export type WoAction = 'route' | 'assign' | 'due' | 'visit' | 'notice_drafted' | 'fixed' | 'closed' | 'no_issue' | 'confirm_ward'
-export interface WoDetail extends WorkOrder { timeline: TimelineEvent[]; plan: WoPlan | null; next: WoAction[] }
+export interface WoDetail extends WorkOrder { timeline: TimelineEvent[]; plan: WoPlan | null; next: WoAction[]
+  /** D84, buildings: the front point the GPS gate measures from, and the radius */
+  front?: { lat: number; lon: number; radius_m: number }
+  /** D84, buildings: what the analysis found (floors: measured only) */
+  system?: { floors: number | null; use: string | null; sign: string | null }
+}
 export interface Count { id: string; label?: string; name?: string; n: number }
 export interface WoList { total: number; page: number; page_size: number; rows: WorkOrder[]; scope: string; scope_name: string | null
   counts: { total: number; overdue: number; by_status: Count[]; by_department: Count[]; by_zone: Count[]
@@ -134,6 +153,8 @@ export interface VisitPayload {
   gps?: { lat: number; lon: number; accuracy: number | null } | null; details?: WoDetails | null
   /** the phone's id for this answer: a resend of one that already arrived is answered, not refused */
   clientId: string
+  /** D84: the Field helper's building visit (GPS gate on the server, live photo required, the photo check) */
+  proof?: boolean; floors?: number | null; use?: FieldUse | null; reason?: string | null
 }
 export function visitWo(id: number, v: VisitPayload) {
   const fd = new FormData()
@@ -143,6 +164,12 @@ export function visitWo(id: number, v: VisitPayload) {
   if (v.note.trim()) fd.set('note', v.note.trim())
   if (v.photo) fd.set('photo', v.photo, 'visit.jpg')
   if (v.photo && v.photoTakenAt) fd.set('photo_taken_at', v.photoTakenAt)
+  if (v.proof) {
+    fd.set('proof', 'true')
+    if (v.floors) fd.set('floors', String(v.floors))
+    if (v.use) fd.set('use', v.use)
+    if (v.reason?.trim()) fd.set('reason', v.reason.trim())
+  }
   if (v.gps) { fd.set('gps_lat', String(v.gps.lat)); fd.set('gps_lon', String(v.gps.lon)); if (v.gps.accuracy != null) fd.set('gps_accuracy_m', String(v.gps.accuracy)) }
   return api<WorkOrder & { already?: boolean }>(`/workorders/${id}/visit`, { method: 'POST', body: fd })
 }
@@ -167,3 +194,21 @@ export const deptColor = (dept: string) => dept === 'revenue' ? 'var(--ns-no-rec
 export const STATUS_ORDER: WoStatus[] = ['open', 'zone', 'assigned', 'visited', 'notice_drafted', 'fixed', 'closed', 'no_issue']
 export const dayText = (iso: string | null | undefined) => iso ? new Date(`${iso.slice(0, 10)}T00:00:00`).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }) : '—'
 export const whenText = (iso: string | null | undefined) => iso ? new Date(iso).toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', hour12: false }) : '—'
+
+// ------------------------------------------------------------------------------------------------ D84 proof of visit
+export interface VisitProofRule { radius_m: number; default_m: number; min_m: number; max_m: number }
+export const useVisitProof = (enabled = true) =>
+  useQuery({ queryKey: ['visit-proof'], queryFn: () => api<VisitProofRule>('/org/visit-proof'), enabled, staleTime: 60_000 })
+export const saveVisitProof = (radius_m: number) =>
+  api<VisitProofRule>('/org/visit-proof', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ radius_m }) })
+export interface StreetView { pano_id: string; heading: number; pitch: number; fov: number }
+export interface VisitCheck extends WorkOrder { street_views: StreetView[]; system_use: string | null }
+export const useVisitChecks = (enabled = true) =>
+  useQuery({ queryKey: ['wo', 'visit-checks'], queryFn: () => api<{ rows: VisitCheck[]; decided: VisitCheck[]; total: number }>('/visit-checks'),
+    enabled, staleTime: 15_000, refetchInterval: 30_000 })
+export const decideVisitCheck = (id: number, decision: 'approve' | 'send_back', note?: string) =>
+  api<WorkOrder>(`/visit-checks/${id}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ decision, note: note || null }) })
+/** where the day's route starts when the phone's location is off (zone office, else the centre of the wards) */
+export const useFieldStart = (enabled = true) =>
+  useQuery({ queryKey: ['field-start'], queryFn: () => api<{ lat: number | null; lon: number | null; label: string | null }>('/field/start'),
+    enabled, staleTime: 3_600_000 })

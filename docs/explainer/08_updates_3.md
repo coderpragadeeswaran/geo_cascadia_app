@@ -2473,3 +2473,37 @@ at 400 px high the page body ended 64 px below the window).
 last visit, so it is 0 until a new street is analysed. The demo orders are synthetic (demo, on real OSM buildings,
 findings invented for the demo); the demo users cannot sign in until Head office resets their password. The East zone
 got 13 of its 14 planned orders (one ward had no building near its middle).
+
+## 27 Nov 2026 · D84 — Field helper, proof of visit, the local photo check, no "(demo)" look
+
+**What.** (1) "Today" on the phone: jobs in an efficient order with ~km, a numbered plan and Start route. (2) A six-step
+building visit. (3) Proof of visit: a GPS gate at the building's front, the in-app camera only. (4) A photo check on the
+laptop (CLIP) with a review page for the zonal office. (5) "(demo)" gone from names and screens; one quiet sample-data line.
+
+**Why.** Officers lose time crossing their zone; "Answered on site" was only a label; the corporation needs proof
+without paying cloud AI per visit; "(demo)" stamps made a working tool look like a mock-up.
+
+**How.**
+- `web/src/lib/route.ts`: `planRoute` (nearest-neighbour, then 2-opt on an open path, haversine), `directionsUrl`.
+- `web/src/components/FieldHelper.tsx`: `TodayRoute` + `RouteMini` (SVG), `BuildingVisit` (six screens, progress dots,
+  slide transitions, `REDUCED` respected), `LiveCamera` (`getUserMedia` → canvas → `resizePhoto`), `useLiveGps`
+  (`watchPosition`) + `DistanceMeter`, `ProofLine`; the Sent screen asks every 4 s while the check runs.
+- `web/src/pages/Field.tsx`: Today route + numbered list; building jobs → `BuildingVisit` (kept mounted after Send);
+  other jobs use the live camera. `pages/VisitChecks.tsx` (`#/visits`), `Settings.tsx` `VisitProofCard`, Orders chip.
+- `backend/app/proofcheck.py`: `front_point` (PostGIS `ST_ClosestPoint(outline, nearest named road)`), `radius`,
+  `gate`, `GET/PUT /org/visit-proof`, `system_facts`, `decide`, `run_clip` (subprocess, `HF_HUB_OFFLINE=1`, lock),
+  `check` (thread: verdict, event `photo_checked`, notification `photo_check`), `/visit-checks` + decide, `/field/start`.
+- `backend/app/workorders.py`: visit `proof`, `floors`, `use`, `reason` (gate before upload; photo required with proof),
+  `proof` + `sample_note` in every order, `front` + `system` in one order. `timeline.py`: the new events, "Source: Sample
+  data…". Policy + audit rows (`settings.visit_proof`, `workorder.visit_check`).
+- `tools/clip_check.py` (detector venv). Migration 025 (test DB).
+
+**Numbers (27 Nov, test DB).** north.field1: "3 visits · ~2.8 km". Click-through (`web/scripts/d84-clickthrough.ts`):
+300 m away → "You're 300 m away", Send off; at the front → "You're at the building", Send on; Chromium's fake camera
+pattern scored 0.37–0.43 → Mismatch → north.zonal notified, chip "1 visit photo to check", Send back → Assigned (events
+visited, photo_checked, sent_back). CLIP check ≈ 20–25 s on this laptop. Thresholds study: same building 0.84–0.90,
+neighbour 0.73–0.88, blank 0.32 (3 buildings, 9 Street View photos ≈ $0.06 list).
+
+**Limits.** CLIP can't tell neighbours apart; thresholds not calibrated on officer photos; the phone's GPS can be faked;
+straight-line route; no zone office addresses (start = centre of the wards); never tried on a real phone. Fix 4 (the
+11 zone users' passwords) not done — the tool waits for the owner.

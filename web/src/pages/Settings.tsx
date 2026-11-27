@@ -16,6 +16,7 @@ import { Card } from '@/components/Detail'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { deptColor } from '@/api/workorders'
 import { saveDueDays, saveEscalation, useDueDays } from '@/api/deadlines'
+import { saveVisitProof, useVisitProof } from '@/api/workorders'
 import { usePrefs, useSavePrefs } from '@/api/briefing'
 import { GisConnect } from '@/components/GisPanel'
 import { useToday } from '@/components/Briefing'
@@ -164,6 +165,7 @@ export default function Settings() {
 
         {!zonal && <DueDaysCard />}
         {!zonal && <EscalationCard />}
+        {!zonal && <VisitProofCard />}
 
         <Card id="users" title={zonal ? `Field staff of ${me?.zone_name} zone` : 'Users'} className="mb-8"
           lead={(zonal ? '' : 'Head office sees the whole corporation; a zonal office its zone; field staff only the work assigned to them. ')
@@ -335,7 +337,7 @@ function ResetPassword({ user, busy, onSave }: { user: UserRow; busy: boolean; o
         <form onSubmit={async (e) => { e.preventDefault(); setTouched(true); if (!bad && await onSave(pw)) setOpen(false) }}>
           <div className="t-micro mb-1">Reset password · {user.name}</div>
           <p className="t-small ink2 mb-2.5">{user.demo_account
-            ? `${user.name} is a demo account (“Try the demo” uses it), so it is never asked to change its password. Give the new one to whoever uses it.`
+            ? `${user.name} is the read-only “Try as…” account, so it is never asked to change its password. Give the new one to whoever uses it.`
             : `A temporary password: ${user.name} chooses their own the next time they sign in. Give it to them yourself.`}</p>
           <PasswordInput autoComplete="new-password" value={pw} onChange={(e) => setPw(e.target.value)} onBlur={() => setTouched(true)}
             aria-label="New temporary password" aria-invalid={touched && !!bad} className={FIELD}
@@ -555,6 +557,43 @@ function EscalationCard() {
               {msg && <span role="status" className="t-small" style={{ color: msg.ok ? 'var(--ns-discrepancy)' : 'var(--ns-no-record)' }}>{msg.text}</span>}
             </div>
           </>
+        )}
+    </Card>
+  )
+}
+
+/** D84: how close a field officer must be to the building's front to send a visit (Head office; 50 m by default) */
+function VisitProofCard() {
+  const q = useVisitProof()
+  const qc = useQueryClient()
+  const [v, setV] = useState<number | null>(null)
+  const [busy, setBusy] = useState(false)
+  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null)
+  const cur = q.data?.radius_m
+  const val = v ?? cur ?? 50
+  const lo = q.data?.min_m ?? 20, hi = q.data?.max_m ?? 300
+  const bad = !Number.isInteger(val) || val < lo || val > hi
+  const save = async () => {
+    setBusy(true); setMsg(null)
+    try { qc.setQueryData(['visit-proof'], await saveVisitProof(val)); setV(null); setMsg({ ok: true, text: `Saved: within ${val} m.` }); qc.invalidateQueries({ queryKey: ['wo'] }) }
+    catch (e) { setMsg({ ok: false, text: e instanceof ApiError ? e.message : 'The server didn’t answer. Try again.' }) } finally { setBusy(false) }
+  }
+  return (
+    <Card id="visit-proof" title="How close a visit must be" className="mb-8"
+      lead="A field officer can send a building visit only when the phone is this close to the building’s front. With weak GPS the visit can still be sent and is marked “weak GPS”.">
+      {q.isPending ? <div className="h-10 w-64 animate-pulse rounded-[var(--ns-r-control)] bg-line" /> : q.isError
+        ? <p className="t-small ink2">Couldn’t load it. <button className="link" onClick={() => q.refetch()}>Try again</button></p> : (
+          <div className="flex flex-wrap items-center gap-3">
+            <label className="inline-flex items-center gap-2"><span className="t-small ink2">within</span>
+              <input type="number" min={lo} max={hi} step={5} value={val} aria-label="Metres from the building's front" data-visit-radius
+                onChange={(e) => setV(e.target.value === '' ? NaN : Number(e.target.value))}
+                className={cn(FIELD, 'w-[88px] text-right t-data')} style={bad ? { boxShadow: 'inset 0 0 0 1.5px var(--ns-no-record)' } : RING} />
+              <span className="t-small ink2">metres</span></label>
+            <button className="btn btn-solid" disabled={v == null || v === cur || bad || busy} onClick={save}>{busy ? <Loader2 className="animate-spin" /> : <Check />} Save</button>
+            {cur !== q.data?.default_m && v == null && <button className="btn" onClick={() => setV(q.data?.default_m ?? 50)}>Back to {q.data?.default_m ?? 50} m</button>}
+            {bad && <span className="t-small" role="alert" style={{ color: 'var(--ns-no-record)' }}>Choose {lo}–{hi} metres.</span>}
+            {msg && <span role="status" className="t-small" style={{ color: msg.ok ? 'var(--ns-discrepancy)' : 'var(--ns-no-record)' }}>{msg.text}</span>}
+          </div>
         )}
     </Card>
   )

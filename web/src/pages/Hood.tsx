@@ -473,7 +473,7 @@ function DemoPhotosToday() {
   return (
     <p className="t-small ink2 mt-3 rule-t pt-2" data-demo-today>
       Demo (“Try the demo”) today: <b className="t-data font-[560] text-ink">{fmt.format(d.served)}</b> of {fmt.format(d.per_day)} Street View photos
-      {d.sessions ? ` in ${plural(d.sessions, 'demo session')}` : ''}{d.capped_sessions ? `, ${plural(d.capped_sessions, 'session')} at a limit` : ''} (at most {d.per_session} per session;
+      {d.sessions ? ` in ${plural(d.sessions, 'read-only session')}` : ''}{d.capped_sessions ? `, ${plural(d.capped_sessions, 'session')} at a limit` : ''} (at most {d.per_session} per session;
       the day resets at midnight India time). Counted on the server when a photo is served; no photo is stored.
     </p>
   )

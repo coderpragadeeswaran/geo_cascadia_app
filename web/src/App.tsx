@@ -35,6 +35,7 @@ const FieldApp = lazy(() => import('@/pages/Field'))
 const RequestsPage = lazy(() => import('@/pages/Requests'))
 const ScorecardPage = lazy(() => import('@/pages/Scorecard'))       // D82
 const TimelinePage = lazy(() => import('@/pages/Timeline'))         // D82
+const VisitChecksPage = lazy(() => import('@/pages/VisitChecks'))   // D84
 const Landing = lazy(() => import('@/pages/Landing'))
 
 /** Maps JS channel. 'quarterly' (stable): deck.gl 9.4 interleaved rendering draws nothing on weekly 3.66 (checked 2026-09-25). */
@@ -194,10 +195,10 @@ function Pages() {
   if (page === 'explore') return null
   // D69: a page the role may not open says so; D72: in one plain sentence (the API refuses it either way)
   const allowed = { review: can.review, hood: can.hood, trust: can.trust, jobs: can.jobs, settings: can.settings, audit: can.audit, workorders: can.workorders, requests: can.requests, field: false,
-    scorecard: can.scorecard, timeline: can.timeline }[page]
+    scorecard: can.scorecard, timeline: can.timeline, visits: can.workorders }[page]
   const P = page === 'review' ? ReviewPage : page === 'hood' ? HoodPage : page === 'trust' ? TrustPage : page === 'settings' ? SettingsPage
     : page === 'audit' ? AuditPage : page === 'workorders' ? WorkOrdersPage : page === 'requests' ? RequestsPage
-      : page === 'scorecard' ? ScorecardPage : page === 'timeline' ? TimelinePage : JobsPage
+      : page === 'scorecard' ? ScorecardPage : page === 'timeline' ? TimelinePage : page === 'visits' ? VisitChecksPage : JobsPage
   // geo-admin fix 1: a fixed top bar (page name, account menu) above the page; the page scrolls in the space below it,
   // so nothing on the page ever slides under the account badge
   return (
@@ -240,7 +241,7 @@ function SessionEffects() {
 }
 
 const PAGE_NAME: Record<string, string> = { jobs: 'Jobs', settings: 'Settings', review: 'Review', hood: 'System', trust: 'Trust',
-  audit: 'Audit', workorders: 'Work orders', requests: 'Analysis requests', field: 'My work', scorecard: 'Zones', timeline: 'Property timeline' }
+  audit: 'Audit', workorders: 'Work orders', requests: 'Analysis requests', field: 'My work', scorecard: 'Zones', timeline: 'Property timeline', visits: 'Visit photos to check' }
 /** who each page is for, in one plain sentence (the same rules as the API's, D72) */
 const PAGE_FOR: Record<string, string> = {
   jobs: 'This page is for Head office.', settings: 'This page is for Head office and zonal offices.', hood: 'This page is for Head office.',
@@ -249,6 +250,7 @@ const PAGE_FOR: Record<string, string> = {
   requests: 'This page is for Head office and zonal offices.',
   scorecard: 'This page is for Head office and zonal offices.', timeline: 'This page is for Head office and zonal offices.',
   field: 'This page is for field staff, on their phones.',
+  visits: 'This page is for Head office and zonal offices.',
 }
 
 /** D69 / D72: a page this role may not open: one plain sentence, never a status code */

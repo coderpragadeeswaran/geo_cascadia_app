@@ -298,7 +298,7 @@ function GroupChart({ q }: { q: QueryResponse }) {
   return (
     <div className="min-h-0 flex-1 overflow-y-auto px-4 pb-4">
       <BarList data={q.groups!.map((g) => ({ name: g.key, value: g.count }))} color={color} active={street}
-        onPick={(b) => selectStreet(street === b.name ? null : b.name)} caption="Click a street to zoom the map to it. Synthetic register (demo)." />
+        onPick={(b) => selectStreet(street === b.name ? null : b.name)} caption="Click a street to zoom the map to it." />
     </div>
   )
 }

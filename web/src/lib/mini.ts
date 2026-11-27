@@ -9,7 +9,7 @@ export const miniStreets = (streets: StreetLike[]): MiniStreet[] =>
   streets.map((s) => ({ name: s.props.name, geometry: s.geometry, length_m: s.props.length_m }))
 
 export const MATCH_LEGEND = { matched: 'matches the register', discrepancy: 'differs from the register', no_record: 'not in the register' } as const
-export const REGISTER_NOTE = 'Register colours use the synthetic register (demo).'
+export const REGISTER_NOTE = 'Register colours: sample data (no real register provided).'
 
 const bName = (b: Building) => b.attributes?.name?.value || null
 

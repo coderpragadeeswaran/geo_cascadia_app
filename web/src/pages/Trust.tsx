@@ -149,7 +149,7 @@ export default function Trust() {
         <div className="mx-auto max-w-[920px]">
           <div className="t-micro">Trust · every accuracy figure comes from the team’s model card</div>
           <h1 className="t-display mt-2 mb-3">Why you can, and can’t, trust each result</h1>
-          <p className="t-small ink2 mb-6 max-w-[700px]"><T plain="Each result below was checked against hand-labelled examples. The small numbers (n) say how many examples were checked: the fewer, the less certain. Registers are synthetic: no open municipal data exists."
+          <p className="t-small ink2 mb-6 max-w-[700px]"><T plain="Each result below was checked against hand-labelled examples. The small numbers (n) say how many examples were checked: the fewer, the less certain. Register: sample data (no real register provided)."
             tech={<>{m._note} Every figure on this page is read from <span className="t-data">data/model_card.json</span> (GET /trust carries each value’s path; pytest resolves them). Registers are SYNTHETIC with planted errors.</>} /></p>
 
           <Sec id="results" title="What each result is worth" lead={<T plain="One card per kind of result: what we checked, how many examples, how often it was right, and what it is compared with." tech="cards(): result vs baseline, n and src paths into model_card.json." />}>
@@ -253,7 +253,7 @@ export default function Trust() {
               ))}
               {k && <li><b>Positions:</b> {fmt.format(k.assets - k.assets_triangulated)} of {plural(k.assets, 'pole or streetlight')} here were seen from one camera only; they are approximate and go to review ({m.positions.independent_camera_check_n30.single_camera_on_or_near} single-camera positions were close to where a second camera placed them, a consistency check, not surveyed positions).</li>}
               <li><b>Streetlights:</b> the detector finds lamp heads in photos; it cannot tell whether a lamp works. A VLM check was rejected ({m.streetlights.vlm_lamp_check}).</li>
-              <li><b>Registers:</b> synthetic, with planted errors; real municipal registers were not available.</li>
+              <li><b>Register:</b> sample data with planted errors (no real register provided).</li>
               <li><b>Withheld:</b> facade condition and door numbers are not shown as findings (see “Tried and dropped”).</li>
               {(() => {
                 // D66: only the original areas' stored runs were resumed (D1); Ward 29 (re-run, D64) and the app's streets carry their own measured time

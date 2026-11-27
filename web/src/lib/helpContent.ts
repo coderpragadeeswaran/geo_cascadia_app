@@ -25,14 +25,14 @@ type Entry = Partial<Record<HelpRole, Help>> & { all?: Help }
 const H: Partial<Record<Page, Entry>> = {
   explore: {
     head: {
-      title: 'Map', shows: 'Your whole city. Coloured shapes are buildings, poles and streetlights the system checked from Street View photos, compared with the property and asset registers (demo registers).',
+      title: 'Map', shows: 'Your whole city. Coloured shapes are buildings, poles and streetlights the system checked from Street View photos, compared with the property and asset registers.',
       colours: MAP_COLOURS,
       can: ['Tap a number at the top to see those places on the map.', 'Tap any building to see its photo, what was found and why.',
         'Make a work order from a finding and send it to a zone.', 'Analyse a new street (top bar), with the cost shown before anything starts.'],
       tips: ['Ask a question in plain words in the search bar, e.g. “shops with more than 2 floors not in the register”.', '“Today” in the top bar shows what changed since your last visit.'],
     },
     zonal: {
-      title: 'Map', shows: 'Your zone. Everything outside it is dimmed. Coloured shapes are buildings, poles and streetlights checked from Street View photos and compared with the registers (demo registers).',
+      title: 'Map', shows: 'Your zone. Everything outside it is dimmed. Coloured shapes are buildings, poles and streetlights checked from Street View photos and compared with the registers.',
       colours: MAP_COLOURS,
       can: ['Tap a number at the top to see those places.', 'Tap a building to see its photo and the reason it was flagged.',
         'Make a work order for your field staff from any finding.', 'Ask Head office to analyse a street in your zone (Request analysis).'],
@@ -61,6 +61,20 @@ const H: Partial<Record<Page, Entry>> = {
       can: ['Assign an order to one of your field staff of the same department.', '“No person” lists orders nobody covers yet: assign them.',
         'Move an order on after the visit (notice, fixed, closed).'],
       tips: ['Orders usually go to the right person by ward and department on their own.', 'Late work reaches Head office after a few days: assign early.'],
+    },
+  },
+  visits: {
+    zonal: {
+      title: 'Visit photos to check', shows: 'Field visits whose photo did not look like the street photo of the building. The check runs on this system’s own computer and is only a hint.',
+      colours: [{ color: 'var(--ns-no-record)', label: 'Doesn’t match' }, { color: 'var(--ns-sodium)', label: 'Unsure' }],
+      can: ['Compare the officer’s photo with the street photo.', 'Approve: the visit stands.', 'Send back: the officer visits again (add a short note).'],
+      tips: ['Neighbouring buildings can look alike: check the floors and the signboard.'],
+    },
+    head: {
+      title: 'Visit photos to check', shows: 'Field visits across the city whose photo did not look like the street photo of the building.',
+      colours: [{ color: 'var(--ns-no-record)', label: 'Doesn’t match' }, { color: 'var(--ns-sodium)', label: 'Unsure' }],
+      can: ['Approve or send back, like the zonal office.'],
+      tips: ['Settings › “How close a visit must be” sets the distance for every visit.'],
     },
   },
   scorecard: {
