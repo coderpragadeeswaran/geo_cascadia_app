@@ -17,7 +17,7 @@ from shapely.geometry import LineString, Point, Polygon, box, mapping, shape
 from shapely.ops import unary_union
 
 from . import loader
-from .db import DbUnavailable, Pool
+from .db import DbBusy, DbUnavailable, choose_pool
 from . import namepick
 from .freshrun import is_fresh_run
 from .streetgeo import gap_display, named_streets
@@ -290,12 +290,16 @@ class DbStore:
 
 
 class Data:
-    """Chooses the store per request. After a DB failure, serves JSON for `offline_retry_s`, then tries the DB again."""
+    """Chooses the store per request. The database counts as unreachable only after `db_offline_after` failed connects in
+    a row (db.Pool); then JSON is served for `offline_retry_s` before the DB is tried again. A single failed connect only
+    answers that one read from the JSON copy (writes: 503); a busy pool is a 503 "try again" (db.DbBusy), never offline."""
 
     def __init__(self, settings):
         self.settings = settings
         self.json = JsonStore(settings.areas_dir)
-        self.pool = Pool(settings.database_url) if settings.database_url else None
+        self.pool = choose_pool(settings) if settings.database_url else None
+        if self.pool:
+            self.pool.on_down = self.mark_offline
         self.db = DbStore(self.pool) if self.pool else None
         self.offline_until, self.last_error = 0.0, None if self.pool else "DATABASE_URL not set"
 
@@ -306,12 +310,13 @@ class Data:
     def mark_offline(self, err):
         self.offline_until = time.monotonic() + self.settings.offline_retry_s
         self.last_error = str(err) or type(err).__name__
-        log.warning("database unavailable - %s - serving the offline JSON copy (read-only) for %.0f s, then retrying",
-                    getattr(err, "reason", self.last_error), self.settings.offline_retry_s)
+        log.warning("database unreachable (%s failed connects in a row) - %s - serving the offline JSON copy (read-only) "
+                    "for %.0f s, then retrying", self.settings.db_offline_after, getattr(err, "reason", self.last_error),
+                    self.settings.offline_retry_s)
 
     def _db(self, fn):
         """fn on the DB. A failure on a reused idle connection (the Supabase pooler closes idle connections) is retried
-        once, quietly, on a fresh connection before anything is marked offline (review fix 4)."""
+        once, quietly, on a fresh connection before anything else happens (review fix 4)."""
         try:
             return fn(self.db)
         except DbUnavailable as e:
@@ -331,7 +336,10 @@ class Data:
                 self.last_error = None
                 return res, False
             except DbUnavailable as e:
-                self.mark_offline(e)
+                if not e.down:                        # one slow connect: this read from the copy, no offline window
+                    log.info("database: %s - this read answered from the offline copy", e.reason)
+                elif self.db_online:                  # really down (the pool's callback normally did this already)
+                    self.mark_offline(e)
         return fn(self.json), True
 
     def write(self, fn):
@@ -339,9 +347,8 @@ class Data:
             raise OfflineError("offline data mode — read only")
         try:
             return self._db(fn)
-        except DbUnavailable as e:
-            self.mark_offline(e)
-            raise OfflineError("offline data mode — read only") from None
+        except DbUnavailable:
+            raise OfflineError("The database didn’t answer — try again in a moment.") from None
 
     def probe(self):
         """Health check: try the DB now (ignores the retry window)."""
@@ -352,8 +359,7 @@ class Data:
                 c.execute("select 1")
             self.offline_until, self.last_error = 0.0, None
             return True
-        except DbUnavailable as e:
-            self.mark_offline(e)
+        except (DbUnavailable, DbBusy):
             return False
 
     def close(self):

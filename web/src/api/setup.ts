@@ -30,7 +30,8 @@ export interface SearchResult { gazette: { wards: number; zones: number; notific
 export interface OutlineFound { found: boolean; why?: string; key?: string; relation?: number; name?: string; admin_level?: string; km2?: number; edited?: string
   flags?: string[]; overlap_with_current?: number | null; current_km2?: number | null; current_kind?: string | null; geojson?: GeoJSON.Geometry }
 export interface StreetHit { name: string; length_m: number; pieces: number }
-export interface AreaPick { wards?: number[]; streets?: string[] }
+/** Fix 1: the map's Analyse flow sends the picked street's lines (+ its name) or ward numbers */
+export interface AreaPick { wards?: number[]; streets?: string[]; lines?: GeoJSON.LineString | GeoJSON.MultiLineString; name?: string }
 export interface Coverage { label: string; km2: number; osm_buildings: number; ms_buildings: number; osm_share: number | null
   street_view: { checked: number; with: number; km_total: number; km_with: number | null; newest: string | null; oldest: string | null; why: string | null }
   streets: string[]; first_street: { lat: number; lon: number; name: string | null } | null }

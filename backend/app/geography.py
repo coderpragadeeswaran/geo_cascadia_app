@@ -128,17 +128,32 @@ def _get(url, timeout=90, data=None):
         return r.read()
 
 
-def overpass(query, timeout=240):
-    """the Overpass answer (JSON); tries each public server in turn; raises when none answers"""
+class OsmBusy(RuntimeError):
+    """Fix 4: no OpenStreetMap server answered within the time allowed (City setup step 1: 30 s, then "Map server busy -
+    try again" with a Retry button instead of waiting 6+ minutes)."""
+
+
+def overpass(query, timeout=240, budget_s=None):
+    """the Overpass answer (JSON); tries each public server in turn; raises when none answers. `budget_s`: the whole
+    look-up's wall-clock limit (every server and retry inside it); OsmBusy when it runs out."""
     last = None
+    end = time.monotonic() + budget_s if budget_s else None
     for ep in OVERPASS:
         for attempt in range(2):
+            left = end - time.monotonic() if end else timeout
+            if end and left < 3:
+                raise OsmBusy("Map server busy - try again in a minute.")
             try:
-                b = _get(ep, timeout=timeout, data=urllib.parse.urlencode({"data": query}).encode())
+                b = _get(ep, timeout=min(timeout, left), data=urllib.parse.urlencode({"data": query}).encode())
                 return json.loads(b)
             except Exception as e:                       # noqa: BLE001 - next server
                 last = e
-                time.sleep(2 + attempt * 3)
+                pause = 2 + attempt * 3
+                if end and end - time.monotonic() < pause + 3:
+                    raise OsmBusy("Map server busy - try again in a minute.") from None
+                time.sleep(pause)
+    if end:
+        raise OsmBusy("Map server busy - try again in a minute.")
     raise RuntimeError(f"OpenStreetMap's public servers did not answer ({type(last).__name__})")
 
 
@@ -197,7 +212,7 @@ def relation_polygon(rel):
     return as_multi(g), closed
 
 
-def osm_corporation(city, expected_rel=None):
+def osm_corporation(city, expected_rel=None, budget_s=None):
     """the corporation outline in OpenStreetMap: a boundary=administrative admin_level 8 relation in Tamil Nadu whose
     name is the city or "<city> … Corporation" (a known relation id is used as is). Returns a dict with the
     relation, its polygon and plain flags, or {"found": False, "why": …}."""
@@ -208,13 +223,16 @@ def osm_corporation(city, expected_rel=None):
         q = (f'[out:json][timeout:180];area["name"="Tamil Nadu"]["admin_level"="4"]->.tn;'
              f'(rel["boundary"="administrative"]["admin_level"="8"]["name"~"^{name}( .*[Cc]orporation.*| [Cc]ity.*)?$",i](area.tn);'
              f' rel["boundary"="administrative"]["admin_level"="8"]["name:en"~"^{name}( .*[Cc]orporation.*)?$",i](area.tn););out body geom;')
-    els = [e for e in overpass(q).get("elements", []) if e.get("type") == "relation"]
+    t0 = time.monotonic()
+    els = [e for e in overpass(q, budget_s=budget_s).get("elements", []) if e.get("type") == "relation"]
     if not els:
         why = "no corporation boundary (admin_level 8) named after the city in OpenStreetMap"
         if not expected_rel:                         # say what IS there (a district or taluk is not the corporation)
             try:
+                rest = max(5.0, budget_s - (time.monotonic() - t0)) if budget_s else None
                 other = overpass(f'[out:json][timeout:120];area["name"="Tamil Nadu"]["admin_level"="4"]->.tn;'
-                                 f'rel["boundary"="administrative"]["name"~"^{name}( |$)",i](area.tn);out tags;').get("elements", [])
+                                 f'rel["boundary"="administrative"]["name"~"^{name}( |$)",i](area.tn);out tags;',
+                                 budget_s=rest).get("elements", [])
                 kinds = {"5": "district", "6": "taluk", "7": "block", "9": "zone", "10": "ward"}
                 seen = sorted({f"{kinds.get(e['tags'].get('admin_level'), 'level ' + str(e['tags'].get('admin_level')))} "
                                f"“{e['tags'].get('name')}” (admin_level {e['tags'].get('admin_level')})" for e in other})
@@ -240,13 +258,13 @@ def osm_corporation(city, expected_rel=None):
             "geom": poly, "flags": flags, "suspicious": bool(flags)}
 
 
-def osm_wards_in(outline, timeout=240):
+def osm_wards_in(outline, timeout=240, budget_s=None):
     """admin_level 10 (and 9) boundary relations inside an outline's box: (wards, zones), each [{number|name, geom, …}]"""
     w, s, e, n = outline.bounds
     q = (f'[out:json][timeout:{timeout}];(rel["boundary"~"administrative|political"]["admin_level"~"^(9|10)$"]'
          f'({s},{w},{n},{e}););out body geom;')
     wards, zones = [], []
-    for el in overpass(q, timeout=timeout + 30).get("elements", []):
+    for el in overpass(q, timeout=timeout + 30, budget_s=budget_s).get("elements", []):
         if el.get("type") != "relation":
             continue
         t = el.get("tags", {})

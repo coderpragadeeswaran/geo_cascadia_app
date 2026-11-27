@@ -27,7 +27,16 @@ class Settings:
     google_server_key: str = field(default_factory=lambda: _env("GOOGLE_PLACES_SERVER_KEY"))
     cors_origins: list = field(default_factory=lambda: [o.strip() for o in _env("CORS_ORIGINS", "http://localhost:5173").split(",") if o.strip()])
     data_dir: str = field(default_factory=lambda: _env("GEO_DATA_DIR") or os.path.join(ROOT, "data"))
-    offline_retry_s: float = 30.0      # after a DB failure, serve JSON for this long before trying the DB again
+    offline_retry_s: float = 30.0      # once the DB is really unreachable, serve JSON for this long before trying again
+    # Fix 3 (load test 27 Nov): a bounded pool per API process that WAITS for a free connection, and offline mode only after
+    # several consecutive failed connects (one slow connect on this Wi-Fi used to switch the API offline for 30 s).
+    # The free session pooler allows ~15 client connections in all: keep size x API workers under that (4 workers -> 3).
+    db_pool_size: int = field(default_factory=lambda: int(_env("DB_POOL_SIZE", "8") or 8))
+    db_pool_wait_s: float = field(default_factory=lambda: float(_env("DB_POOL_WAIT_S", "10") or 10))
+    db_offline_after: int = field(default_factory=lambda: int(_env("DB_OFFLINE_AFTER", "3") or 3))
+    # auto: the API tries Supabase's transaction pooler (same host, port 6543) once at start-up and keeps the session
+    # pooler (DATABASE_URL, port 5432) when it does not connect quickly. session / transaction: force one.
+    db_pooler: str = field(default_factory=lambda: (_env("DB_POOLER", "auto") or "auto").lower())
     worker_online_s: float = 45.0      # a worker seen within this window counts as online (heartbeat ~15 s, P6)
     max_polygon_km2: float = 1.5       # job size cap for drawn areas (a street click is capped by the picker at 1.2 km)
     # P7.2: default cost cap per job (US$). Stored on each new job; the worker pauses a job whose planned cost is above it

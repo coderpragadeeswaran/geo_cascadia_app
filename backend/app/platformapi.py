@@ -26,6 +26,7 @@ from shapely.ops import unary_union
 from . import audit, auth, geography as geo
 
 router = APIRouter()
+OSM_STEP1_S = 30                       # Fix 4: step 1 gives OpenStreetMap / OpenCity this long ("Map server busy" + Retry)
 DB_LIMIT_MB = 325          # tools/import_osm_local.py --max-db-mb (65 % of Supabase's free 500 MB)
 
 
@@ -91,7 +92,11 @@ def add_city(body: CityIn, request: Request):
     checks = []
     # 1. outline (OpenStreetMap)
     try:
-        osm = geo.osm_corporation(disp)
+        osm = geo.osm_corporation(disp, budget_s=OSM_STEP1_S)
+    except geo.OsmBusy:
+        # Fix 4: OpenStreetMap busy is not "no outline": nothing is added, the wizard says so and offers Retry
+        raise HTTPException(503, "Map server busy - try again. OpenStreetMap did not answer within 30 seconds; "
+                                 "nothing was added.") from None
     except RuntimeError as e:
         osm = {"found": False, "why": str(e)}
     if osm["found"]:
@@ -116,7 +121,7 @@ def add_city(body: CityIn, request: Request):
         meta, res = geo.opencity_find(disp)
         if res:
             try:
-                wards = geo.parse_opencity_kml(geo._get(res["url"], timeout=120))
+                wards = geo.parse_opencity_kml(geo._get(res["url"], timeout=OSM_STEP1_S))
                 v = geo.validate(wards, gz)
                 tried.append(f"OpenCity “{meta.get('title')}”: {geo.checklist_line(v)}")
                 if v["ok"]:
@@ -128,7 +133,7 @@ def add_city(body: CityIn, request: Request):
             tried.append(f"OpenCity: no “{city_key(disp).replace('_', '-')}-wards-map” dataset")
         if chosen is None and osm["found"] and osm.get("geom") is not None:
             try:
-                ow, oz = geo.osm_wards_in(osm["geom"])
+                ow, oz = geo.osm_wards_in(osm["geom"], budget_s=OSM_STEP1_S)
                 if ow:
                     v = geo.validate(ow, gz, osm_zones=oz)
                     tried.append(f"OpenStreetMap: {len(ow)} ward relations, {len(oz)} zones: {geo.checklist_line(v)}")

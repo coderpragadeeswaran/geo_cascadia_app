@@ -1,15 +1,18 @@
-"""D74: Zonal "Request analysis". A zonal office asks its Head office to analyse a street inside its own zone: it picks
-the street on the map and adds a note. Status: Requested -> Approved / Declined (Head office) -> Done (Head office, after
-it has run the existing Analyse step itself). Approving NEVER starts an analysis here: no job, no worker, no Street View,
-no cloud model. The street's name comes from the app's own OpenStreetMap copy (PostGIS, D53) — nothing is asked of
-Google or of OpenStreetMap's servers.
+"""D74 + Fix 1: Zonal "Request analysis". A zonal office uses the SAME Analyse flow on the map as Head office (pick a
+street or type ward numbers -> coverage check -> photos / time / cost), and its last step is "Send request" instead of
+"Start". The request keeps what was picked (`pick`: the street's click, trimmed stretch / the rest of its name, or the
+ward numbers). Status: Requested -> Approved / Declined (Head office, on the Requests page) -> Started: Head office opens
+the approved request on the map (the same flow, pre-picked), presses Start, and the job is linked to the request
+(`job_id`, POST /jobs {request_id}). Approving alone starts nothing: no job, no worker, no Street View, no cloud model.
+The street's name comes from the flow (the app's OpenStreetMap copy) — nothing is asked of Google here.
 
 Refused with one plain sentence: a point outside the corporation's outline, or outside the zone's outline (a zone with no
-outline: outside the corporation is the only check, and the zone is the office's own). Every create / decision / done is
-one audit row (D70); reads are not logged. Rules in auth.POLICY; the zone / corporation checks below.
+outline: outside the corporation is the only check, and the zone is the office's own), or wards of another zone. Every
+create / decision is one audit row (D70); reads are not logged. Rules in auth.POLICY; the zone / corporation checks below.
 """
 from datetime import datetime
-from typing import Optional
+import json
+from typing import List, Optional
 
 from fastapi import APIRouter, HTTPException, Query, Request
 from psycopg.rows import dict_row
@@ -18,7 +21,7 @@ from pydantic import BaseModel, Field
 from . import audit, auth
 
 router = APIRouter()
-STATUS_LABEL = {"requested": "Requested", "approved": "Approved", "declined": "Declined", "done": "Done"}
+STATUS_LABEL = {"requested": "Requested", "approved": "Approved", "declined": "Declined", "done": "Started"}
 NAME_SEARCH_M = 40                      # the nearest named road within this distance names the request
 
 
@@ -43,7 +46,8 @@ def public(request, r):
             "status": r["status"], "status_label": STATUS_LABEL[r["status"]],
             "requested_by": r["requested_name"], "created_at": iso(r["created_at"]),
             "decided_by": r["decided_name"], "decided_at": iso(r["decided_at"]), "decision_note": r["decision_note"],
-            "done_by": r["done_name"], "done_at": iso(r["done_at"])}
+            "done_by": r["done_name"], "done_at": iso(r["done_at"]), "pick": r.get("pick"),
+            "job_id": str(r["job_id"]) if r.get("job_id") else None}
 
 
 def scope(p):
@@ -78,10 +82,21 @@ def list_requests(request: Request, status: Optional[str] = Query(None)):
             "counts": {k: counts.get(k, 0) for k in STATUS_LABEL}, "waiting": counts.get("requested", 0)}
 
 
+class PickIn(BaseModel):
+    by: str = Field("street", description="street (clicked on the map) | wards (typed numbers)")
+    street: Optional[str] = Field(None, max_length=160, description="the street's name as the flow showed it")
+    length_m: Optional[float] = Field(None, ge=0, le=50000)
+    trim: Optional[dict] = Field(None, description="{a, b}: the kept stretch in metres along the street")
+    include_elsewhere: bool = False
+    wards: List[int] = Field(default_factory=list, max_length=100)
+
+
 class RequestIn(BaseModel):
     lat: float = Field(ge=-90, le=90)
     lon: float = Field(ge=-180, le=180)
     note: Optional[str] = Field(None, max_length=500)
+    pick: Optional[PickIn] = Field(None, description="Fix 1: what the Analyse flow picked (shown to Head office, and "
+                                   "used to open the same pick on the map)")
 
 
 def street_name(c, lat, lon):
@@ -142,14 +157,32 @@ def create(body: RequestIn, request: Request):
     if bad:
         raise HTTPException(422, bad)
     note = " ".join((body.note or "").split()) or None
+    pk = body.pick
     with pool.connection() as c:
+        if pk and pk.by == "wards":
+            wards = sorted(set(pk.wards))
+            if not wards:
+                raise HTTPException(422, "Type the ward numbers first.")
+            mine = {r[0] for r in c.execute("select number from wards where corporation_id = %s and zone_id = %s and number = any(%s)",
+                                             (p.corporation_id, p.zone_id, wards)).fetchall()}
+            if set(wards) - mine:
+                raise HTTPException(422, f"Only wards of {p.zone_name} zone can be requested.")
         ward = ward_at(c, p.corporation_id, body.lat, body.lon)
-        name = street_name(c, body.lat, body.lon)
+        if pk and pk.by == "wards":
+            name = "Ward" + ("s " if len(pk.wards) > 1 else " ") + ", ".join(str(n) for n in sorted(set(pk.wards)))
+        else:
+            name = (pk.street.strip() if pk and pk.street and pk.street.strip() else None) or street_name(c, body.lat, body.lon)
+        pick = None
+        if pk:
+            pick = {"by": "wards" if pk.by == "wards" else "street", "street": name, "length_m": pk.length_m,
+                    "include_elsewhere": bool(pk.include_elsewhere),
+                    "trim": {k: float(pk.trim[k]) for k in ("a", "b")} if pk.trim and {"a", "b"} <= set(pk.trim) else None,
+                    "wards": sorted(set(pk.wards)) if pk.by == "wards" else []}
         rid = c.execute("""insert into analysis_requests (corporation_id, zone_id, ward_id, requested_by, lat, lon, street, note,
-                                                          is_test)
-                           values (%s, %s, %s, %s, %s, %s, %s, %s, %s) returning id""",
+                                                          is_test, pick)
+                           values (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s) returning id""",
                         (p.corporation_id, p.zone_id, ward[0] if ward else None, p.id, body.lat, body.lon, name, note,
-                         audit.is_test_request(request.scope, p))).fetchone()[0]
+                         audit.is_test_request(request.scope, p), json.dumps(pick) if pick else None)).fetchone()[0]
         r = c.cursor(row_factory=dict_row).execute(SELECT + " where r.id = %s", (rid,)).fetchone()
     out = public(request, r)
     audit.note(request, object_id=rid, label=f"{out['street']} ({out['number']})", zone_name=p.zone_name,
@@ -176,7 +209,8 @@ class DecideIn(BaseModel):
 
 @router.post("/requests/{rid}/decide", tags=["requests"])
 def decide(rid: int, body: DecideIn, request: Request):
-    """Head office approves or declines a waiting request. Approving starts nothing: Head office then runs Analyse itself."""
+    """Head office approves or declines a waiting request. Approving starts nothing: Head office then opens it on the map
+    (the Analyse flow, pre-picked) and presses Start there (Fix 1)."""
     p, r = _get(request, rid)
     if body.decision not in ("approve", "decline"):
         raise HTTPException(422, "Choose Approve or Decline.")
@@ -194,7 +228,8 @@ def decide(rid: int, body: DecideIn, request: Request):
 
 @router.post("/requests/{rid}/done", tags=["requests"])
 def done(rid: int, request: Request):
-    """Head office marks an approved request done (after it has analysed the street with Analyse)"""
+    """Kept for API compatibility (Fix 1): an approved request is marked started by POST /jobs {request_id}; the app no
+    longer offers a separate "Mark done" button"""
     p, r = _get(request, rid)
     if r["status"] != "approved":
         raise HTTPException(409, "Only an approved request can be marked done.")

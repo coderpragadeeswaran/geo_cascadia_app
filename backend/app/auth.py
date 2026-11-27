@@ -570,6 +570,7 @@ WORKER = Rule(worker=True)
 VIEW = Rule(HZ, area="slug", offline=True, why="Field users see only the review items assigned to them.")
 HEAD_ONLY = Rule(HO, why="Only Head office can do this.")
 JOBS = Rule(HO, why="Only Head office can see and start analyses (Jobs).")
+ANALYSE_FLOW = Rule(HZ, why="Only Head office and zonal offices pick streets to analyse.")
 # D72: Under the Hood and Trust are Head office pages (Zonal office: Explore, Review, Orders, Audit; Field: its own app)
 HOOD = Rule(HO, area="slug", offline=True, why="Under the Hood is for Head office.")
 TRUST = Rule(HO, offline=True, why="Trust is for Head office.")
@@ -722,8 +723,9 @@ POLICY = {
     ("POST", "/setup/boundaries/use"): Rule(frozenset({H, P}), why="Only Head office (its city) or the Platform admin sets up a city."),
     ("POST", "/setup/boundaries/manual"): Rule(frozenset({H, P}), why="Only Head office (its city) or the Platform admin sets up a city."),
     ("GET", "/setup/streets"): Rule(frozenset({H, P}), why="Only Head office (its city) or the Platform admin sets up a city."),
-    ("POST", "/setup/coverage"): Rule(frozenset({H, P}), why="Only Head office (its city) or the Platform admin sets up a city."),
-    ("POST", "/setup/estimate"): Rule(frozenset({H, P}), why="Only Head office (its city) or the Platform admin sets up a city."),
+    # Fix 1: the coverage check and the estimate are also the map Analyse flow's steps 2 and 3 (a zonal office: its zone)
+    ("POST", "/setup/coverage"): Rule(frozenset({H, Z, P}), why="Field users don't analyse streets."),
+    ("POST", "/setup/estimate"): Rule(frozenset({H, Z, P}), why="Field users don't analyse streets."),
     ("POST", "/setup/staff"): Rule(frozenset({H, P}), why="Only Head office or the Platform admin adds staff."),
     ("POST", "/setup/zones"): Rule(frozenset({H, P}), why="Only Head office or the Platform admin adds zones here."),
     ("GET", "/platform/gazette-cities"): PLATFORM,
@@ -733,7 +735,10 @@ POLICY = {
     ("GET", "/public/owner/{token}"): PUBLIC, ("POST", "/public/owner/{token}/photo"): PUBLIC,
     ("POST", "/public/owner/{token}/answer"): PUBLIC,
     # analyses (Analyse, the cost cap and its approval, the Jobs page)
-    ("POST", "/jobs/preview"): JOBS, ("POST", "/jobs/plan-estimate"): JOBS, ("GET", "/jobs/plan-estimate/{key}"): JOBS,
+    # Fix 1 (one analysis flow): the free steps of the map's Analyse flow (the street under a click, the planner's cost
+    # estimate) are the same for a zonal office, inside its own zone (checked in jobs.py); only Head office starts a job
+    ("POST", "/jobs/preview"): ANALYSE_FLOW, ("POST", "/jobs/plan-estimate"): ANALYSE_FLOW,
+    ("GET", "/jobs/plan-estimate/{key}"): ANALYSE_FLOW,
     ("POST", "/jobs"): JOBS, ("GET", "/jobs"): JOBS, ("POST", "/jobs/clear-test"): JOBS, ("GET", "/jobs/{job_id}"): JOBS,
     ("GET", "/jobs/{job_id}/minimap"): JOBS, ("POST", "/jobs/{job_id}/cancel"): JOBS, ("DELETE", "/jobs/{job_id}"): JOBS,
     ("POST", "/jobs/{job_id}/approve"): Rule(HO, why="Only Head office can approve an analysis over the cost cap."),

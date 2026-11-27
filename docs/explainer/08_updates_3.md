@@ -2642,3 +2642,82 @@ manual › coverage › staff › analyse; Staff offers Head office first; `erod
 outline and the page waited over 6 min); `tools/import_boundaries.py` was not re-run (it would refetch Trichy /
 Tiruppur from Overpass), so `data/boundaries/madurai/validation.json` still records the 15 Oct check; a repaired sliver
 goes to one ward by rule, not by survey.
+
+
+## 27 Nov 2026 · D89 — One analysis flow, duplicates removed, database connections, leftovers
+
+**What.** (1) **One analysis flow** on the map for Head office and zonal offices: 1 Pick (a street clicked on the map,
+or ward numbers as a shortcut) → 2 Coverage (OpenStreetMap vs Microsoft buildings, Street View km — free look-ups) →
+3 Cost (photos, time, Google / Amazon Nova / EC2) → Head office **Start** or zonal **Send request**. City setup's
+"Analyse new streets", Requests' "Start on the map" / "Request on the map" and the command palette only open it.
+Requests is only for approving / declining; Jobs stays the status list. (2) **Duplicate audit**: every action or number
+shown in two or more places, kept / removed / merged (table below). (3) **Database connections**: a bounded pool per API
+process that waits for a free connection; offline mode only after 3 failed connects in a row; 503 "try again" instead
+of HTTP 500; the transaction pooler when it connects. (4) **Leftovers**: City setup step 1 gives OpenStreetMap 30 s
+("Map server busy - try again" + Retry); the Erode sample removed; Madurai's `validation.json` refreshed;
+`worker/fake_worker.py` no longer crashes on "✓" when piped on Windows.
+
+**Why.** A new analysis could be started from three places with three different forms (and a fourth card for the
+zonal office), so the same street showed different coverage and cost screens. "Mark done" could disagree with what
+happened. Two screens counted the same thing differently. The load test showed one stalled connect switching the API
+offline for 30 s and three endpoints answering HTTP 500. Step 1 waited 6+ minutes when Overpass did not answer.
+
+**How.** Backend: `jobs.need_pick_area` (a zonal office: inside its zone, `analysisreq.where_problem`), `POST /jobs
+{request_id}` (approved request of this corporation → job queued and the request set "Started" with `job_id` in one
+transaction; 409 otherwise); `citysetup` coverage / estimate accept `lines` + `name` and `_zone_check`; `auth.POLICY`
+`ANALYSE_FLOW` (H + Z) for `/jobs/preview`, `/jobs/plan-estimate`, and H + Z + P for `/setup/coverage|estimate`;
+`analysisreq` stores `pick`, "Started" label; `briefing` counts = the lists they open; `hood` coverage from
+`views.coverage`; `db.Pool` (semaphore, wait, `DbBusy`, failed-connect counter, `choose_pool`), `store.Data` (offline
+only when `down`), `main.py` 503 handlers, `/health` `db_pool`; `geography.OsmBusy` + `overpass(budget_s)`,
+`OSM_STEP1_S` = 30 s in `citysetup.outline_find` and `platformapi.add_city`. Web: `components/AnalysePanel.tsx` (the
+flow; `CoverageView` reused by the Platform wizard), `map/analyse.ts` (`step`, `by`, `wards`, `request`, `openRequest`,
+`startAt`, `checkedLines`), `TopBar.tsx` (one `AnalyseButton`), `Explore.tsx`, `MapView.tsx`, `CommandPalette.tsx`,
+`pages/Requests.tsx`, `pages/Setup.tsx` (`BusyNote`), `phone/PhoneApp.tsx`, `api/requests.ts`, `api/setup.ts`,
+`lib/helpContent.ts`; `components/RequestAnalysis.tsx` deleted; `scripts/fix1-clickthrough.ts`. Migration 031
+(`analysis_requests.pick`, `job_id`; role `extra_float_digits = 3`; Erode removed). `worker/fake_worker.py`: stdout /
+stderr reconfigured to UTF-8. `tools/import_boundaries.build('madurai', refresh=False)` for Madurai only.
+
+**Duplicate audit.**
+
+| Item | Where it appeared | Result | Why |
+|---|---|---|---|
+| Start a new analysis | Map → Analyse; City setup → "Analyse new streets" (its own coverage + estimate + Start form); Requests → "Open in Analyse"; command palette | **Merged** | One action with three different flows. Now one flow on the map: Pick → Coverage → Cost → Start. City setup, Requests and the palette only open it. |
+| Request an analysis (zonal office) | Top bar "Request analysis" (its own card: click → name → note); Requests → "Request on the map" | **Merged** | The same job with different steps. It is now the same flow, ending in "Send request". The Requests button stays as a shortcut into it. |
+| Mark a request done | Requests "Mark done" (by hand), separate from actually starting the job | **Removed** | The status could disagree with what happened. Start on an opened request links the job and sets "Started". |
+| Coverage check (OpenStreetMap vs Microsoft, Street View km) | City setup coverage step (its own two-column view); map flow step 2 | **Merged** | One endpoint (`citysetup._coverage`) and one view (`CoverageView`) everywhere. |
+| "Photos facing no mapped building" | Map low-coverage note, area cards, Trust (`meta.run.coverage`) vs System / Hood (its own count from `plan.json`) | **Merged (one source)** | Two calculations that could drift apart (they agreed on all 12 areas on 27 Nov). Hood now reads `views.coverage` too. |
+| Ward cost estimate | City setup "Cost and start" step; map flow step 3 | **Merged** | Same `/setup/estimate`. City setup's form is gone. The Platform wizard keeps an estimate only (no Start, no map). |
+| "Requests waiting" | Today card, Requests tiles, rail badge, phone Approvals | **Merged (one count)** | Today counted test rows that the Requests page hides. It now uses the same filter. |
+| Today "new mismatches" | Today card / phone Today vs the list its tap opens | **Fixed** | It summed no-record + differs over every new area, but the tap opened one area's "Not in register". Now it shows the newest area's not-in-register count, the same number the list shows. |
+| Notifications on phone Home | Header bell + "Notifications" tile on the same screen | **Removed (bell on Home)** | The same button twice on one screen. The bell stays on every other phone screen. |
+| Map request card (`RequestAnalysis.tsx`: button, map controller, card) | Top bar + map | **Removed (file deleted)** | Replaced by the one flow. |
+| Job Approve / Cancel / Retry | Map job card after Start; Jobs page | **Kept** | Same API, same behaviour. The card is the live progress right after Start; Jobs is the status list with links to results. |
+| Worker light → Jobs; Jobs → "Open the area" / System | Top bar; Jobs rows | **Kept** | Shortcuts that lead to the one real place. |
+| Today vs Notifications | Top bar "Today" + card; bell panel | **Kept** | Today = 5 summary counts; the bell = one alert per event. No item is listed in both. |
+| Phone tiles (Approvals, Zones, Search, Map list) | Phone vs laptop pages | **Kept** | The same data in a phone layout. |
+| Command palette "Analyse new streets…" / "Request analysis…", page jumps | Palette | **Kept** | Shortcuts into the flow and the pages. |
+| "Show on the map" on a request | Requests row | **Kept** | Only flies to the spot; nothing else. |
+| Offline strip (no network) vs Offline badge (database) | AppBanners; top bar | **Kept** | Different conditions (the phone's network vs the database). |
+| Platform admin wizard: coverage + estimate | Platform page | **Kept, reusing the same view and endpoints** | The Platform admin has no map and needs the numbers to set up a corporation. There is no Start there. |
+| `GET /requests/check`, `POST /requests/{id}/done` | API only | **Kept in the API, unused by the app** | Backward compatibility; no button leads there. |
+
+**Numbers (27 Nov, live API + click-through at 1366 × 768 and 390 × 844, Google blocked in the browser, test DB).**
+Zonal `POST /jobs/preview` Sanganur Road → 200 (1,106 m); Dr Alagesan Road → 403 "This street is outside North zone. …";
+zonal coverage ward 5 → 403 "ward 5 is not in North zone."; ward 1 → 52 of about 2,671 buildings; estimate ward 1:
+11,992 photos, 91 min, Google $83.94, Nova $0.585, EC2 $0. Requests (test-marked): AR-0012 start before approval 409 →
+approve → Start → "Started", `job_id` = the job, second Start 409; AR-0013 / AR-0014 "Ward 1"; three test jobs cleared.
+Browser: Head office "Analyse", zonal "Request analysis"; Next off with "Type one or more ward numbers first."; Ward 29
+coverage 2,181 of about 1,937 · 16.1 of 22.47 km (43 of 60 points); cost ≈ 4,479 photos · ≈ 36 min · Google ≈ $31.35 ·
+Nova ≈ $0.22 · EC2 $0.00; card 360 × 482 px inside 1366 × 768; AR-0014 sent by north.zonal, approved, "Start on the map"
+opened it on Coverage; AR-0011 (a street) the same; phone Home: no second bell. Pool: one connection busy 2 s → the next
+request waited 2.4 s and ran; busy beyond the wait → `DbBusy`; an unreachable address → down = False, False, True.
+Transaction pooler from this Wi-Fi: 15.6 s / timeout (session pooler 0.4–0.8 s) → `auto` kept the session pooler.
+Step 1 against a non-answering server: `OsmBusy` after 30 s (was up to 4 × 2 × 240 s). Erode retried: OSM answered in
+70 s, no admin_level 8 boundary → removed (1 corporation, 5 zones, 60 wards, 1 user, 1 setup row). Madurai
+`validation.json`: ok, 1 tiny overlap fixed (141 m²). Fake worker piped: exit 1 before, exit 0 after. Typecheck clean.
+
+**Limits.** Not load-tested again (per the brief). The map click itself was not scripted (Google blocked); the street
+path was checked through the API and through a request opened on the map. A ward pick starts one street at a time (the
+queue's rule): "Start: <first street>". The transaction pooler is supported but not used from this laptop.
+`GET /requests/check` and `POST /requests/{id}/done` stay in the API with no button. The click-through's test-marked
+requests (AR-0011 to AR-0014) stay in the test database, hidden from real users.

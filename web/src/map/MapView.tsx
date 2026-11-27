@@ -15,7 +15,6 @@ import { queryApplies } from '@/lib/query'
 import { useFocus, wardTest } from '@/lib/useAreaData'
 import { useUi } from '@/store/ui'
 import { pickedLines, setAnalyseCity, useAnalyse } from './analyse'
-import { useRequestPick } from '@/components/RequestAnalysis'
 import { bboxCenter, fitZoom, flyTo, isFlying, OBJECT_TILT, STREET_TILT, tiltTo, yieldToUser } from './camera'
 import { useDriveMark } from './drive'
 import { mainLine, slice } from './trim'
@@ -247,14 +246,14 @@ function DeckLayers({ introDone }: { introDone: boolean }) {
       layers,
       onHover: (info: PickingInfo) => {
         const ui = useUi.getState()
-        const p = ui.analyse || ui.drive || useRequestPick.getState().on ? null : (info.object as { p?: AnyProps } | null)?.p ?? null
+        const p = ui.analyse || ui.drive ? null : (info.object as { p?: AnyProps } | null)?.p ?? null
         ui.setHovered(p ? { props: p, x: info.x, y: info.y } : null)
         if (!!p !== hovering) { hovering = !!p; map?.setOptions({ draggableCursor: p ? 'pointer' : null }) }
       },
       onClick: (info: PickingInfo) => {
         const p = (info.object as { p?: AnyProps } | null)?.p
         const ui = useUi.getState()
-        if (ui.analyse || ui.drive || useRequestPick.getState().on) return   // analyse / request: the map click picks a street; drive: the strip steers
+        if (ui.analyse || ui.drive) return   // Analyse (Head office and zonal offices): the map click picks a street; drive: the strip steers
         const wo = (info.object as { wo?: { id: number } } | null)?.wo
         if (wo) return ui.go('workorders', String(wo.id))       // D71: a work order marker opens the order
         if (!p) return ui.select(null)
@@ -538,10 +537,13 @@ function veilFor(map: google.maps.Map, color: string) {
 }
 
 /** Analyse mode: Street View coverage is the snapping guide (shown only near the pointer by the flashlight overlay),
- *  a crosshair cursor, and a map click picks the street under it (a new click cancels a pending lookup). */
+ *  a crosshair cursor, and a map click picks the street under it (a new click cancels a pending lookup). Fix 1: only on
+ *  the flow's Pick step with "On the map" chosen; on Coverage / Cost (or with ward numbers) the map is just a map. */
 function AnalyseController() {
   const map = useMap('main')
-  const on = useUi((s) => s.analyse)
+  const flowOn = useUi((s) => s.analyse)
+  const picking = useAnalyse((s) => s.step === 'pick' && s.by === 'street')
+  const on = flowOn && picking
   useEffect(() => {
     if (!map || !on) return
     const cov = new google.maps.StreetViewCoverageLayer()
@@ -550,9 +552,7 @@ function AnalyseController() {
     const l = map.addListener('click', (e: google.maps.MapMouseEvent) => {
       if (e.latLng) useAnalyse.getState().pick(e.latLng.lat(), e.latLng.lng())
     })
-    const esc = (ev: KeyboardEvent) => { if (ev.key === 'Escape') { useUi.getState().setAnalyse(false); useAnalyse.getState().reset() } }
-    window.addEventListener('keydown', esc)
-    return () => { cov.setMap(null); l.remove(); map.setOptions({ draggableCursor: null }); window.removeEventListener('keydown', esc) }
+    return () => { cov.setMap(null); l.remove(); map.setOptions({ draggableCursor: null }) }
   }, [map, on])
-  return null
+  return null   // Esc: the flow panel (components/AnalysePanel.tsx) closes itself from any step
 }

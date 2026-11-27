@@ -1,7 +1,7 @@
 /** D87 / D88 City setup.
  *  - Head office (#/setup, "City setup"): a STATUS view of its own corporation — boundaries (automatic / manual, wards
  *    mapped, tiny repairs), zones staffed, map data — and two big actions, each its own short flow with Back / Cancel:
- *    "Add staff" (the staff step) and "Analyse new streets" (coverage → cost → start). Manual mode only shows when the
+ *    "Add staff" (the staff step) and "Analyse new streets" (Fix 1: opens the Map's one Analyse flow in pick mode). Manual mode only shows when the
  *    city has no exact boundaries: then "Upload ward boundaries" and the setup progress.
  *  - Platform admin ("Add a new corporation", pages/Platform.tsx): the full wizard — city → boundaries → manual mode
  *    (only when no valid boundaries exist) → coverage → staff (incl. the Head office account) → analyse (estimate).
@@ -9,11 +9,11 @@
 import { useQueryClient } from '@tanstack/react-query'
 import { AnimatePresence, motion } from 'framer-motion'
 import {
-  ArrowLeft, ArrowRight, Building2, Check, CheckCircle2, ChevronDown, CircleAlert, FileUp, Info, Loader2, Map as MapIcon,
+  ArrowLeft, ArrowRight, Check, CheckCircle2, ChevronDown, CircleAlert, FileUp, Info, Loader2, Map as MapIcon,
   MapPinned, Plus, Rocket, Search, ShieldCheck, Trash2, Upload, UserPlus, Users, Wrench, X,
 } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { api, ApiError } from '@/api/client'
+import { ApiError } from '@/api/client'
 import {
   addCorporation, addStaff, addZone, applyBoundaries, checkCoverage, chooseManual, estimateArea, findOutline, findStreets, gazetteCities,
   keepOutline, searchBoundaries, setSetupCorp, uploadBoundaries, useSetupCity, type AddCorpResult, type AreaPick, type Candidate, type Coverage,
@@ -21,13 +21,15 @@ import {
 } from '@/api/setup'
 import { Num, REDUCED, Skel } from '@/components/DueChip'
 import { cn } from '@/lib/utils'
+import { CoverageView } from '@/components/AnalysePanel'
+import { useAnalyse } from '@/map/analyse'
 import { useUi } from '@/store/ui'
 
 type StepK = 'new' | 'city' | 'bounds' | 'manual' | 'coverage' | 'staff' | 'analyse'
 const STEP: Record<StepK, { label: string; Icon: typeof MapPinned }> = {
   new: { label: 'City', Icon: MapPinned }, city: { label: 'City', Icon: MapPinned }, bounds: { label: 'Boundaries', Icon: MapIcon },
   manual: { label: 'Manual mode', Icon: Users }, coverage: { label: 'Coverage', Icon: ShieldCheck }, staff: { label: 'Staff', Icon: Users },
-  analyse: { label: 'Cost and start', Icon: Rocket },
+  analyse: { label: 'Cost estimate', Icon: Rocket },
 }
 const FIELD = 'h-11 w-full min-w-0 rounded-[var(--ns-r-control)] bg-transparent px-3 text-[15px] outline-none focus:shadow-[inset_0_0_0_1.5px_var(--ns-sodium)]'
 const RING = { boxShadow: 'inset 0 0 0 1px var(--ns-line-strong)' }
@@ -35,12 +37,13 @@ const err = (e: unknown) => (e instanceof ApiError ? e.message : 'The server did
 const cityName = (c?: SetupCity) => c?.corporation.name.replace(' City Municipal Corporation', '') ?? 'your city'
 
 // ------------------------------------------------------------------------------------------------ Head office: status + flows
-type FlowK = 'staff' | 'analyse' | 'upload'
+type FlowK = 'staff' | 'upload'
 const FLOWS: Record<FlowK, { title: string; steps: StepK[] }> = {
   staff: { title: 'Add staff', steps: ['staff'] },
-  analyse: { title: 'Analyse new streets', steps: ['coverage', 'analyse'] },
   upload: { title: 'Upload ward boundaries', steps: ['bounds'] },
 }
+/** Fix 1: "Analyse new streets" is the Map's one Analyse flow (pick → coverage → cost → Start), opened in pick mode */
+const openAnalyse = () => { useAnalyse.getState().reset(); useUi.getState().go('explore'); useUi.getState().setAnalyse(true) }
 
 export default function CitySetup() {
   const q = useSetupCity(true, null)                           // Head office: always its own corporation
@@ -96,7 +99,7 @@ function Status({ c, open }: { c: SetupCity; open: (f: FlowK) => void }) {
       {manual && <ManualProgress c={c} onUpload={() => open('upload')} />}
       <div className="mt-6 grid gap-4 md:grid-cols-2">
         <Action Icon={UserPlus} title="Add staff" text="Zonal offices and field officers for your zones — one by one or from a CSV file." onClick={() => open('staff')} data="staff" />
-        <Action Icon={Rocket} title="Analyse new streets" text="Check what the free map data and Street View cover, see the cost, then start." onClick={() => open('analyse')} data="analyse" />
+        <Action Icon={Rocket} title="Analyse new streets" text="Opens the map: pick streets or type ward numbers, check coverage and cost, then start." onClick={openAnalyse} data="analyse" />
       </div>
     </>
   )
@@ -203,6 +206,17 @@ function StepBody({ k, c, pick, setPick, onManual, onCreated }: { k: StepK; c: S
   return <AnalyseStep c={c} pick={pick} setPick={setPick} />
 }
 
+/** Fix 4: OpenStreetMap did not answer within 30 s (or the server timed out): one plain line and a Retry button */
+function BusyNote({ msg, busy, retry }: { msg: string; busy: boolean; retry: () => void }) {
+  return (
+    <div className="mt-3 flex flex-wrap items-center gap-3 rounded-[var(--ns-r-control)] p-3" role="alert" style={{ boxShadow: 'inset 0 0 0 1px var(--ns-sodium)' }} data-setup-busy>
+      <CircleAlert className="size-4 shrink-0" style={{ color: 'var(--ns-sodium)' }} />
+      <p className="t-small min-w-0 flex-1">{msg}</p>
+      <button className="btn btn-line h-9 gc-press" disabled={busy} onClick={retry}>{busy ? <Loader2 className="size-4 animate-spin" /> : null} Retry</button>
+    </div>
+  )
+}
+
 function Retry({ e, retry }: { e: unknown; retry: () => void }) {
   return <div className="sheet mt-6 max-w-lg p-5" role="alert"><p className="t-body">Couldn’t load the city.</p><p className="t-small ink2 mt-1">{err(e)}</p>
     <button className="btn btn-line mt-3" onClick={retry}>Try again</button></div>
@@ -271,10 +285,10 @@ function NewCorpStep({ onCreated }: { onCreated: (id: string) => void }) {
               onKeyDown={(e) => { if (e.key === 'Enter') add() }} />
             <datalist id="gz-cities">{free.map((x) => <option key={x.key} value={x.name}>{x.zones} zones · {x.wards} wards</option>)}</datalist>
             <button className="btn btn-solid h-11 shrink-0 gc-press" disabled={busy || !name.trim()} onClick={add} data-new-city-add>
-              {busy ? <Loader2 className="size-4 animate-spin" /> : <Search className="size-4" />} {busy ? 'Looking it up (up to a few minutes)…' : 'Find and add'}</button>
+              {busy ? <Loader2 className="size-4 animate-spin" /> : <Search className="size-4" />} {busy ? 'Looking it up (up to a minute)…' : 'Find and add'}</button>
           </div>
           {free.length > 0 && <p className="t-small ink3 mt-2">Not on the platform yet: {free.slice(0, 12).map((x) => x.name).join(', ')}{free.length > 12 ? '…' : ''}</p>}
-          {msg && <Note tone="warn">{msg}</Note>}
+          {msg && <BusyNote msg={msg} busy={busy} retry={add} />}
         </>
       ) : (
         <div className="mt-4" data-new-city-result>
@@ -325,7 +339,7 @@ function CityStep({ c }: { c: SetupCity }) {
               Exact wards (next step) replace any outline with their union.</Details>
           </div>
         )}
-        {msg && <Note tone="info">{msg}</Note>}
+        {msg && (/busy|didn’t answer/i.test(msg) ? <BusyNote msg={msg} busy={busy === 'find'} retry={find} /> : <Note tone="info">{msg}</Note>)}
         {c.viewer !== 'platform' && <Details title="Adding another city">A Head office account belongs to one corporation. New cities are added by the platform admin.</Details>}
       </div>
       <GeoPreview layers={[{ g: c.corporation.outline, tone: 'var(--ns-ink2)', dash: true }, ...(f?.geojson ? [{ g: f.geojson, tone: 'var(--ns-sodium)' }] : []),
@@ -531,38 +545,7 @@ function CoverageStep({ c, pick, setPick }: { c: SetupCity; pick: AreaPick; setP
       <button className="btn btn-solid mt-4 h-11 gc-press" disabled={!has || busy} onClick={run} data-setup-check>
         {busy ? <Loader2 className="size-4 animate-spin" /> : <ShieldCheck className="size-4" />} {busy ? 'Checking (free Street View look-ups)…' : 'Check coverage'}</button>
       {msg && <Note tone="warn">{msg}</Note>}
-      {r && <CoverageResult r={r} />}
-    </div>
-  )
-}
-
-function CoverageResult({ r }: { r: Coverage }) {
-  const sv = r.street_view
-  const svShare = sv.km_with != null && sv.km_total ? sv.km_with / sv.km_total : null
-  const verdict = r.osm_share == null ? 'No building reference for this place.'
-    : r.osm_share < 0.3 ? 'Buildings: few are mapped here, so the analysis will rely on the camera (outlines come only from photos and Microsoft footprints).'
-      : r.osm_share < 0.7 ? 'Buildings: about half are mapped; the analysis finds the rest from photos where it can.' : 'Buildings: well mapped.'
-  return (
-    <motion.div className="mt-5 grid gap-3 md:grid-cols-2" initial={REDUCED ? false : { opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} data-setup-coverage>
-      <Meter Icon={Building2} title="Buildings on the map" value={r.osm_share} big={`${r.osm_buildings.toLocaleString('en-IN')} of about ${r.ms_buildings.toLocaleString('en-IN')}`}
-        text={`OpenStreetMap outlines in ${r.label}, against Microsoft’s satellite footprints (${r.km2} km²).`} />
-      <Meter Icon={MapIcon} title="Street View" value={svShare} big={sv.km_with != null ? `${sv.km_with} of ${sv.km_total} km` : `${sv.km_total} km of street`}
-        text={sv.why ?? `${sv.with} of ${sv.checked} points along the streets have Street View${sv.newest ? `, photos from ${sv.oldest === sv.newest ? sv.newest : `${sv.oldest} to ${sv.newest}`}` : ''}. Free look-ups only: no photo bought.`} />
-      <p className="t-small ink2 md:col-span-2">{verdict}</p>
-      <Details title="How this is measured">Buildings: OpenStreetMap outlines whose centre is in the place, against Microsoft’s footprints (the same “X of about Y buildings” idea as an analysed area’s coverage line, before any analysis). Street View: one free Google metadata look-up every 100 m along the drivable streets (at most 60), times the street length.</Details>
-    </motion.div>
-  )
-}
-
-function Meter({ Icon, title, value, big, text }: { Icon: typeof Building2; title: string; value: number | null; big: string; text: string }) {
-  const tone = value == null ? 'var(--ns-ink3)' : value < 0.3 ? 'var(--ns-no-record)' : value < 0.7 ? 'var(--ns-sodium)' : 'var(--ns-discrepancy)'
-  return (
-    <div className="rounded-[var(--ns-r-control)] p-4" style={{ background: 'var(--ns-bg2)' }}>
-      <div className="t-micro flex items-center gap-1.5"><Icon className="size-4" /> {title}</div>
-      <p className="mt-1 text-[22px] font-[680]"><span className="t-data" style={{ color: tone }}>{value == null ? '—' : <Num v={Math.round(value * 100)} suffix="%" />}</span> <span className="text-[15px] font-[560] ink2">{big}</span></p>
-      <div className="mt-2 h-2 overflow-hidden rounded-full" style={{ background: 'var(--ns-bg0)' }}>
-        <motion.div className="h-full rounded-full" style={{ background: tone }} initial={REDUCED ? false : { width: 0 }} animate={{ width: `${Math.max(2, (value ?? 0) * 100)}%` }} transition={{ duration: 0.8 }} /></div>
-      <p className="t-small ink2 mt-2">{text}</p>
+      {r && <div className="mt-5 max-w-[560px]"><CoverageView r={r} /></div>}
     </div>
   )
 }
@@ -651,26 +634,16 @@ function StaffStep({ c }: { c: SetupCity }) {
 // ------------------------------------------------------------------------------------------------ 6 · analyse
 function AnalyseStep({ c, pick, setPick }: { c: SetupCity; pick: AreaPick; setPick: (p: AreaPick) => void }) {
   const [e, setE] = useState<Estimate | null>(null)
-  const [busy, setBusy] = useState<'est' | 'start' | null>(null)
+  const [busy, setBusy] = useState(false)
   const [msg, setMsg] = useState<string | null>(null)
-  const [confirm, setConfirm] = useState(false)
-  const [started, setStarted] = useState<string | null>(null)
   const has = !!(pick.wards?.length || pick.streets?.length)
-  const est = async () => { setBusy('est'); setMsg(null); setE(null); try { setE(await estimateArea(pick)) } catch (x) { setMsg(err(x)) } finally { setBusy(null) } }
-  const start = async () => {
-    if (!e?.start) return
-    setBusy('start'); setMsg(null)
-    try {
-      const r = await api<{ job: { id: string }; notice: string | null }>('/jobs', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ lat: e.start.lat, lon: e.start.lon }) })
-      setStarted(r.notice ? `Queued — ${r.notice.replace(/^queued — /, '')}.` : 'Queued. Follow it on the Jobs page.'); setConfirm(false)
-    } catch (x) { setMsg(err(x)) } finally { setBusy(null) }
-  }
+  const est = async () => { setBusy(true); setMsg(null); setE(null); try { setE(await estimateArea(pick)) } catch (x) { setMsg(err(x)) } finally { setBusy(false) } }
   return (
     <div>
-      <StepHead n={6} title="Estimate, then analyse" sub="Photos, time and cost for what you choose. Start sends it to the analysis queue with the usual cost cap and approval." />
+      <StepHead n={6} title="Cost estimate" sub="Photos, time and cost for what you choose, before anything is bought. The corporation’s Head office starts analyses on its Map (Analyse), with the usual cost cap and approval." />
       <div className="mt-4"><Picker c={c} pick={pick} setPick={(p) => { setPick(p); setE(null) }} /></div>
-      <button className="btn btn-solid mt-4 h-11 gc-press" disabled={!has || !!busy} onClick={est} data-setup-estimate>
-        {busy === 'est' ? <Loader2 className="size-4 animate-spin" /> : <Info className="size-4" />} {busy === 'est' ? 'Estimating…' : 'Estimate'}</button>
+      <button className="btn btn-solid mt-4 h-11 gc-press" disabled={!has || busy} onClick={est} data-setup-estimate>
+        {busy ? <Loader2 className="size-4 animate-spin" /> : <Info className="size-4" />} {busy ? 'Estimating…' : 'Estimate'}</button>
       {msg && <Note tone="warn">{msg}</Note>}
       {e && (
         <motion.div className="mt-5" initial={REDUCED ? false : { opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} data-setup-est>
@@ -682,22 +655,7 @@ function AnalyseStep({ c, pick, setPick }: { c: SetupCity; pick: AreaPick; setPi
             <Big k="EC2" v={e.ec2_usd} money />
           </div>
           <Details title="How is this estimated?">{e.basis.text}</Details>
-          {e.google_usd != null && e.google_usd > e.cap_usd && <Note tone="warn">Above the ${e.cap_usd} cost cap: the analysis will pause and wait for your approval on the Jobs page before buying more photos.</Note>}
-          {c.viewer === 'platform' ? <Note tone="info">The corporation’s Head office starts analyses from City setup (one street at a time, with the cost cap and its approval).</Note>
-            : started ? <Note tone="ok">{started}</Note> : e.start && (
-            <div className="mt-4 flex flex-wrap items-center gap-3">
-              <button className="btn btn-solid h-11 gc-press" onClick={() => setConfirm(true)} data-setup-start><Rocket className="size-4" /> Start: {e.start.name ?? 'the first street'}</button>
-              <span className="t-small ink3">One street at a time (the queue’s rule); the others stay on this list.</span>
-            </div>
-          )}
-          {confirm && e.start && (
-            <div className="mt-3 rounded-[var(--ns-r-control)] p-4" style={{ boxShadow: 'inset 0 0 0 1.5px var(--ns-sodium)' }} role="alertdialog" aria-label="Start the analysis?">
-              <p className="text-[16px] font-[620]">Start analysing {e.start.name}?</p>
-              <p className="t-small ink2 mt-1">It goes into the queue; the worker plans the real cameras first and stops above the cost cap for your approval.</p>
-              <div className="mt-3 flex gap-2"><button className="btn btn-solid h-10 gc-press" disabled={busy === 'start'} onClick={start}>{busy === 'start' ? <Loader2 className="size-4 animate-spin" /> : <Check className="size-4" />} Yes, start</button>
-                <button className="btn btn-line h-10" onClick={() => setConfirm(false)}>Not now</button></div>
-            </div>
-          )}
+          {e.google_usd != null && e.google_usd > e.cap_usd && <Note tone="warn">Above the ${e.cap_usd} cost cap: an analysis this size pauses for Head office’s approval before buying more photos.</Note>}
         </motion.div>
       )}
     </div>

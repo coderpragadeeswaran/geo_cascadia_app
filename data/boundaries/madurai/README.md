@@ -16,8 +16,9 @@ TN Gazette Extraordinary No. 594 (14 Dec 2021), notification II(2)/MAWS/871(e-2)
 |---|---|---|
 | wards | pass | 100 wards, numbered 1–100 as in the Gazette |
 | shapes | pass | every ward is a valid polygon |
-| overlaps | FAIL | 1 pairs of wards overlap (largest 141 m², wards 14 and 33) |
+| repairs | pass | 1 tiny overlap fixed (141 m²): each sliver stays with the ward that shares the longer border with it (tie: the lower number); larger ones are not touched |
+| overlaps | pass | no two wards overlap by more than 100 m² |
 | gaps | pass | the wards cover the corporation in one piece with no gap over 100 m² |
 | zones | pass | every ward's zone equals the Gazette's list |
 
-**Not used:** a check failed, so the ward shapes are not loaded and the zones stay manual.
+**Used:** every check passed, so the wards, their zones and the corporation outline (the union of the wards) are loaded.

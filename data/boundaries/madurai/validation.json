@@ -1,8 +1,8 @@
 {
  "city": "madurai",
- "checked": "2026-10-15",
+ "checked": "2026-11-27",
  "gazette": "II(2)/MAWS/871(e-2)/2021",
- "ok": false,
+ "ok": true,
  "checks": [
   {
    "check": "wards",
@@ -15,9 +15,14 @@
    "detail": "every ward is a valid polygon"
   },
   {
+   "check": "repairs",
+   "ok": true,
+   "detail": "1 tiny overlap fixed (141 m²): each sliver stays with the ward that shares the longer border with it (tie: the lower number); larger ones are not touched"
+  },
+  {
    "check": "overlaps",
-   "ok": false,
-   "detail": "1 pairs of wards overlap (largest 141 m², wards 14 and 33)"
+   "ok": true,
+   "detail": "no two wards overlap by more than 100 m²"
   },
   {
    "check": "gaps",

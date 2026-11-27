@@ -130,18 +130,20 @@ def briefing(request: Request):
                              from work_orders w where {where} and not w.is_test
                              and w.status not in ('closed', 'no_issue') and w.due_date < %(today)s
                              group by 1 order by 2 desc""", a).fetchall()
+        # Fix 2: the line's number is exactly the list its tap opens: the newest analysed area's "not in register" key
+        # number (no_record), not a sum over several areas and both kinds of mismatch
         new_areas = c.execute("""select a.slug, a.name, a.created_at,
                                         (select count(*) from buildings b where b.area_id = a.id
-                                         and b.match_status in ('no_record', 'discrepancy')) as n
+                                         and b.match_status = 'no_record') as n
                                  from areas a where a.created_at >= %(since)s order by a.created_at desc""", a).fetchall()
         if p.role == "head":
-            req = c.execute("select count(*) from analysis_requests where corporation_id = %s and status = 'requested'",
-                            (p.corporation_id,)).fetchone()[0]
+            req = c.execute("""select count(*) from analysis_requests where corporation_id = %s and status = 'requested'
+                               and not is_test""", (p.corporation_id,)).fetchone()[0]
         else:
-            req = c.execute("select count(*) from analysis_requests where zone_id = %s and status = 'requested'",
-                            (p.zone_id,)).fetchone()[0]
+            req = c.execute("""select count(*) from analysis_requests where zone_id = %s and status = 'requested'
+                               and not is_test""", (p.zone_id,)).fetchone()[0]
     seen = [r for r in new_areas if auth.can_area(request, p, r[0])]
-    mismatches = sum(r[3] for r in seen)
+    mismatches = seen[0][3] if seen else 0               # the newest area's: what "Show" opens
     overdue, escalated = sum(r[1] for r in late), sum(r[2] for r in late)
     zname = lambda z: (org.zones.get(z) or {}).get("name", z)          # noqa: E731
     by_zone = [{"zone_id": z, "zone": zname(z), "overdue": n, "escalated": e} for z, n, e in late]
@@ -159,8 +161,9 @@ def briefing(request: Request):
          "link": {"page": "workorders", "filters": {"overdue": True}}},
         {"key": "flagged", "n": flagged, "text": s(flagged, "visit flagged", "visits flagged"),
          "sub": "answered off site, or “Not sure”", "link": {"page": "workorders", "filters": {"visited_since": since.isoformat(), "flagged": True}}},
-        {"key": "mismatches", "n": mismatches, "text": s(mismatches, "new mismatch found", "new mismatches found"),
-         "sub": (f"in {s(len(seen), 'newly analysed area', 'newly analysed areas')}" if seen else "no new area analysed"),
+        {"key": "mismatches", "n": mismatches, "text": s(mismatches, "new building not in the register", "new buildings not in the register"),
+         "sub": ((f"in {seen[0][1].replace('Unseen street: ', '')}" + (f" · {s(len(seen) - 1, 'more new area', 'more new areas')} in the area list" if len(seen) > 1 else ""))
+                 if seen else "no new area analysed"),
          "link": {"page": "explore", "area": seen[0][0], "match": "no_record"} if seen else None},
         {"key": "requests", "n": req, "text": s(req, "analysis request waiting", "analysis requests waiting"),
          "sub": "for you to decide" if p.role == "head" else "waiting for Head office", "link": {"page": "requests"}},

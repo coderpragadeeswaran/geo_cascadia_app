@@ -129,7 +129,7 @@ export function CommandPalette() {
                   {can.audit && <Item value="page audit log" icon={<Zap />} onSelect={done(() => ui().go('audit'))}>Audit</Item>}
                 </Group>
                 <Group heading="Actions">
-                  {can.analyse && <Item value="analyse a street" icon={<Zap />} onSelect={done(() => { ui().go('explore'); ui().setAnalyse(true) })}>Analyse a street…</Item>}
+                  {(can.analyse || can.request_analysis) && <Item value="analyse a street request analysis wards" icon={<Zap />} onSelect={done(() => { ui().go('explore'); ui().setAnalyse(true) })}>{can.analyse ? 'Analyse new streets…' : 'Request analysis…'}</Item>}
                   <Item value="what stands out overview findings" icon={<Zap />} onSelect={done(() => { ui().go('explore'); ui().resetFilter(); ui().setPanelOpen(true) })}>What stands out</Item>
                   <Item value="build a question by clicking" icon={<Zap />} onSelect={done(() => { ui().go('explore'); ui().setBuilder(true) })}>Build a question by clicking</Item>
                   <Item value="clear filters and question" icon={<Zap />} onSelect={done(() => ui().resetFilter())}>Clear filters and question</Item>

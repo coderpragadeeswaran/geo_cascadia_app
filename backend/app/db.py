@@ -2,14 +2,26 @@
 
 Supabase: session pooler URI (IPv4); PostGIS is in the `extensions` schema, so every connection sets
 search_path=public,extensions (docs/DECISIONS.md D6).
+
+Fix 3 (load test, 27 Nov 2026): the API's Pool is BOUNDED (`size` connections per process) and a request WAITS up to
+`wait_s` for a free one instead of opening a new connection per request. A connect is tried twice (short timeout each:
+on this Wi-Fi 2 in 5 new TCP connects stalled). Only `offline_after` consecutive failed connects count as "the database is
+unreachable" (Data switches to the offline copy then); one slow connect is just an error for that request. A full pool or
+the pooler's own client limit is "busy" (HTTP 503, try again), never "offline".
 """
+import logging
 import queue
 import re
+import threading
+import time
 from contextlib import contextmanager
+from urllib.parse import urlsplit, urlunsplit
 
 import psycopg
 
 from .settings import Settings
+
+log = logging.getLogger("geo_cascadia.data")
 
 
 def libpq_url(url):
@@ -20,6 +32,15 @@ def libpq_url(url):
 
 def database_url():
     return libpq_url(Settings().database_url)
+
+
+def transaction_url(url):
+    """Supabase's transaction pooler: the session pooler's host on port 6543 (None when the URL is not a Supabase pooler)"""
+    u = urlsplit(libpq_url(url))
+    if not (u.hostname or "").endswith("pooler.supabase.com"):
+        return None
+    netloc = u.netloc.rsplit(":", 1)[0] if u.port else u.netloc
+    return urlunsplit((u.scheme, f"{netloc}:6543", u.path, u.query, u.fragment))
 
 
 def _configure(conn):
@@ -39,46 +60,83 @@ def connect(**kw):
 
 
 class Pool:
-    """Tiny connection pool. A failed connect raises straight away (no waiting for a pool timeout), so the API
-    can switch to offline data mode quickly when Supabase is paused or unreachable."""
+    """A bounded connection pool: at most `size` connections; a request waits up to `wait_s` for a free one (DbBusy after
+    that). `transaction=True` = Supabase's transaction pooler: no prepared statements, and the float setting is made per
+    transaction (session settings do not stay with a pooled server connection)."""
 
-    def __init__(self, url, size=4, connect_timeout=6):
-        self.url, self.connect_timeout = libpq_url(url), connect_timeout
+    def __init__(self, url, size=4, connect_timeout=5, wait_s=10.0, connect_tries=2, offline_after=3, transaction=False):
+        self.url, self.connect_timeout, self.wait_s = libpq_url(url), connect_timeout, wait_s
+        self.connect_tries, self.offline_after, self.transaction = connect_tries, offline_after, transaction
+        self.size = size
         self.idle = queue.LifoQueue(maxsize=size)
+        self.slots = threading.BoundedSemaphore(size)
+        self.fails, self._lock = 0, threading.Lock()      # consecutive failed connects (any thread)
+        self.on_down = None                                # Data: called once `offline_after` connects failed in a row
+
+    @property
+    def mode(self):
+        return "transaction" if self.transaction else "session"
 
     def _new(self):
-        try:
-            conn = psycopg.connect(self.url, connect_timeout=self.connect_timeout)
-        except psycopg.Error as e:
-            raise DbUnavailable(type(e).__name__, reason(e, "connect")) from None
-        _configure(conn)
-        return conn
+        kw = {"connect_timeout": self.connect_timeout}
+        if self.transaction:
+            kw.update(prepare_threshold=None, options="-c search_path=public,extensions")
+        err = None
+        for attempt in range(self.connect_tries):
+            try:
+                conn = psycopg.connect(self.url, **kw)
+                if not self.transaction:
+                    _configure(conn)
+                with self._lock:
+                    self.fails = 0
+                return conn
+            except psycopg.Error as e:
+                err = e
+                if busy_error(e):                         # the pooler's client limit: busy, not down
+                    raise DbBusy("the database pooler is full right now") from None
+                if attempt + 1 < self.connect_tries:
+                    time.sleep(0.3)
+        with self._lock:
+            self.fails += 1
+            down = self.fails >= self.offline_after
+        e = DbUnavailable(type(err).__name__, reason(err, "connect"), down=down)
+        if down and self.on_down:
+            self.on_down(e)
+        raise e
 
     @contextmanager
     def connection(self):
-        reused = True
+        if not self.slots.acquire(timeout=self.wait_s):
+            raise DbBusy(f"all {self.size} database connections were busy for {self.wait_s:.0f} s")
+        conn = None
         try:
-            conn = self.idle.get_nowait()
-            if conn.closed or conn.broken:
+            reused = True
+            try:
+                conn = self.idle.get_nowait()
+                if conn.closed or conn.broken:
+                    conn, reused = self._new(), False
+            except queue.Empty:
                 conn, reused = self._new(), False
-        except queue.Empty:
-            conn, reused = self._new(), False
-        ok = False
-        try:
-            yield conn
-            conn.commit()
-            ok = True
-        except psycopg.OperationalError as e:
-            conn.close()
-            raise DbUnavailable(type(e).__name__, reason(e, "reused" if reused else "query"), stale=reused) from None
+            if self.transaction:
+                conn.execute("select set_config('extra_float_digits', '3', true)")
+            ok = False
+            try:
+                yield conn
+                conn.commit()
+                ok = True
+            except psycopg.OperationalError as e:
+                conn.close()
+                raise DbUnavailable(type(e).__name__, reason(e, "reused" if reused else "query"), stale=reused) from None
+            finally:
+                if not ok and not conn.closed:
+                    conn.rollback()
         finally:
-            if not ok and not conn.closed:
-                conn.rollback()
-            if not conn.closed:
+            if conn is not None and not conn.closed:
                 try:
                     self.idle.put_nowait(conn)
                 except queue.Full:
                     conn.close()
+            self.slots.release()
 
     def close(self):
         """Close every idle connection (also used to drop stale ones after the pooler cut an idle connection)."""
@@ -87,6 +145,31 @@ class Pool:
                 self.idle.get_nowait().close()
             except Exception:
                 pass
+
+
+def choose_pool(settings):
+    """The API's pool. DB_POOLER=auto tries the transaction pooler once (4 s); measured 27 Nov from this laptop's Wi-Fi:
+    session pooler 0.4-0.8 s per connect, transaction pooler 15.6 s or a timeout, so auto keeps the session pooler here."""
+    kw = dict(size=max(1, settings.db_pool_size), wait_s=settings.db_pool_wait_s, offline_after=max(1, settings.db_offline_after))
+    want = settings.db_pooler if settings.db_pooler in ("auto", "session", "transaction") else "auto"
+    turl = transaction_url(settings.database_url) if want != "session" else None
+    if turl and want == "transaction":
+        return Pool(turl, transaction=True, **kw)
+    if turl and want == "auto":
+        t0 = time.monotonic()
+        try:
+            psycopg.connect(turl, connect_timeout=4, prepare_threshold=None).close()
+            log.info("database: transaction pooler answered in %.1f s - using it", time.monotonic() - t0)
+            return Pool(turl, transaction=True, **kw)
+        except psycopg.Error as e:
+            log.info("database: transaction pooler not used (%s after %.1f s) - session pooler", reason(e, "connect"),
+                     time.monotonic() - t0)
+    return Pool(settings.database_url, **kw)
+
+
+def busy_error(err):
+    m = str(err).lower()
+    return "max client" in m or "too many" in m or "remaining connection slots" in m
 
 
 def reason(err, phase):
@@ -98,7 +181,7 @@ def reason(err, phase):
         cause = "DNS lookup failed (no network?)"
     elif "refused" in m or "unreachable" in m or "no route" in m:
         cause = "network refused / unreachable"
-    elif "max client" in m or "too many" in m or "remaining connection slots" in m:
+    elif busy_error(err):
         cause = "Supabase pooler connection limit"
     elif "ssl" in m or "closed" in m or "terminat" in m or "eof" in m or "reset" in m:
         cause = "the server closed the connection (Supabase pooler idle timeout)" if phase == "reused" \
@@ -111,8 +194,14 @@ def reason(err, phase):
 
 class DbUnavailable(RuntimeError):
     """The database cannot be reached (paused, offline, bad URL). Message = error class only, never the URL.
-    `reason` = secret-free cause for the log; `stale` = it failed on a reused idle connection (worth one quiet retry)."""
+    `reason` = secret-free cause for the log; `stale` = it failed on a reused idle connection (worth one quiet retry);
+    `down` = this was the `offline_after`-th failed connect in a row (the database is really unreachable)."""
 
-    def __init__(self, msg, reason_text=None, stale=False):
+    def __init__(self, msg, reason_text=None, stale=False, down=False):
         super().__init__(msg)
-        self.reason, self.stale = reason_text or msg, stale
+        self.reason, self.stale, self.down = reason_text or msg, stale, down
+
+
+class DbBusy(RuntimeError):
+    """Every pooled connection stayed busy for the whole wait, or the pooler refused a new client: try again shortly.
+    Never switches the API to offline mode."""

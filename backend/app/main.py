@@ -29,6 +29,7 @@ from . import audit, auth, camonly, drive, evidence, photos, frontwall, gaps, ga
 from . import streetpick as streetpick_mod  # noqa: E402
 from .storage import StorageError  # noqa: E402
 from .store import Data, OfflineError  # noqa: E402
+from .db import DbBusy, DbUnavailable  # noqa: E402
 
 LAYERS = ("buildings", "assets", "gaps", "unmapped", "missing", "streets")
 
@@ -158,6 +159,21 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
     def _offline(_, exc):
         return JSONResponse({"detail": str(exc), "offline": True}, status_code=503)
 
+    # Fix 3: an endpoint that opens its own connection (work orders, notifications, the field route start, …) answers a
+    # failed connect or a busy pool with a plain 503 "try again", never an HTTP 500 (load test: wo_list,
+    # notifications_get, field_start). The detail never carries the database URL.
+    @app.exception_handler(DbUnavailable)
+    def _db_down(_, exc):
+        down = bool(getattr(exc, "down", False))           # several failed connects in a row: really offline
+        return JSONResponse({"detail": "The database is offline — try again in a minute." if down
+                             else "The database didn’t answer — try again in a moment.", "offline": down},
+                            status_code=503, headers={"Retry-After": "5"})
+
+    @app.exception_handler(DbBusy)
+    def _db_busy(_, exc):
+        return JSONResponse({"detail": "The server is busy — try again in a moment.", "offline": False, "busy": True},
+                            status_code=503, headers={"Retry-After": "3"})
+
     @app.exception_handler(StorageError)
     def _storage(_, exc):
         return JSONResponse({"detail": str(exc), "offline": False}, status_code=502)
@@ -182,6 +198,7 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
         from .jobs import worker_online
         online = D.probe()
         return {"ok": True, "offline": not online, "db_error": D.last_error, "configured": settings.describe(),
+                "db_pool": {"pooler": D.pool.mode, "size": D.pool.size, "wait_s": D.pool.wait_s} if D.pool else None,
                 "worker_online": worker_online(app), "map_servers": streetpick_mod.mirror_health()}
 
     @app.get("/config/public", tags=["meta"])

@@ -3173,3 +3173,29 @@ Details, numbers, limits and files: explainer 08, D87 entry.
 - No finding number changed. `pipeline/` and `worker/` unchanged.
 
 Details, numbers, limits and files: explainer 08, D88 entry.
+
+
+## 2026-11-27 — one analysis flow, duplicates removed, database connections, leftovers (branch gislink, batch 8)
+
+### D89. One way to start an analysis; one place for each action and number; a pool that waits
+- **One flow (fix 1):** the map's Analyse card is the only way to start or request an analysis — 1 Pick (a street on
+  the map, or ward numbers) → 2 Coverage (`/setup/coverage`, free) → 3 Cost (planner for a street, per-km for wards;
+  Google · Amazon Nova · EC2) → Head office **Start** (`POST /jobs`, cap and approval as before) / zonal office **Send
+  request** (`POST /requests` with the `pick`). Next stays off until something is picked, with a hint. City setup's
+  "Analyse new streets", Requests' "Start on the map" and the palette only open it. An approved request opens pre-picked
+  and its Start sends `request_id` → the request is "Started" with its `job_id` (no "Mark done"). Zonal offices may use
+  the free steps inside their zone only (`jobs.need_pick_area`, `citysetup._zone_check`).
+- **Duplicates (fix 2):** audited (table in 08 D89 and study_docs P2_04 §4.1). Merged: the analysis forms, the request
+  card, the coverage view, the area coverage share (Hood now reads `views.coverage`), the ward estimate; removed: "Mark
+  done", the phone Home's second bell; fixed: Today's "requests waiting" (test rows) and "new mismatches" (now the newest
+  area's not-in-register count, as its list). Kept: shortcuts into the one place, phone layouts, Jobs' job actions.
+- **Database (fix 3):** `db.Pool` bounded (`DB_POOL_SIZE` 8), waits `DB_POOL_WAIT_S` 10 s for a free connection
+  (`DbBusy` → 503 "busy"); offline copy only after `DB_OFFLINE_AFTER` 3 failed connects in a row; `DbUnavailable` /
+  `DbBusy` → 503 for every endpoint (was HTTP 500 in `wo_list`, `notifications_get`, `field_start`). `DB_POOLER=auto`
+  tries Supabase's transaction pooler (6543) at start-up; it did not connect from this Wi-Fi, so the session pooler stays.
+- **Leftovers (fix 4):** step 1's OpenStreetMap look-up stops after 30 s ("Map server busy - try again" + Retry, nothing
+  added); Erode removed (OSM has no corporation boundary for it; migration 031, audit log untouched); Madurai's
+  `validation.json` refreshed (passes, 1 tiny overlap fixed); `fake_worker.py` writes UTF-8.
+- Migration 031 (test DB). No finding number changed. `pipeline/` and `colab_worker.py` unchanged.
+
+Details, numbers, limits and files: explainer 08, D89 entry.

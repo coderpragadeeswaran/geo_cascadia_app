@@ -61,7 +61,8 @@ export default function PhoneApp() {
         <h1 className="min-w-0 flex-1 truncate text-[17.5px] font-[640]" style={{ fontStretch: '88%' }}>{title}</h1>
         <button className="btn tap-icon" aria-label={mode === 'night' ? 'Switch to Daylight' : 'Switch to Night'}
           onClick={() => useUi.getState().setMode(mode === 'night' ? 'daylight' : 'night')}>{mode === 'night' ? <Sun className="size-5" /> : <MoonStar className="size-5" />}</button>
-        <BellButton />
+        {/* Fix 2: on Home the big "Notifications" tile is the way in; the bell would be the same button twice on one screen */}
+        {!home && <BellButton />}
         <AccountMenu compact className="h-11" />
       </header>
       <main id="phone-scroll" className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 pb-16 pt-4" style={{ paddingBottom: 'calc(64px + env(safe-area-inset-bottom))' }}>

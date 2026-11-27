@@ -25,6 +25,14 @@ import uuid
 
 import httpx
 
+# Fix 4: piped on Windows, stdout is the console code page (cp1252), and "✓" / "→" / "…" crashed the replay with a
+# UnicodeEncodeError. Write UTF-8 instead (anything the stream still can't take becomes "?").
+for _s in (sys.stdout, sys.stderr):
+    try:
+        _s.reconfigure(encoding="utf-8", errors="replace")
+    except (AttributeError, ValueError):
+        pass
+
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 STAGES = ["panoramas", "area", "plan", "detect", "geometry", "ocr", "vlm", "reference", "match", "export"]
 WEIGHT = {"detect": 5, "ocr": 3, "vlm": 3, "panoramas": 2}           # rough share of the time per stage

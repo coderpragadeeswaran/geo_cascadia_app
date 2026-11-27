@@ -49,6 +49,7 @@ SV_POINTS_MAX = 60                     # free metadata calls per coverage check 
 SV_STEP_M = 100
 STREET_BUFFER_DEG = 0.00036            # ~40 m: the strip either side of a chosen street (D68 used 40 m too)
 UPLOAD_MAX = 15 * 1024 * 1024
+OSM_STEP1_S = 30                       # Fix 4: step 1's OpenStreetMap look-up gives up after this ("Map server busy" + Retry)
 _cands, _clock = {}, threading.Lock()  # candidate ward sets waiting for "Use these boundaries" (in memory, 30 min)
 _POOL = ThreadPoolExecutor(max_workers=8, thread_name_prefix="svmeta")
 _secret_lock = threading.Lock()
@@ -156,7 +157,10 @@ def outline_find(request: Request):
         cur = c.execute("select ST_AsGeoJSON(outline) from corporations where id = %s", (corp["id"],)).fetchone()[0]
     city = corp["name"].replace(" City Municipal Corporation", "")
     try:
-        osm = geo.osm_corporation(city)
+        osm = geo.osm_corporation(city, budget_s=OSM_STEP1_S)
+    except geo.OsmBusy:
+        audit.note(request, city=city, found=None, busy=True)
+        raise HTTPException(503, "Map server busy - try again. OpenStreetMap did not answer within 30 seconds.") from None
     except RuntimeError as e:
         osm = {"found": False, "why": str(e)}
     audit.note(request, city=city, found=bool(osm.get("found")))
@@ -485,6 +489,42 @@ def streets(request: Request, q: str = ""):
 class AreaIn(BaseModel):
     wards: List[int] = Field(default_factory=list, max_length=100, description="ward numbers (needs ward shapes)")
     streets: List[str] = Field(default_factory=list, max_length=30, description="street names from GET /setup/streets")
+    lines: Optional[dict] = Field(None, description="Fix 1: the street picked on the map (GeoJSON LineString / "
+                                  "MultiLineString, lon/lat: the preview's lines, trimmed or with the rest of the name)")
+    name: Optional[str] = Field(None, max_length=120, description="with lines: the street's name for the label")
+
+
+def _zone_check(c, request, p, body):
+    """Fix 1: a zonal office checks only its own zone: its wards, or a picked street inside its zone outline"""
+    if p.role != "zonal":
+        return
+    if body.wards:
+        mine = {r[0] for r in c.execute("select number from wards where corporation_id = %s and zone_id = %s and number = any(%s)",
+                                         (p.corporation_id, p.zone_id, body.wards)).fetchall()}
+        other = sorted(set(body.wards) - mine)
+        if other:
+            raise HTTPException(403, f"Not allowed: ward{'s' if len(other) > 1 else ''} {', '.join(map(str, other))} "
+                                     f"{'are' if len(other) > 1 else 'is'} not in {p.zone_name} zone.")
+    elif body.lines:
+        from .analysisreq import where_problem
+        pts = _line_parts(body.lines)
+        mid = pts[0].interpolate(0.5, normalized=True) if pts else None
+        bad = where_problem(request, p, mid.y, mid.x) if mid is not None else None
+        if bad:
+            raise HTTPException(403, f"Not allowed: {bad}")
+    else:
+        raise HTTPException(422, "Pick a street on the map or type ward numbers first.")
+
+
+def _line_parts(gj):
+    try:
+        s = shape(gj)
+    except Exception:                                          # noqa: BLE001
+        raise HTTPException(422, "The picked street could not be read. Pick it again on the map.") from None
+    parts = [g for g in (s.geoms if hasattr(s, "geoms") else [s]) if isinstance(g, LineString) and not g.is_empty]
+    if not parts:
+        raise HTTPException(422, "The picked street could not be read. Pick it again on the map.")
+    return parts
 
 
 def _area(c, corp, body):
@@ -499,6 +539,14 @@ def _area(c, corp, body):
                              where r.city = %s and r.highway = any(%s) and ST_Intersects(r.geom, ST_GeomFromGeoJSON(%s))""",
                           (g, corp["city"], list(DRIVABLE), g)).fetchall()
         label = "Ward" + ("s " if len(body.wards) > 1 else " ") + ", ".join(str(n) for n in sorted(body.wards))
+    elif body.lines:
+        parts = _line_parts(body.lines)
+        if sum(_metres(ln) for ln in parts) > 25000:
+            raise HTTPException(422, "That is more than 25 km of street: pick a shorter stretch.")
+        name = (body.name or "").strip() or "the picked street"
+        roads = [(json.dumps(mapping(ln)), name) for ln in parts]
+        area = unary_union(parts).buffer(STREET_BUFFER_DEG)
+        label = name
     elif body.streets:
         roads = c.execute("""select ST_AsGeoJSON(ST_Intersection(r.geom, co.outline)), r.name from osm_roads r, corporations co
                              where co.id = %s and r.city = %s and r.name = any(%s) and r.highway = any(%s)
@@ -602,7 +650,7 @@ def _coverage(c, corp, body, key):
     return {"label": label, "km2": round(geo.area_m2(area, area) / 1e6, 2), "osm_buildings": osm_n, "ms_buildings": ms_n,
             "osm_share": round(min(share, 1.0), 3) if share is not None else None, "street_view": sv,
             "streets": sorted({n for _, n in lines if n})[:40],
-            "first_street": _first_point(lines, body.streets[0] if body.streets else None)}
+            "first_street": _first_point(lines, body.streets[0] if body.streets else (body.name if body.lines else None))}
 
 
 def _first_point(lines, name):
@@ -622,11 +670,13 @@ def coverage(body: AreaIn, request: Request):
     p = auth.need_principal(request)
     with _pool(request).connection() as c:
         corp = _corp(c, _cid(request, p))
+        _zone_check(c, request, p, body)
         out = _coverage(c, corp, body, request.app.state.settings.google_server_key)
-        with c.transaction():
-            _save_setup(c, corp["id"], p.id, coverage={"label": out["label"], "osm_share": out["osm_share"],
-                                                       "km_total": out["street_view"]["km_total"],
-                                                       "km_with": out["street_view"]["km_with"], "at": geo.today()})
+        if p.role != "zonal":                                  # City setup's "last coverage check" is Head office's
+            with c.transaction():
+                _save_setup(c, corp["id"], p.id, coverage={"label": out["label"], "osm_share": out["osm_share"],
+                                                           "km_total": out["street_view"]["km_total"],
+                                                           "km_with": out["street_view"]["km_with"], "at": geo.today()})
     audit.note(request, label=out["label"], metadata_calls=out["street_view"]["checked"])
     return {"offline": False, **out}
 
@@ -639,6 +689,7 @@ def estimate(body: AreaIn, request: Request):
     st = request.app.state.settings
     with _pool(request).connection() as c:
         corp = _corp(c, _cid(request, p))
+        _zone_check(c, request, p, body)
         cov = _coverage(c, corp, body, st.google_server_key)
         w29 = c.execute("""select sum(ST_Length(s.geom::geography)) from streets s join areas a on a.id = s.area_id
                            where a.slug = 'ward29'""").fetchone()[0]

@@ -732,15 +732,43 @@ shows Street View Static photos as before; Amazon Nova $0 (no analysis started);
 | # | Do | Expected | Result |
 |---|---|---|---|
 | Y1 | coimbatore.commissioner → Admin › City setup | Title "Coimbatore City Municipal Corporation", the line "You manage … only. New cities are added by the platform admin.", three status tiles (Automatic · 100 of 100, 5 of 5 zones staffed, map data), two actions; nothing about manual mode | |
-| Y2 | Add staff → Cancel; Analyse new streets → Next → Back → Back | Its own short flow; Back / Cancel return to the status | |
+| Y2 | Add staff → Cancel; Analyse new streets (**changed by D89**: see Z5) | Add staff: its own short flow, Cancel returns to the status. Analyse new streets: opens the map's Analyse card on Pick | |
 | Y3 | madurai.commissioner → City setup | Automatic · 100 of 100 wards, "1 tiny overlap fixed (141 m²)" | |
 | Y4 | Admin › Audit (Head office) | A "Setup: boundaries used" row by madurai.commissioner, 27 Nov, with "1 tiny overlap fixed (141 m²)" | |
 | Y5 | Madurai's work order or finding on Vadakku Masi Veethi | Its ward is set; Central zone | |
-| Y6 | platform.admin → Add a new corporation | Steps City › Boundaries › Coverage › Staff › Cost and start (Manual mode appears only after the city turns out to have no valid boundaries) | |
+| Y6 | platform.admin → Add a new corporation | Steps City › Boundaries › Coverage › Staff › Cost estimate (**changed by D89**: no Start; Manual mode appears only after the city turns out to have no valid boundaries) | |
 | Y7 | platform.admin → Continue setup on Coimbatore | No Manual mode step | |
-| Y8 | platform.admin → Continue setup on Erode → Staff | "Head office" is not offered (Erode has erode.commissioner); zonal / field rows work | |
+| Y8 | platform.admin → Corporations (**changed by D89**) | Erode is no longer listed (removed by migration 031: OpenStreetMap has no Erode corporation boundary) | |
 
 Cost of this section: Google $0 (Street View metadata only if a coverage check is run); Amazon Nova $0; EC2 $0.
+
+---
+
+## Z. One analysis flow, duplicates removed, database connections, leftovers (D89, 27 Nov, branch gislink)
+
+| # | Do | Expected | Result |
+|---|---|---|---|
+| Z1 | coimbatore.commissioner → Map → top bar **Analyse** | A card on the right: "Analyse", steps 1 Pick · 2 Coverage · 3 Cost; "On the map" chosen; "Next: coverage" is off with the hint "Click a street on the map first." | |
+| Z2 | Click Sanganur Road west of the analysed stretch (near 11.0358, 76.9548) | "Sanganur Road · 1,106 m · highlighted on the map"; orange end dots; Next turns on | |
+| Z3 | Next: coverage | "Buildings on the map: X of about Y" and "Street View: a of b km" with bars; "Free look-ups only: no photo was bought." | |
+| Z4 | Next: cost | Street View photos ≈ N · Time; Google / Amazon Nova / EC2 (website only) $0.00 on separate lines; Cost cap $2.00; **Start analysis** (do not press) → Esc closes the card | |
+| Z5 | Admin › City setup → **Analyse new streets** | The map opens with the same card on Pick (no separate form) | |
+| Z6 | In the card: **Ward numbers** → type `29` → Next → Next | Coverage "Ward 29: 2,181 of about 1,937 · 16.1 of 22.47 km"; Cost ≈ 4,479 photos, ≈ 36 min, Google ≈ $31.35, Amazon Nova ≈ $0.22, EC2 $0.00; button "Start: …" with "One street at a time" (do not press) | |
+| Z7 | north.zonal → Map | The top bar has **Request analysis** (no "Analyse") | |
+| Z8 | Request analysis → Ward numbers `5` → Next | Coverage refuses: "ward 5 is not in North zone." | |
+| Z9 | Ward numbers `1` → Next → Next → note → **Send request** | "Sent to Head office · AR-…"; "Open Requests" / "Pick another"; no Start button anywhere | |
+| Z10 | coimbatore.commissioner → Requests | The new request shows "Ward 1", "1 ward, every drivable street", North zone; buttons Approve / Decline only (no "Mark done", no "Open in Analyse") | |
+| Z11 | Approve it | The row shows **Start on the map**; click it → the map card opens already on Coverage, header "Analyse · AR-…" (Esc to leave without starting) | |
+| Z12 | Today card (Head office) | Line "N analysis requests waiting" equals the Requests page's "Waiting" tile; "N new buildings not in the register" equals the "Not in register" number its Show opens | |
+| Z13 | Phone (390 × 844), coimbatore.commissioner home | The Notifications tile is there and the header has no bell; open Approvals → the bell is back | |
+| Z14 | System (Under the hood) for Trichy | "33% of camera photos face no mapped building" — the same share as Trust's coverage list for Trichy (one source) | |
+| Z15 | `http://127.0.0.1:8000/health` | `db_pool`: `{"pooler": "session", "size": 8, "wait_s": 10.0}`, `offline: false` | |
+| Z16 | platform.admin → Add a new corporation → type a city → Find and add while offline (Wi-Fi off) | Within about 30 s: "Map server busy - try again …" with a **Retry** button (nothing added) | |
+| Z17 | `data\boundaries\madurai\validation.json` | `"checked": "2026-11-27"`, `"ok": true`, a "repairs" check "1 tiny overlap fixed (141 m²)" | |
+
+Cost of this section: Google — the coverage check and the cost estimate use free Street View metadata only ($0);
+picking a street loads the Google map as usual; Amazon Nova $0 (nothing was started); EC2 $0. Pressing Start in Z4 or
+Z6 would buy Street View photos (≈ $0.007 each) and Nova calls — the checks say not to press it.
 
 ---
 

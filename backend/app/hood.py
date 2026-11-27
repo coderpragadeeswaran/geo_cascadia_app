@@ -483,14 +483,20 @@ def hood(bundle, F, model_card=None):
     n, src = facts(bundle, F, model_card)
     cov = (bundle["meta"].get("run") or {}).get("coverage") or {}
     verdict = cov.get("verdict") or ((bundle.get("run_report") or {}).get("maps") or {}).get("verdict")
-    share = round(n["views_unmapped"] / n["views"], 3) if n["views"] else None
+    # Fix 2: the coverage share comes from ONE place (views.coverage: the run's own coverage stats), as on the map's
+    # low-coverage note, the area cards and Trust; plan.json's counts only when an old run has no stats
+    from .views import coverage as area_coverage
+    ac = area_coverage(bundle)
+    views_n = ac["views_planned"] if ac["views_planned"] is not None else n["views"]
+    unmapped_n = ac["views_facing_no_mapped_building"] if ac["views_facing_no_mapped_building"] is not None else n["views_unmapped"]
+    share = round(unmapped_n / views_n, 3) if views_n else None
     stored_story = (bundle.get("run_report") or {}).get("story") or []
     st = story(n, verdict, stored_story)
     rt = routing(bundle, F, n, model_card)
     return {"area": bundle["slug"], "name": bundle["name"], "files": F.get("present", []), "n": n, "src": src,
             "pipeline": bundle["meta"].get("pipeline") or {}, "live": bool(bundle.get("live")),
             "coverage": {"level": "full" if (verdict or "").startswith("full") else "partial" if verdict else None,
-                         "verdict": verdict, "share_views_unmapped": share, "views": n["views"], "views_unmapped": n["views_unmapped"],
+                         "verdict": verdict, "share_views_unmapped": share, "views": views_n, "views_unmapped": unmapped_n,
                          "buildings": n["buildings"], "unmapped_kept": n["unmapped_kept"]},
             "sankey": sankey(n), "sign_funnel": sign_funnel(n),
             "routes": {"use": {"local": n["use_local"], "vlm": n["use_vlm"], "sign": n["use_sign"], "unknown": n["use_unknown"]},

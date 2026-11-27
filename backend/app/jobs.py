@@ -230,6 +230,18 @@ def pick_street(settings, D, lat, lon, pending_ok=False):
         raise HTTPException(503, "Map server is busy — try again in a minute.") from None
 
 
+def need_pick_area(request, lat, lon):
+    """Fix 1: the map's Analyse flow is the same for Head office (its corporation) and a zonal office (its corporation AND
+    its zone, the rule of an analysis request); 403 with one plain sentence otherwise"""
+    p = auth.need_in_city(request, [(lat, lon)])
+    if p.role == "zonal":
+        from .analysisreq import where_problem
+        bad = where_problem(request, p, lat, lon)
+        if bad:
+            raise auth.forbidden(bad)
+    return p
+
+
 # ------------------------------------------------------------------------------------------------ jobs
 class ClickIn(BaseModel):
     lat: float = Field(ge=-90, le=90, examples=[11.0316])
@@ -250,6 +262,8 @@ class JobIn(BaseModel):
                                           "started them, are removed by 'clear test jobs')")
     cost_cap_usd: Optional[float] = Field(None, gt=0, le=100, description="pause for approval above this planned cost "
                                           "(US$); default JOB_COST_CAP_USD (2)")
+    request_id: Optional[int] = Field(None, description="Fix 1: started from an approved analysis request (the Map's "
+                                      "Analyse flow opened from Requests); the request is linked to this job and marked started")
 
 
 class EstimateIn(BaseModel):
@@ -260,8 +274,9 @@ class EstimateIn(BaseModel):
 def job_preview(body: ClickIn, request: Request, D: Data = Depends(get_data)):
     """Resolve a map click to the street it lands on (no job created) — for the confirm sheet. The estimate comes from
     the real camera plan (P7.2): planning starts here in the background; poll GET /jobs/plan-estimate/{key}.
-    D72: only inside the user's own corporation (403 "This street is outside <City> Corporation.")."""
-    auth.need_in_city(request, [(body.lat, body.lon)])
+    D72: only inside the user's own corporation (403 "This street is outside <City> Corporation."); a zonal office:
+    inside its zone (Fix 1)."""
+    need_pick_area(request, body.lat, body.lon)
     try:
         res = pick_street(request.app.state.settings, D, body.lat, body.lon, pending_ok=True)
     except streetpick.Pending as p:
@@ -297,7 +312,7 @@ class PlanIn(BaseModel):
 def job_plan_estimate(body: PlanIn, request: Request, D: Data = Depends(get_data)):
     """Start (or join) the real-planner estimate for the street under {lat, lon}, or for a trimmed stretch of it.
     Same job polygon as POST /jobs would store. Returns {key, status, estimate?}."""
-    auth.need_in_city(request, [(body.lat, body.lon)])                  # D72
+    need_pick_area(request, body.lat, body.lon)                         # D72; Fix 1: a zonal office in its zone
     pick = pick_street(request.app.state.settings, D, body.lat, body.lon)
     if body.include_elsewhere:
         pick = streetpick.with_elsewhere(pick)
@@ -363,6 +378,8 @@ def job_create(body: JobIn, request: Request, D: Data = Depends(get_data)):
         raise HTTPException(422, "give {lat, lon} or {polygon}")
     inp["slug"] = _slugify(inp["name"], job_id)
     inp["corporation_id"], inp["started_by"] = me.corporation_id, me.username
+    if body.request_id is not None:
+        inp["request_id"] = body.request_id
     # P7.2: this job's cost cap (the worker pauses above it) and the rates behind the confirm sheet's estimate, so the
     # worker's check prices the plan the same way
     inp["cost_cap_usd"] = body.cost_cap_usd if body.cost_cap_usd is not None else settings.job_cost_cap_usd
@@ -378,10 +395,22 @@ def job_create(body: JobIn, request: Request, D: Data = Depends(get_data)):
                 if busy:
                     raise HTTPException(409, f"“{busy[0] or 'Another street'}” is still being analysed. One street at a "
                                              "time: wait for it to finish, or cancel it on the Jobs page.")
+            if body.request_id is not None:
+                rq = c.execute("select status from analysis_requests where id = %s and corporation_id = %s",
+                               (body.request_id, me.corporation_id)).fetchone()
+                if not rq:
+                    raise HTTPException(404, "That analysis request was not found.")
+                if rq[0] != "approved":
+                    raise HTTPException(409, "Approve the request first (Requests page), then start it here."
+                                        if rq[0] == "requested" else "This request was already started or declined.")
             c.execute("insert into jobs (id, kind, input, status, is_test) values (%s, %s, %s, 'queued', %s)",
                       (job_id, kind, json.dumps(inp), body.test))
+            if body.request_id is not None:
+                c.execute("""update analysis_requests set status = 'done', done_by = %s, done_at = now(), job_id = %s,
+                             updated_at = now() where id = %s""", (me.id, job_id, body.request_id))
             return _get_job(c, job_id)
-    audit.note(request, object_id=job_id, street=inp.get("name"), kind=kind)          # D70 (also when refused)
+    audit.note(request, object_id=job_id, street=inp.get("name"), kind=kind,
+               **({"request_id": body.request_id} if body.request_id is not None else {}))   # D70 (also when refused)
     job = D.write(fn)
     online = worker_online(request.app)
     return {"offline": False, "job": job, "worker_online": online,

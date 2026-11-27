@@ -8,6 +8,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel,
 import { Tip } from '@/components/ui/tooltip'
 import { deviceWord, shortArea, stageLine, stageShort } from '@/lib/labels'
 import { cn, plural } from '@/lib/utils'
+import { useAnalyse } from '@/map/analyse'
 import { flyToArea } from '@/map/MapView'
 import { usePanel, useUi } from '@/store/ui'
 import { AccountMenu } from './AccountMenu'
@@ -16,7 +17,6 @@ import { HelpButton } from './HelpPanel'
 import { TodayButton } from './Briefing'
 import { AskBar } from './AskBar'
 import { LayerPanel } from './LayerPanel'
-import { RequestButton } from './RequestAnalysis'
 import { WardFilter } from './WardCounts'
 
 export function TopBar() {
@@ -32,7 +32,6 @@ export function TopBar() {
       {!analyse && !drive ? <AskBar /> : <div className="flex-1" />}
       <nav className="flex shrink-0 items-center gap-1" aria-label="Map actions">
         <AnalyseButton />
-        <RequestButton />
         <OfflineBadge />
         <WorkerIndicator />
         <ThreeD />
@@ -81,14 +80,20 @@ function AreaSwitcher() {
   )
 }
 
+/** Fix 1: the ONE entry to a new analysis, for Head office ("Analyse": ends in Start) and a zonal office ("Request
+ *  analysis": the same steps, ends in Send request). City setup, Requests and the command palette open this same flow. */
 function AnalyseButton() {
   const on = useUi((s) => s.analyse)
   const offline = useUi((s) => s.offline)
-  if (!useCan().analyse) return null                    // D69: Head office only (the API refuses everyone else)
+  const can = useCan()
+  if (!can.analyse && !can.request_analysis) return null
+  const head = !!can.analyse
   return (
-    <Tip label={offline ? 'Offline — read-only: new analyses need the database' : on ? 'Leave Analyse (Esc)' : 'Analyse a new street: point at it on the map'}>
-      <button data-tour="analyse" className={cn('btn', on ? 'btn-solid' : 'btn-sodium')} onClick={() => useUi.getState().setAnalyse(!on)} aria-pressed={on}>
-        <Crosshair /> {on ? 'Analysing…' : 'Analyse'}
+    <Tip label={offline ? 'Offline — read-only: new analyses need the database' : on ? 'Leave (Esc)'
+      : head ? 'Analyse new streets: pick them on the map, check coverage and cost, then start'
+        : 'Ask Head office to analyse streets in your zone: pick them, check coverage and cost, then send'}>
+      <button data-tour="analyse" className={cn('btn', on ? 'btn-solid' : 'btn-sodium')} onClick={() => { useUi.getState().setAnalyse(!on); if (on) useAnalyse.getState().reset() }} aria-pressed={on}>
+        <Crosshair /> {head ? 'Analyse' : 'Request analysis'}
       </button>
     </Tip>
   )

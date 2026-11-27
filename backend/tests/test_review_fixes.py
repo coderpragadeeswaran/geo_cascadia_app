@@ -127,16 +127,24 @@ def test_stale_connection_retried_quietly(caplog):
 
 
 def test_offline_fallback_logs_the_reason(caplog):
+    """D89: one failed connect answers that read from the copy without the offline window; only `down` (the
+    DB_OFFLINE_AFTER-th failed connect in a row) switches to offline mode, with the reason in the log"""
     D = Data(Settings(database_url=BAD_DB_URL))
+    down = {"v": False}
 
     def fn(s):
         if s is D.db:
-            raise DbUnavailable("OperationalError", "OperationalError while connecting: network timeout")
+            raise DbUnavailable("OperationalError", "OperationalError while connecting: network timeout", down=down["v"])
         return "json"
     D.db = object()
+    with caplog.at_level("INFO", logger="geo_cascadia.data"):
+        assert D.read(fn) == ("json", True)
+    assert D.db_online and "this read answered from the offline copy" in caplog.text
+    down["v"] = True
     with caplog.at_level("WARNING", logger="geo_cascadia.data"):
         assert D.read(fn) == ("json", True)
-    assert "database unavailable - OperationalError while connecting: network timeout" in caplog.text
+    assert not D.db_online
+    assert "database unreachable" in caplog.text and "OperationalError while connecting: network timeout" in caplog.text
 
 
 # ------------------------------------------------------------------ 5. businesses not on Google: 34 vs 93, explained

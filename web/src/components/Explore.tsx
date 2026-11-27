@@ -21,7 +21,6 @@ import { Minimap } from './Minimap'
 import { PanoPins } from './PanoPins'
 import { Panel } from './Panel'
 import { TopBar } from './TopBar'
-import { RequestCard, RequestController } from './RequestAnalysis'
 import { TodayCard } from './Briefing'
 
 export function Explore() {
@@ -30,7 +29,7 @@ export function Explore() {
   const analyse = useUi((s) => s.analyse)
   const drive = useUi((s) => !!s.drive)
   const minimap = useUi((s) => s.minimap)
-  const picked = useAnalyse((s) => !!s.preview)
+  const picked = useAnalyse((s) => !!s.preview || s.by === 'wards' || s.step !== 'pick')
   const panel = usePanel()
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -49,8 +48,6 @@ export function Explore() {
   return (
     <>
       <OpenRequested />
-      <RequestController />
-      <RequestCard />
       {/* the flashlight guides the pick; once a street is picked, the whole snapped street must be visible */}
       {analyse && !picked && <Flashlight right={right} />}
       {analyse && <CoverageMask picked={picked} />}
@@ -60,7 +57,7 @@ export function Explore() {
           {!analyse && !drive && <div className="pt-0.5"><KpiRibbon /></div>}
           {!analyse && !drive && <TodayCard />}
           {drive && <p className="sheet t-small ink2 mx-5 mt-1 inline-block px-3 py-1.5" style={{ background: 'color-mix(in srgb, var(--ns-bg1) 90%, transparent)' }}>Driving through the real camera stops. <span className="kbd">←</span> <span className="kbd">→</span> step · <span className="kbd">Esc</span> stops.</p>}
-          {analyse && <p className="sheet t-small ink2 mx-5 mt-1 max-w-[760px] px-3 py-1.5" style={{ background: 'color-mix(in srgb, var(--ns-bg1) 90%, transparent)' }}>Analyse a new street: move the pointer over the map. Blue lines near the pointer are Google Street View coverage; click one to pick that street. <span className="kbd">Esc</span> leaves.</p>}
+          {analyse && !picked && <p className="sheet t-small ink2 mx-5 mt-1 max-w-[700px] px-3 py-1.5" style={{ background: 'color-mix(in srgb, var(--ns-bg1) 90%, transparent)' }}>Move the pointer over the map: blue lines are Google Street View. Click one to pick that street, or type ward numbers in the panel. <span className="kbd">Esc</span> leaves.</p>}
           <CoverageNotice />
         </div>
       )}
