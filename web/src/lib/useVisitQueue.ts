@@ -17,6 +17,32 @@ export async function submitVisit(v: Omit<QueuedVisit, 'queuedAt' | 'tries' | 's
   return { state, res: res as Awaited<ReturnType<typeof visitWo>> | null }
 }
 
+/** D85 (Fix 2): Send is instant — the answer goes into the phone's queue at once and the queue sends it straight away
+ *  (the hook below sees it waiting and flushes now, then every RETRY_MS). The same client_id makes any second try
+ *  "already recorded", never a second visit; a refusal shows on My jobs with the server's sentence. */
+export async function queueVisit(v: Omit<QueuedVisit, 'queuedAt' | 'tries' | 'state'>) {
+  await queueStore.put({ ...v, queuedAt: Date.now(), tries: 0, state: 'waiting' })
+  changed()
+}
+
+/** this answer's place in the queue: 'waiting' (not yet sent) | 'failed' (+ the server's sentence) | 'gone' (sent) */
+export function useQueuedState(key: string | null) {
+  const [st, setSt] = useState<{ state: 'waiting' | 'failed' | 'gone'; tries: number; message?: string }>({ state: 'waiting', tries: 0 })
+  useEffect(() => {
+    if (!key) return
+    let live = true
+    const read = async () => {
+      const v = (await queueStore.all()).find((x) => x.key === key)
+      if (live) setSt(v ? { state: v.state, tries: v.tries, message: v.message } : { state: 'gone', tries: 0 })
+    }
+    read()
+    window.addEventListener(CHANGED, read)
+    const t = setInterval(read, 700)
+    return () => { live = false; window.removeEventListener(CHANGED, read); clearInterval(t) }
+  }, [key])
+  return st
+}
+
 export function useVisitQueue(userId: number | null | undefined) {
   const qc = useQueryClient()
   const [items, setItems] = useState<QueuedVisit[]>([])

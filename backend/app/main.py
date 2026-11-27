@@ -111,7 +111,7 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
     _log_setup()
     # D69: every request passes auth.guard (role + zone from auth.POLICY; deny by default; worker routes keep their token)
     app = FastAPI(title="GEO-CASCADIA API", version="0.3.0", dependencies=[Depends(auth.guard)],
-                  description="Street View asset & property intelligence. Registers are SYNTHETIC demo data. "
+                  description="Street View asset & property intelligence. Register: sample data (no real register provided). "
                               "Every response carries `offline` (true = read-only JSON fallback). Sign in with "
                               "POST /auth/login (session cookie); roles: Head office, Zonal office, Field (D69).")
     app.state.settings = settings
@@ -557,7 +557,7 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
     def area_report_pdf(slug: str, request: Request, street: Optional[str] = Query(None, description="one street of the area (display name)")):
         """D55: the area report for officials (PDF): sources with dates, the key numbers as the app shows them, a map drawn
         from our own data (no Google tiles or photos), findings, possible dark stretches by priority, review queue,
-        routing and cost, Gate 1 as on Trust, limits. Registers are SYNTHETIC."""
+        routing and cost, Gate 1 as on Trust, limits. Register: sample data (no real register provided)."""
         return _report(request, slug, street, "pdf")
 
     @app.get("/areas/{slug}/report.xlsx", tags=["report"])
@@ -766,6 +766,8 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
     app.include_router(briefing_router)                               # D83: the "Today" card, welcome / briefing prefs
     from .proofcheck import router as proof_router
     app.include_router(proof_router)                                  # D84: proof of visit, the Field helper's start point
+    from .ownercheck import router as owner_router
+    app.include_router(owner_router)                                  # D85: the citizen self-check link
 
     @app.on_event("startup")
     def _deadlines():

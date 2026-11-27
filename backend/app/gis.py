@@ -47,7 +47,7 @@ FOOTPRINT = {"osm": "outline © OpenStreetMap contributors (ODbL)",
              "microsoft": "outline © Microsoft Global ML Building Footprints (ODbL)",
              "overture": "outline © Overture Maps Foundation"}
 COLLECTIONS = {   # id: (title, description, the gisexport layer it comes from)
-    "buildings": ("Buildings", "Every analysed building, with the Excel report's columns (registers are SYNTHETIC demo data)", "buildings"),
+    "buildings": ("Buildings", "Every analysed building, with the Excel report's columns. Register: sample data (no real register provided)", "buildings"),
     "streetlights": ("Streetlights", "Streetlights seen in Street View, with the Excel report's columns", "poles_streetlights"),
     "utility_poles": ("Utility poles", "Poles with no lamp seen, with the Excel report's columns", "poles_streetlights"),
     "dark_stretches": ("Possible dark stretches", "Road stretches with no streetlight seen, by priority (Excel columns)", "dark_stretches"),
@@ -403,7 +403,7 @@ def ogc_landing(request: Request):
     _log_read(request, p, "landing")
     return _json({"title": "GEO-CASCADIA — findings for city corporations (read only)",
                   "description": f"Street View-derived findings, wards and zones for {p.corporation_name}"
-                                 + (f", {p.zone_name} zone" if p.role == "zonal" else "") + ". Registers are SYNTHETIC demo data.",
+                                 + (f", {p.zone_name} zone" if p.role == "zonal" else "") + ". Register: sample data (no real register provided).",
                   "links": [{"href": _href(request, "/ogc"), "rel": "self", "type": "application/json", "title": "this document"},
                             {"href": _href(request, "/ogc/conformance"), "rel": "conformance", "type": "application/json", "title": "conformance"},
                             {"href": _href(request, "/ogc/collections"), "rel": "data", "type": "application/json", "title": "collections"},

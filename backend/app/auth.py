@@ -707,6 +707,14 @@ POLICY = {
     ("GET", "/visit-checks"): Rule(HZ, why="Field users don't review visits."),
     ("POST", "/visit-checks/{wid}"): Rule(HZ, why="Only Head office and zonal offices review visits."),
     ("GET", "/field/start"): Rule(frozenset({F}), why="Only Field staff have a day's route."),
+    # D85: the citizen self-check link — offices make / cancel it on a work order (zone checked in the handler); the
+    # owner's page is public and the token is its only key (ownercheck.py); officers of the order see the owner's photo
+    ("POST", "/workorders/{wid}/owner-link"): WO_EDIT, ("POST", "/workorders/{wid}/owner-link/revoke"): WO_EDIT,
+    ("GET", "/workorders/{wid}/owner-photo"): WO_ANY,
+    ("GET", "/org/owner-check"): Rule(HZ, why="Field users can't open Settings."),
+    ("PUT", "/org/owner-check"): Rule(HO, why="Only Head office decides what an owner's answer does."),
+    ("GET", "/public/owner/{token}"): PUBLIC, ("POST", "/public/owner/{token}/photo"): PUBLIC,
+    ("POST", "/public/owner/{token}/answer"): PUBLIC,
     # analyses (Analyse, the cost cap and its approval, the Jobs page)
     ("POST", "/jobs/preview"): JOBS, ("POST", "/jobs/plan-estimate"): JOBS, ("GET", "/jobs/plan-estimate/{key}"): JOBS,
     ("POST", "/jobs"): JOBS, ("GET", "/jobs"): JOBS, ("POST", "/jobs/clear-test"): JOBS, ("GET", "/jobs/{job_id}"): JOBS,

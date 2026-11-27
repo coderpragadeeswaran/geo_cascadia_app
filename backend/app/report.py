@@ -22,7 +22,7 @@ from .imagery import imagery as imagery_view
 
 FONT_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "report_fonts")
 LAMP_KEY = "lamp_head"
-FOOTER = ("Registers are synthetic demo data. Prototype — imagery © Google (not reproduced here). "
+FOOTER = ("Imagery © Google (not reproduced here). "
           "Map data © OpenStreetMap contributors (ODbL). Overture data © Overture Maps Foundation.")
 
 
@@ -260,9 +260,9 @@ def kpis(bundle, street=None):
 BUILDING_COLS = ["Building ID", "Street", "Approx. location (lat, lon)", "Use seen", "Floors seen", "Floor-count confidence",
                  "OSM building:levels (cross-check)", "Sign text", "In OpenStreetMap (shops)",
                  "Confidence", "Finding",
-                 "Register record (SYNTHETIC)", "Review status", "Google Maps"]
+                 "Register record", "Review status", "Google Maps"]
 ASSET_COLS = ["Asset ID", "What", "Street", "Approx. location (lat, lon)", "Position", "Finding",
-              "Register record (SYNTHETIC)", "Review status", "Google Maps"]
+              "Register record", "Review status", "Google Maps"]
 STRETCH_COLS = ["#", "Priority", "Why (plain words)", "Stretch ID", "Street", "Length (m, recorded)", "Road type (OSM)",
                 "Shops & businesses ≤ 30 m", "Points (length + road + activity = total)", "Poles here", "Google Maps"]
 REVIEW_COLS = ["Priority (1 = most urgent)", "Item", "Street", "Approx. location (lat, lon)", "Why it needs a look",
@@ -539,7 +539,7 @@ def _headline(k, ch, s_rows, prio_ok, sh, street):
     if k["buildings_analysed"]:
         line = (f"{fmt(k['unmatched_properties'])} of the {plural(k['buildings_analysed'], 'building')} checked "
                 f"{'is' if k['unmatched_properties'] == 1 else 'are'} not in the register and {fmt(k['buildings_with_discrepancy'])} "
-                f"{'differs' if k['buildings_with_discrepancy'] == 1 else 'differ'} from it (synthetic register)")
+                f"{'differs' if k['buildings_with_discrepancy'] == 1 else 'differ'} from it")
         if top and not street and len(ch["by_street"]) > 1:
             line += f"; the most are on {top[0]} ({fmt(top[1])})"
         out.append(line + ".")
@@ -587,8 +587,7 @@ def _actions(bundle, street, s_rows, sh, k, recall, r_rows):
                 df.setdefault(b.get("street") or "—", []).append(b)
     for st, bs in sorted(nr.items(), key=lambda kv: (-len(kv[1]), kv[0]))[:3]:
         acts.append((f"Verify {plural(len(bs), 'building')} on {st} that {'is' if len(bs) == 1 else 'are'} not in the register",
-                     "The camera saw them, but no register record lies near them (synthetic register: with a real register "
-                     "these would be properties missing from it)."))
+                     "The camera saw them, but no register record lies near them."))
     for st, bs in sorted(df.items(), key=lambda kv: (-len(kv[1]), kv[0]))[:2]:
         kinds = _count([d for b in bs for d in (b.get("discrepancies") or []) if d != "missing_record"])
         acts.append((f"Check {plural(len(bs), 'register record')} on {st} that {'differs' if len(bs) == 1 else 'differ'} "
@@ -642,8 +641,7 @@ def content(store, bundle, F, model_card, areas_dir, street=None, today=None, al
          (f"this analysis used OpenStreetMap's snapshot of {day_text(run.get('osm_snapshot'))}" if run.get("kind") == "snapshot"
           else f"this analysis read OpenStreetMap's live servers{(' on ' + day_text(run['date'])) if run.get('date') else ' on its run day'}")
          + (f"; this report's map and road types use the app's snapshot of {day_text(city['osm_snapshot'])}" if city else "")),
-        ("Property and asset registers", "SYNTHETIC demo data: made-up records that copy what the photos show, except planted "
-                                         "mistakes. Not the city's records."),
+        ("Property and asset registers", "Register: sample data (no real register provided)"),
         ("Accuracy figures", "the team's model card (measured on hand-labelled samples)"),
     ]
     if city and city.get("ms_release"):
@@ -691,8 +689,8 @@ def content(store, bundle, F, model_card, areas_dir, street=None, today=None, al
                      f"{g1.get('target_m')} m.") if fair else "This area is not in Trust's Gate 1 table (it was analysed from the app)."}
 
     limits = [
-        "The property and asset registers are SYNTHETIC. They copy what the photos show, except planted mistakes, so "
-        "“not in the register” and “differs” test the comparison end to end; they do not say the city’s records are wrong.",
+        "The register is sample data (no real register provided) with planted mistakes, so “not in the register” and "
+        "“differs” test the comparison end to end; they do not say the city’s records are wrong.",
         f"Possible dark stretches mean no lamp was seen within 60 m, not that none exists: the lamp detector finds about {recall} of "
         f"lamp heads (n = {lamp.get('n', '—')}), and a photo can’t tell whether a lamp works. The priority ranks these candidates; "
         "it does not confirm them.",
@@ -1024,8 +1022,9 @@ def _page_glance(doc, c, W):
     doc.set_font("Anek", "B", BODY)
     doc.set_text_color(*INK)
     doc.set_xy(M, y0)
-    doc.multi_cell(left_w, LH(BODY), "The property and asset registers in this report are SYNTHETIC demo data (made up), "
-                                      "not the city's records.", border=1, fill=True, padding=1.6, new_x="LMARGIN", new_y="NEXT")
+    doc.set_font("Anek", "", SMALL)                            # D85: one quiet source line, not a boxed stamp
+    doc.set_text_color(*INK3)
+    doc.multi_cell(left_w, LH(SMALL), "Register: sample data (no real register provided)", new_x="LMARGIN", new_y="NEXT")
     # number cards, 3 x 2
     k = c["kpis"]
     pc = c["priority_counts"]
@@ -1033,9 +1032,9 @@ def _page_glance(doc, c, W):
     sh = c["shops"]
     cards = [
         (fmt(k["buildings_analysed"]), nums["buildings_analysed"]["label"], nums["buildings_analysed"].get("note") or None, INK),
-        (fmt(k["unmatched_properties"]), "Not in the register", "synthetic register", STATUS["no_record"]),
+        (fmt(k["unmatched_properties"]), "Not in the register", None, STATUS["no_record"]),
         (fmt(k["buildings_with_discrepancy"]), "Differ from the register" if k["buildings_with_discrepancy"] != 1 else
-         "Differs from the register", "synthetic register", STATUS["discrepancy"]),
+         "Differs from the register", None, STATUS["discrepancy"]),
         (fmt(k["streetlight_gaps"]), nums["streetlight_gaps"]["label"],
          (f"High {pc['high']} · Medium {pc['medium']} · Low {pc['low']}" if c["priority"]["available"] else "priority not available")
          + " · no lamp seen within 60 m", INK),
@@ -1198,7 +1197,7 @@ def _page_charts(doc, c, W):
     y2 = _bars(doc, M + cw + gap, y, cw, "Floors counted",
                f"counted from the photo only: n = {fmt(ch['floors_n'])} ({fmt(ch['floors_left_out'])} estimates or not counted "
                "left out)", ch["floors"])
-    y3 = _bars(doc, M + 2 * (cw + gap), y, cw, "Register match", "against the SYNTHETIC register", ch["match"], colors=match_col,
+    y3 = _bars(doc, M + 2 * (cw + gap), y, cw, "Register match", "against the register", ch["match"], colors=match_col,
                label_w=min(cw * 0.6, 60))
     y = max(y1, y2, y3) + 8
     wide = 2 * cw + gap
@@ -1218,7 +1217,7 @@ def _page_charts(doc, c, W):
     doc.cell(wide, 6, "Findings by street", new_x="LEFT", new_y="NEXT")
     doc.set_font("Anek", "", SMALL)
     doc.set_text_color(*INK3)
-    doc.cell(wide, LH(SMALL), "buildings not in the register and buildings that differ, per street (synthetic register)",
+    doc.cell(wide, LH(SMALL), "buildings not in the register and buildings that differ, per street",
              new_x="LEFT", new_y="NEXT")
     ly = doc.get_y() + 1
     lx = M
@@ -1568,7 +1567,7 @@ def xlsx(c):
     ws.append(["Made", c["generated"]])
     if c.get("build"):
         ws.append(["Build", c["build"]])                                # D75: the version stamp
-    ws.append(["Register", "SYNTHETIC demo data (made up), not the city's records"])
+    ws.append(["Source", "Register: sample data (no real register provided)"])
     ws.append([])
     ws.append(["Key number", "Value", "Note"])
     for n in c["numbers"]:

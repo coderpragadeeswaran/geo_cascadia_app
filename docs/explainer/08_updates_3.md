@@ -2507,3 +2507,33 @@ neighbour 0.73–0.88, blank 0.32 (3 buildings, 9 Street View photos ≈ $0.06 l
 **Limits.** CLIP can't tell neighbours apart; thresholds not calibrated on officer photos; the phone's GPS can be faked;
 straight-line route; no zone office addresses (start = centre of the wards); never tried on a real phone. Fix 4 (the
 11 zone users' passwords) not done — the tool waits for the owner.
+
+## 27 Nov 2026 · D85 — Citizen self-check link, instant Send, export wording, detector paths
+
+**What.** (1) "Ask the owner": a 15-day link per building order, sent by the office through WhatsApp or copy, that opens
+a public Tamil-first page where the owner confirms or corrects what was found. (2) The field officer's Send is instant;
+the photo check's result arrives as a notification. (3) Exports say "Register: sample data (no real register
+provided)". (4) The detector paths in backend/.env fixed.
+
+**Why.** Fewer wasted visits and more transparency for owners, at no messaging cost; officers were waiting 20–30 s on the
+Sent screen; the exports still carried "SYNTHETIC demo data" stamps; the photo check relied on a fallback path.
+
+**How.** `backend/app/ownercheck.py` (link make / cancel, public page, photo, answer, rule, effects; `lan_base` builds the
+link from `PUBLIC_APP_URL` or the laptop's address), migration 026 (`owner_checks`, `owner_check_rules`, notification
+kinds), `auth.POLICY` (3 public routes, token-only), `audit.ACTIONS` (owner.link_create / link_revoke / photo / open /
+answer, settings.owner_check), `timeline.py` (owner events), `proofcheck.check` (`photo_result`). Web:
+`pages/OwnerCheck.tsx` + `pages/owner/strings.ts`, `api/owner.ts`, `components/AskOwner.tsx` (section, share panel,
+chip, `OwnerSays`), `App.tsx` (`#/owner/<token>` first), `Settings.tsx` (`OwnerRuleCard`), `lib/useVisitQueue.ts`
+(`queueVisit`, `useQueuedState`), `FieldHelper.tsx` (`VisitSent`). Exports: `report.py`, `gis.py`, `gisexport.py`,
+`main.py`, `workorders.py`. Scripts: `citizen-tamil-strings.ts`, `d85-clickthrough.ts`.
+
+**Numbers (27 Nov, click-through, test DB).** Link made in the app for WO-N-0010 (host 10.171.166.146:5173, WhatsApp
+`wa.me/?text=…`); the owner page opened in Tamil (lang=ta) → Yes → OC-MNQKSW; reload shows the answer; a second answer
+→ 409. WO-N-0001 disputed (floors 3, photo, note, phone) → priority stays High (already High); north.zonal and
+north.field1 got `owner_reply`; timeline "Owner asked … | Owner opened the link | Owner disputed: floors"; audit rows
+owner.link_create / open / answer / photo. Field: "Sent ✓" 0.1 s after Send, saved 3.0 s, result notification 27 s.
+An earlier run: WO-N-0006 disputed (Low → Medium), WO-N-0032 confirmed (already Low).
+
+**Limits.** Never used with a real owner; the link works only where a phone reaches the laptop and the Street View photo
+needs the browser key to allow that address; answers are unverified; the Tamil needs a native review; rate limits are in
+memory (reset on restart).

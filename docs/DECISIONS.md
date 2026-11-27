@@ -3028,3 +3028,34 @@ Details, numbers, limits and files: explainer 08, D83 entry.
 - No finding number changed (Ward 29 373 · 22 · 54 · 11 · 168 · 221). `pipeline/` and `worker/` unchanged.
 
 Details, numbers, limits and files: explainer 08, D84 entry.
+
+## 2026-11-27 — citizen self-check link, instant Send, export wording, detector paths (branch gislink, batch 4)
+
+### D85. Let the owner confirm or correct a finding before the visit; never make the officer wait
+- **Ask the owner** (Head office, the zone's office, on a building work order): a link with a random token
+  (`secrets.token_urlsafe(24)`; only its SHA-256 stored, so it is shown once), 15 days, revocable, one order; a new link
+  cancels the open one. A ready message in Tamil + English: Copy, or Open in WhatsApp (`https://wa.me/[number]?text=…`;
+  free, the officer picks the contact; an optional number opens that chat, not stored). No SMS gateway. Status on the
+  order: Sent → Opened → Owner confirmed / Owner disputed / Expired (computed) / Link cancelled.
+- **Owner page** `#/owner/<token>` (public, no sign-in, phone first, Tamil by default with an English switch, lib/i18n):
+  only that property — street, ward, zone, corporation, the street photo (one Static view counted under the landing
+  caps, fetched no-store, never stored), what was found in plain words; ✓ Yes, correct / ✗ Something is wrong (floors /
+  use / not my building / other, optional photo, note, phone) → thank you with a reference number; afterwards the link
+  shows the answer. One answer (409), expired 410, per-address limits (20 wrong links, 10 answers / 15 min), photo
+  checked and stripped like a field photo, private bucket.
+- **Effects:** Confirmed → Head office's rule (`owner_check_rules`, Settings › "When an owner confirms"): keep the visit
+  one priority step lower (default) or skip the visit (Visited, result Confirmed, no visitor). Disputed → one step higher,
+  `owner_reply` notifications to the zonal office and the assigned field officer, the answer + photo on the order and in
+  the field job. Every step a work-order event (timeline: "Owner confirmed", "Owner disputed: floors") and an audit row
+  by "owner (link)". 81 strings; review table docs/citizen_tamil_strings.md.
+- **Instant Send (fix 2):** the visit goes into the phone's send queue and "Sent ✓" shows at once (0.1 s); the queue
+  delivers it (≈ 3 s on this laptop: DB round trips ~0.1 s each + the photo upload), then the photo check runs. The
+  field officer always gets the result (`photo_result`), the zonal office only when it is not a match.
+- **Exports (fix 3):** PDF, Excel, GIS and the API description say "Register: sample data (no real register provided)";
+  the PDF cover's boxed stamp is gone; notice lists add "Sample data - no street analysis for this zone yet" to the
+  scorecard orders.
+- **Detector paths (fix 4):** `backend/.env` `DETECTOR_PYTHON` / `DETECTOR_WEIGHTS` now point into
+  `C:\full project\projects - Copy\gc-detector`.
+- No finding number changed. `pipeline/` and `worker/` unchanged. Migration 026 (test DB).
+
+Details, numbers, limits and files: explainer 08, D85 entry.

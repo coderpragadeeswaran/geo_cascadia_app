@@ -69,7 +69,11 @@ EVENT_WORDS = {"created": "Created", "sent_to_zone": "Sent to zone", "assigned":
                "notice_drafted": "Notice drafted", "fixed": "Marked fixed", "closed": "Closed", "no_issue": "Closed: no issue found",
                "due_changed": "Due date changed", "escalated": "Escalated",
                # D84: proof of visit
-               "photo_checked": "Photo checked", "photo_approved": "Visit approved", "sent_back": "Sent back: visit again"}
+               "photo_checked": "Photo checked", "photo_approved": "Visit approved", "sent_back": "Sent back: visit again",
+               # D85: the citizen self-check link
+               "owner_link_sent": "Owner asked (self-check link)", "owner_opened": "Owner opened the link",
+               "owner_confirmed": "Owner confirmed", "owner_disputed": "Owner disputed",
+               "owner_link_revoked": "Owner link cancelled"}
 NOTICE_HEADER = "Draft — for officer review. Register: sample data (no real register provided)."
 SAMPLE_NOTE = "Sample data - no street analysis for this zone yet"
 # D84: the Field helper's "Use" answer
@@ -920,7 +924,8 @@ def notice_rows(request, c, zone, stage, ids=None, on=None):
                     "assessment_source": "register: sample data (no real register provided)", "street": r["street"], "area": r["area_slug"],
                     "finding": r["title"], "kind_label": KIND_LABEL.get(r["kind"], r["kind"]),
                     "verified_by": r["visited_name"], "verified_on": r["visited_at"].astimezone(IST).date().isoformat() if r["visited_at"] else None,
-                    "evidence_link": f"{base}/#/workorders/{r['id']}", "has_photo": bool(r["field_photo"])})
+                    "evidence_link": f"{base}/#/workorders/{r['id']}", "has_photo": bool(r["field_photo"]),
+                    "sample_note": SAMPLE_NOTE if r.get("demo_set") else None})       # D85: where relevant
     return out
 
 
@@ -985,7 +990,7 @@ def notices_draft(body: DraftIn, request: Request):
             "notice_date": on.isoformat(), "objection_due": (on + timedelta(days=days)).isoformat()}
 
 
-NOTICE_COLS = ["Notice no.", "Work order", "Assessment no. (synthetic)", "Street", "Finding (plain words)",
+NOTICE_COLS = ["Notice no.", "Work order", "Assessment no.", "Street", "Finding (plain words)",
                "Field-verified by", "Verified on", "Evidence", "Notice date", "Objection due"]
 
 
@@ -993,7 +998,8 @@ def _notice_table(doc):
     rows = []
     for r in doc["rows"]:
         rows.append([r["notice_no"] + (" (proposed)" if r["proposed"] else ""), r["work_order"],
-                     r["assessment_no"] or "— new (not in the register)", r["street"] or "—", r["finding"],
+                     r["assessment_no"] or "— new (not in the register)", r["street"] or "—",
+                     r["finding"] + (f" ({r['sample_note']})" if r.get("sample_note") else ""),
                      r["verified_by"] or "—", r["verified_on"] or "—", r["evidence_link"], r["notice_date"], r["objection_due"]])
     return rows
 
@@ -1022,7 +1028,7 @@ def notice_pdf(doc):
     pdf.set_text_color(*report.INK2)
     pdf.multi_cell(0, 5, f"{doc['department']} section. Work orders whose field visit confirmed the finding. Objection due = "
                          f"notice date + {doc['objection_days']} days. Made {doc['today']}. {len(doc['rows'])} notice"
-                         f"{'s' if len(doc['rows']) != 1 else ''}. Owner names are not shown in this demo.",
+                         f"{'s' if len(doc['rows']) != 1 else ''}. Owner names are not shown.",
                    new_x="LMARGIN", new_y="NEXT")
     pdf.ln(2)
     from fpdf.fonts import FontFace
@@ -1174,9 +1180,14 @@ def wo_get(wid: int, request: Request):
     out = {"offline": False, **public(request, r), "timeline": timeline, "plan": _shape(request, r),
            "next": next_actions(p, r, depts(request))}
     if r["object_type"] == "building":                        # D84: the Field helper (front point, radius, what the system found)
+        from . import ownercheck
         with _pool(request).connection() as c:
             flat, flon = proofcheck.front_point(c, r)
             rad = proofcheck.radius(c, r["corporation_id"])
+            try:
+                out["owner"] = ownercheck.summary(c, r["id"])    # D85: the latest self-check link and its answer
+            except Exception:                                  # noqa: BLE001 - before migration 026
+                out["owner"] = None
         f = proofcheck.system_facts(request, r)
         out["front"] = {"lat": flat, "lon": flon, "radius_m": rad}
         out["system"] = {"floors": f["floors"], "use": f["use"], "sign": f["name"]}

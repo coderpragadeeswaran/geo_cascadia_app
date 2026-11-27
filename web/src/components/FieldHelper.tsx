@@ -7,22 +7,22 @@
  *  - useLiveGps + DistanceMeter: "You're 120 m away", live; the server checks the same rule again.
  *  - BuildingVisit: the building job, one step per screen: look -> this is it / can't find it -> floors -> use ->
  *    photo -> note + send. Works with the phone's send queue (lib/visitQueue.ts). */
-import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { useQueryClient } from '@tanstack/react-query'
 import { AnimatePresence, motion } from 'framer-motion'
 import {
-  ArrowLeft, ArrowRight, Building2, Camera, Check, CircleHelp, CloudUpload, Home, Loader2, LocateFixed, Minus, Navigation,
+  ArrowLeft, ArrowRight, Bell, Building2, Camera, Check, CircleHelp, Home, Loader2, LocateFixed, Minus, Navigation,
   Plus, RotateCcw, Route, Search, Send, ShieldCheck, Signal, Store, X,
 } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useMe } from '@/api/auth'
-import { api, ApiError } from '@/api/client'
 import { refreshWo, useFieldStart, type FieldUse, type WoDetail, type WorkOrder } from '@/api/workorders'
 import { EvidenceViews } from '@/components/EvidenceViews'
+import { OwnerSays } from '@/components/AskOwner'
 import { REDUCED } from '@/components/DueChip'
 import { distText, metres, type Gps } from '@/lib/fieldJobs'
 import { resizePhoto, type ResizedPhoto } from '@/lib/photoResize'
 import { directionsUrl, planRoute } from '@/lib/route'
-import { submitVisit } from '@/lib/useVisitQueue'
+import { queueVisit, useQueuedState } from '@/lib/useVisitQueue'
 import { newClientId } from '@/lib/visitQueue'
 import { cn } from '@/lib/utils'
 
@@ -213,10 +213,9 @@ const USE_FROM_SYSTEM: Record<string, string> = { commercial: 'Shop / business',
 const REASONS = ['Building is gone', 'Can’t reach it', 'Wrong place on the map', 'Other']
 
 type Found = 'yes' | 'no' | null
-type Sent = { state: 'sent'; w: WorkOrder } | { state: 'queued' }
+type Sent = { key: string; weak: boolean }
 
 export function BuildingVisit({ w, onBack }: { w: WoDetail; onBack: () => void }) {
-  const qc = useQueryClient()
   const me = useMe().data?.user
   const g = useLiveGps()
   const near = nearness(g, w.front)
@@ -248,13 +247,13 @@ export function BuildingVisit({ w, onBack }: { w: WoDetail; onBack: () => void }
     if (!me || !photo || !found || g.state !== 'ok') return
     setBusy(true); setMsg(null)
     try {
-      const r = await submitVisit({ key: clientId, woId: w.id, userId: me.id, street: w.street, payload: {
+      // D85 (Fix 2): into the phone's send queue and "Sent ✓" at once; the queue delivers it in the background
+      await queueVisit({ key: clientId, woId: w.id, userId: me.id, street: w.street, payload: {
         result: found === 'yes' ? 'confirmed' : 'not_found', note, clientId, photo: photo.blob, photoTakenAt: photo.takenAt,
         gps: g.gps, proof: true, floors: found === 'yes' ? floors : null, use: found === 'yes' ? use : null,
         reason: found === 'no' ? (reason === 'Other' ? reasonText.trim() : reason) : null } })
-      setSent(r.state === 'sent' && r.res ? { state: 'sent', w: r.res } : { state: 'queued' })
-      if (r.state === 'sent') refreshWo(qc)
-    } catch (e) { setMsg(e instanceof ApiError ? e.message : 'It didn’t send. Try again.') } finally { setBusy(false) }
+      setSent({ key: clientId, weak: !!g.gps.accuracy && g.gps.accuracy > (w.front?.radius_m ?? 50) })
+    } catch { setMsg('It couldn’t be saved on this phone. Try again.') } finally { setBusy(false) }
   }
   if (sent) return <VisitSent w={w} sent={sent} onBack={onBack} />
   const slide = REDUCED ? {} : { initial: { opacity: 0, x: dir * 28 }, animate: { opacity: 1, x: 0 }, exit: { opacity: 0, x: dir * -28 }, transition: { duration: 0.22, ease: [0.2, 0.7, 0.2, 1] as const } }
@@ -402,6 +401,7 @@ function LookStep({ w }: { w: WoDetail }) {
       <p className="t-body ink2 mt-1">{w.street ?? 'This place'}</p>
       <div className="mt-3"><EvidenceViews plain kind="building" id={w.object_id} at={{ lat: w.lat, lng: w.lon }} target="building" maxPhoto={640} area={w.area} /></div>
       {s?.sign && <p className="mt-3 rounded-[var(--ns-r-control)] px-3 py-2.5 text-[18px] font-[620]" style={{ background: 'var(--ns-bg2)' }}>“{s.sign}”</p>}
+      <OwnerSays w={w} />
       <div className="mt-3 grid grid-cols-2 gap-2">
         <Fact k="Use">{use ?? '—'}</Fact>
         <Fact k="Floors">{s?.floors != null ? String(s.floors) : '—'}</Fact>
@@ -417,22 +417,24 @@ const Fact = ({ k, children }: { k: string; children: React.ReactNode }) => (
 
 /** after Send: the answer is with the zonal office; the photo check's result arrives a little later */
 function VisitSent({ w, sent, onBack }: { w: WoDetail; sent: Sent; onBack: () => void }) {
-  const ok = sent.state === 'sent'
-  // the check runs on the server after Send (~20–40 s on this laptop): ask again every 4 s while it says "checking"
-  const [t0] = useState(Date.now)
-  const live = useQuery({ queryKey: ['wo', 'proof', w.id], queryFn: () => api<WorkOrder>(`/workorders/${w.id}`), enabled: ok,
-    initialData: ok ? sent.w : undefined, staleTime: 0,
-    refetchInterval: (q) => (q.state.data?.proof?.status === 'checking' && Date.now() - t0 < 180_000 ? 4000 : false) })
-  const proof = live.data?.proof
+  // D85 (Fix 2): "Sent ✓" at once. The phone's queue delivers the visit (Saving… → Saved), then the photo check runs on
+  // the server in the background; its result comes as a notification (the bell) and on the place's history.
+  const qc = useQueryClient()
+  const q = useQueuedState(sent.key)
+  useEffect(() => { if (q.state === 'gone') void refreshWo(qc) }, [q.state, qc])
+  const line = q.state === 'gone' ? 'Saved with your zonal office.' : q.state === 'failed' ? `Not sent: ${q.message ?? 'it was refused.'}`
+    : q.tries > 0 ? 'No signal right now — it goes by itself when the network is back.' : 'Saving…'
   return (
-    <div className="flex flex-col items-center pt-10 text-center" data-sent={sent.state}>
+    <div className="flex flex-col items-center pt-10 text-center" data-sent={q.state === 'failed' ? 'failed' : 'sent'}>
       <span className="gc-pop flex size-20 items-center justify-center rounded-full"
-        style={{ background: ok ? 'color-mix(in srgb, var(--ns-discrepancy) 22%, transparent)' : 'var(--ns-sodium-soft)' }}>
-        {ok ? <Check className="size-10" style={{ color: 'var(--ns-discrepancy)' }} /> : <CloudUpload className="size-10" style={{ color: 'var(--ns-sodium)' }} />}</span>
-      <h1 className="t-title mt-5" style={{ fontSize: 26 }}>{ok ? 'Sent' : 'Waiting to send'}</h1>
-      {ok && proof && <ProofLine p={proof} big />}
-      <p className="t-body ink2 mt-2 max-w-[420px]">{ok ? `${w.street ?? 'This place'}: your visit is with your zonal office.`
-        : 'No signal right now. Your visit is kept on this phone and goes by itself when the network is back.'}</p>
+        style={{ background: q.state === 'failed' ? 'color-mix(in srgb, var(--ns-no-record) 22%, transparent)' : 'color-mix(in srgb, var(--ns-discrepancy) 22%, transparent)' }}>
+        {q.state === 'failed' ? <X className="size-10" style={{ color: 'var(--ns-no-record)' }} /> : <Check className="size-10" style={{ color: 'var(--ns-discrepancy)' }} />}</span>
+      <h1 className="t-title mt-5" style={{ fontSize: 26 }}>{q.state === 'failed' ? 'Not sent' : 'Sent ✓'}</h1>
+      <p className="t-body ink2 mt-2 inline-flex max-w-[420px] items-center gap-2" data-save-state={q.state}>
+        {q.state === 'waiting' && q.tries === 0 && <Loader2 className="size-4 animate-spin" />}{w.street ?? 'This place'}: {line}</p>
+      {q.state !== 'failed' && w.object_type === 'building' && <p className="t-small ink3 mt-3 inline-flex max-w-[420px] items-center gap-1.5" data-check-later>
+        <Bell className="size-4 shrink-0" /> The photo is checked in the background. You’ll get a message with the result.</p>}
+      {sent.weak && <p className="t-small ink3 mt-1">Saved with weak GPS.</p>}
       <button className="btn btn-solid mt-8 tap w-full max-w-[420px] justify-center gc-press" onClick={onBack}><Home className="size-5" /> Back to my jobs</button>
     </div>
   )
@@ -442,11 +444,11 @@ function VisitSent({ w, sent, onBack }: { w: WoDetail; sent: Sent; onBack: () =>
 export function ProofLine({ p, big }: { p: NonNullable<WorkOrder['proof']>; big?: boolean }) {
   const tone = p.status === 'verified' || p.review === 'approved' ? 'var(--ns-discrepancy)' : p.status === 'checking' ? 'var(--ns-ink2)'
     : p.status === 'not_checked' ? 'var(--ns-ink2)' : 'var(--ns-sodium)'
-  const text = p.review === 'approved' || p.status === 'verified' ? p.label : p.status === 'checking' ? 'Checking the photo…'
+  const text = p.review === 'approved' || p.status === 'verified' ? p.label : p.status === 'checking' ? 'Photo check running — you’ll get a message'
     : p.status === 'not_checked' ? 'Visit saved' : 'Your zonal office will check the photo'
   return (
     <p className={cn('mt-3 inline-flex flex-wrap items-center justify-center gap-2 font-[620]', big ? 'text-[18px]' : 'text-[16px]')} style={{ color: tone }} data-proof={p.status}>
-      {p.status === 'checking' ? <Loader2 className="size-5 animate-spin" /> : p.status === 'verified' || p.review === 'approved' ? <ShieldCheck className="size-5" /> : null}
+      {p.status === 'checking' ? null : p.status === 'verified' || p.review === 'approved' ? <ShieldCheck className="size-5" /> : null}
       {text}{p.weak_gps && <span className="t-small ink3 font-[500]">· weak GPS</span>}
     </p>
   )

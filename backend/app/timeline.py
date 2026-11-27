@@ -36,7 +36,10 @@ REVIEW = {"approve": ("Confirmed in review", "check"), "reject": ("Rejected in r
 FIELD_REVIEW = {"approve": "Field answer: Yes", "reject": "Field answer: No", "appeal": "Field answer: Not sure"}
 WO_ICON = {"created": "clipboard", "sent_to_zone": "send", "assigned": "user", "unassigned": "user", "due_changed": "calendar",
            "escalated": "alarm", "visited": "camera", "notice_drafted": "file", "fixed": "wrench", "closed": "done",
-           "no_issue": "done", "photo_checked": "scan", "photo_approved": "check", "sent_back": "undo"}
+           "no_issue": "done", "photo_checked": "scan", "photo_approved": "check", "sent_back": "undo",
+           "owner_link_sent": "message", "owner_opened": "message", "owner_confirmed": "check", "owner_disputed": "flag",
+           "owner_link_revoked": "x"}
+OWNER_WHAT = {"floors": "floors", "use": "use", "not_mine": "not my building", "other": "other"}
 # D84 (Fix 3): one quiet line, never a stamp
 REGISTER_NOTE = "sample data (no real register provided)"
 VERDICT = {"verified": "Verified ✓", "unsure": "Unsure", "mismatch": "Doesn't match"}
@@ -215,15 +218,25 @@ def _wo_events(c, kind, area, oid, field_user=None):
         elif a == "photo_approved":
             title = f"Visit approved after a photo check · {w['number']}"
             det = [{"k": "Note", "v": d.get("note")}] if d.get("note") else []
+        elif a in ("owner_confirmed", "owner_disputed"):        # D85: the owner's answer through the self-check link
+            what = ", ".join(OWNER_WHAT.get(x, x) for x in d.get("what") or [])
+            title = "Owner confirmed" if a == "owner_confirmed" else f"Owner disputed: {what or 'something is wrong'}"
+            det = [x for x in [{"k": "Link", "v": d.get("ref")}, {"k": "Priority", "v": d.get("priority")},
+                               {"k": "Effect", "v": "field visit skipped" if d.get("effect") == "skip_visit" else None},
+                               {"k": "Photo", "v": "sent by the owner" if d.get("has_photo") else None}] if x.get("v")]
+        elif a in ("owner_link_sent", "owner_opened", "owner_link_revoked"):
+            det = [{"k": "Link", "v": d.get("ref")}] if d.get("ref") else []
         elif a == "sent_back":
             title = f"Sent back: visit again · {w['number']}"
             det = [{"k": "Note", "v": d.get("note")}] if d.get("note") else []
         elif a == "notice_drafted" and d.get("notice_no"):
             det = [{"k": "Notice", "v": d["notice_no"]}, {"k": "Objection by", "v": d.get("objection_due")}]
         cat = "field" if a == "visited" else "ai" if a == "photo_checked" else "office"
+        if a in ("owner_confirmed", "owner_disputed"):
+            cat = "field"                                       # an answer about the site, like a visit
         item = {"cat": cat, "icon": WO_ICON.get(a, "clipboard"), "who": e["user_name"] or "system", "at": e["at"],
                 "title": title, "details": [x for x in det if x.get("v")], "link": {"kind": "work_order", "id": w["id"]},
-                "tone": "no_record" if a == "escalated" or (a == "photo_checked" and d.get("verdict") in ("unsure", "mismatch"))
+                "tone": "no_record" if a in ("escalated", "owner_disputed") or (a == "photo_checked" and d.get("verdict") in ("unsure", "mismatch"))
                 else None}
         if a == "visited" and w["has_photo"]:
             item["photo"] = {"work_order_id": w["id"]}

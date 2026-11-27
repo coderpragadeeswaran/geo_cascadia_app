@@ -84,6 +84,13 @@ ACTIONS = {
     ("PUT", "/org/escalation"): ("settings.escalation", None, None),            # D83: the escalation steps
     ("PUT", "/org/visit-proof"): ("settings.visit_proof", None, None),         # D84: the visit radius
     ("POST", "/visit-checks/{wid}"): ("workorder.visit_check", "work_order", "wid"),   # D84: approve / send back
+    # D85: the citizen self-check link (the owner's rows carry the actor "owner (link)", see ownercheck.owner_actor)
+    ("POST", "/workorders/{wid}/owner-link"): ("owner.link_create", "work_order", "wid"),
+    ("POST", "/workorders/{wid}/owner-link/revoke"): ("owner.link_revoke", "work_order", "wid"),
+    ("GET", "/workorders/{wid}/owner-photo"): ("owner.photo", "work_order", "wid"),
+    ("PUT", "/org/owner-check"): ("settings.owner_check", None, None),
+    ("GET", "/public/owner/{token}"): ("owner.open", "work_order", None),
+    ("POST", "/public/owner/{token}/answer"): ("owner.answer", "work_order", None),
     ("GET", "/workorders/{wid}/photo"): ("workorder.photo", "work_order", "wid"),
     ("POST", "/workorders/notices/draft"): ("workorder.notices_draft", None, None),
     ("GET", "/workorders/notices.pdf"): ("workorder.notices_export", None, None),
@@ -115,6 +122,9 @@ VERB = {
     "workorder.escalate": "escalated", "settings.due_days": "changed the default due days",
     "settings.escalation": "changed the escalation steps",
     "settings.visit_proof": "changed how close a field visit must be", "workorder.visit_check": "decided the photo check of",
+    "owner.link_create": "made an owner self-check link for", "owner.link_revoke": "cancelled the owner link of",
+    "owner.photo": "opened the owner's photo of", "settings.owner_check": "changed what an owner's confirmation does",
+    "owner.open": "opened the self-check link of", "owner.answer": "answered the self-check link of",
     "workorder.photo": "opened the field photo of", "workorder.notices_draft": "drafted notices",
     "access": "tried to",
     "settings.user_wards": "set the wards of the user", "auth.password": "changed their password",
@@ -144,6 +154,8 @@ ACTION_LABEL = {
     "workorder.escalate": "Work order: escalated (deadline check)", "settings.due_days": "Settings: due days",
     "settings.escalation": "Settings: escalation steps",
     "settings.visit_proof": "Settings: visit distance", "workorder.visit_check": "Work order: photo check decision",
+    "owner.link_create": "Owner link: made", "owner.link_revoke": "Owner link: cancelled", "owner.photo": "Owner link: photo",
+    "settings.owner_check": "Settings: owner confirmation", "owner.open": "Owner link: opened", "owner.answer": "Owner link: answer",
     "workorder.photo": "Work order: field photo", "workorder.notices_draft": "Notices: drafted",
     "workorder.notices_export": "Notices: download",
     "settings.user_wards": "Settings: a Field user's wards", "auth.password": "Password change",

@@ -14,6 +14,7 @@ import { useVisitChecks,
 import { Card } from '@/components/Detail'
 import { DeptChip, PrioText, RouteLabel, StatusBadge, Timeline, TimelineLink, useAssignees, whoHasIt, WoPlanMini } from '@/components/WorkOrder'
 import { DueChip } from '@/components/DueChip'
+import { OwnerChip, OwnerSection } from '@/components/AskOwner'
 import { useOrgWards } from '@/api/geo'
 import { logOpen } from '@/lib/audit'
 import { cn, fmt, plural } from '@/lib/utils'
@@ -299,6 +300,7 @@ function Detail({ id, onClose }: { id: number; onClose: () => void }) {
 
 function DetailBody({ w }: { w: WoDetail }) {
   const qc = useQueryClient()
+  const me = useMe().data?.user                      // D85: Ask the owner (offices, not a read-only session)
   // D72: the zone office offers only its own field staff of the order's department; Head office sends to a zone
   const who = useAssignees(null, w.next.includes('assign'), { zone: w.zone_id, department: w.department })
   const zones = useWoMeta().data?.zones ?? []
@@ -323,7 +325,8 @@ function DetailBody({ w }: { w: WoDetail }) {
     <div>
       <div className="flex flex-wrap items-center gap-2"><span className="t-data text-[15px] font-[600]">{w.number}</span><StatusBadge s={w.status} label={w.status_label} overdue={w.overdue} due={w.due} />
         {w.proof && (w.proof.status === 'verified' || w.proof.review === 'approved') && <span className="tag" style={{ color: 'var(--ns-discrepancy)' }}>Verified ✓</span>}
-        {w.proof?.flagged && <button className="tag" style={{ color: 'var(--ns-sodium)' }} onClick={() => useUi.getState().go('visits', String(w.id))}>Photo to check</button>}</div>
+        {w.proof?.flagged && <button className="tag" style={{ color: 'var(--ns-sodium)' }} onClick={() => useUi.getState().go('visits', String(w.id))}>Photo to check</button>}
+        {w.owner && (w.owner.status === 'confirmed' || w.owner.status === 'disputed') && <OwnerChip o={w.owner} />}</div>
       <h2 className="t-title mt-1.5" style={{ fontSize: 19 }}>{w.title}</h2>
       <p className="t-small ink2 mt-0.5">{w.street ?? '—'} · {w.zone_name} zone</p>
       <div className="mt-3">
@@ -352,6 +355,7 @@ function DetailBody({ w }: { w: WoDetail }) {
         <button className="btn btn-line h-8" onClick={openOnMap}><MapPin className="size-4" /> Open on the map</button>
         <TimelineLink area={w.area} kind={w.object_type} id={w.object_id} />
       </div>
+      <OwnerSection w={w} canAsk={(me?.role === 'head' || me?.role === 'zonal') && !me?.demo} />
 
       {w.field_result && (
         <section className="mt-4"><h3 className="t-micro mb-1">Field visit</h3>

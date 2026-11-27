@@ -3,6 +3,7 @@
 import { useQuery, type QueryClient } from '@tanstack/react-query'
 import { api, API_URL, ApiError, plainError } from './client'
 import type { DueState } from './deadlines'
+import type { OwnerSummary } from './owner'
 
 export type WoStatus = 'open' | 'zone' | 'assigned' | 'visited' | 'notice_drafted' | 'fixed' | 'closed' | 'no_issue'
 export type WoObject = 'building' | 'asset' | 'dark_stretch'
@@ -72,6 +73,8 @@ export interface WoDetail extends WorkOrder { timeline: TimelineEvent[]; plan: W
   front?: { lat: number; lon: number; radius_m: number }
   /** D84, buildings: what the analysis found (floors: measured only) */
   system?: { floors: number | null; use: string | null; sign: string | null }
+  /** D85, buildings: the latest owner self-check link and its answer */
+  owner?: OwnerSummary | null
 }
 export interface Count { id: string; label?: string; name?: string; n: number }
 export interface WoList { total: number; page: number; page_size: number; rows: WorkOrder[]; scope: string; scope_name: string | null

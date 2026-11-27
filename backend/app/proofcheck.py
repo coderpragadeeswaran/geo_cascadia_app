@@ -8,7 +8,8 @@
    detector venv (DETECTOR_PYTHON, or CLIP_PYTHON) compares the officer's live-camera photo with the building's
    Street View view (CLIP image embeddings, cosine similarity), plus the officer's floor count with the system's.
    Match -> "Verified ✓"; Unsure / Mismatch -> the zone's zonal office is notified and the event goes on the timeline.
-   One check at a time (8 GB laptop); it runs after the answer is saved, so Send never waits for it.
+   One check at a time (8 GB laptop); it runs after the answer is saved, so Send never waits for it. D85: the field
+   officer gets the result as a notification ("photo_result"), the zonal office only when it is not a match.
 3. Review (zonal office its zone, Head office its corporation): flagged visits side by side, Approve / Send back
    (back to Assigned: the officer visits again).
 
@@ -235,12 +236,17 @@ def check(app, wid, photo, officer_floors):
                   score=round(sim, 2) if sim is not None else None, reason=reason,
                   floors_officer=officer_floors, floors_system=facts["floors"],
                   street_photos=res.get("photos_fetched") or 0)
-            if verdict in ("unsure", "mismatch"):
-                r2 = _row(c, wid)
-                if not r2["is_test"]:
+            r2 = _row(c, wid)
+            when = f"{r2['visited_at']:%Y%m%d%H%M%S}"
+            if not r2["is_test"]:
+                # D85 (Fix 2): the field officer always hears the result; the zonal office only when it is not a match
+                deadlines.notify(c, [r2["visited_by"]], "photo_result", wid,
+                                 "Photo checked: Verified ✓" if verdict == "verified" else "Photo checked: your zonal office will look at it",
+                                 r2["street"] or r2["title"], f"photo_result:{wid}:{when}")
+                if verdict in ("unsure", "mismatch"):
                     deadlines.notify(c, deadlines._people(c, "zonal", zone=r2["zone_id"]), "photo_check", wid, FLAG_TITLE,
                                      f"{r2['visited_name'] or 'The field officer'} · {r2['street'] or r2['title']}",
-                                     f"photo_check:{wid}:{r2['visited_at']:%Y%m%d%H%M%S}")
+                                     f"photo_check:{wid}:{when}")
     except Exception as e:                                     # noqa: BLE001 - a check never breaks the API
         log.warning("photo check of work order %s failed (%s)", wid, type(e).__name__)
 

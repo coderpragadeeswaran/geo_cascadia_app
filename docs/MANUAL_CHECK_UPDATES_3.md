@@ -656,6 +656,30 @@ step shows the building's photo as before; Amazon Nova $0 (the check is local); 
 
 ---
 
+## V. Citizen self-check link, instant Send, export wording (D85, 27 Nov, branch gislink)
+
+| # | Do | Expected | Result |
+|---|---|---|---|
+| V1 | north.zonal → Orders → WO-N-0032 (already confirmed in the click-through) → "Ask again" ("Ask the owner" on an order never asked) | A panel: the message in Tamil then English with the link (https://10.171.166.146:5173/#/owner/…), Copy message, Copy link only, a number field, Open in WhatsApp | |
+| V2 | Open in WhatsApp (no number) | WhatsApp (web) opens with the text, asking for a contact | |
+| V3 | Close the panel | Owner: "Sent" chip, dots Sent ● Opened ○ Answer ○, New link, Cancel link | |
+| V4 | Open the link on a phone on the same Wi-Fi | The page is in Tamil; street, வார்டு 29 · North மண்டலம்; the photo (or "இப்போது புகைப்படத்தைக் காட்ட முடியவில்லை."), "நாங்கள் கண்டது"; English switch works | |
+| V5 | ஆம், சரி | நன்றி + a reference OC-…; reload shows "உங்கள் பதில்" with the same number | |
+| V6 | Back on the order | "Owner confirmed"; priority one step lower; timeline "Owner opened the link", "Owner confirmed" | |
+| V7 | coimbatore.commissioner → Settings › "When an owner confirms" → Skip the field visit, then back | "Saved."; Audit "changed what an owner's confirmation does" | |
+| V8 | A second order: link → Something is wrong → Number of floors (3) + a photo + note + phone → Send | Thank-you screen; the order: "Owner disputed", what / floors / note / phone, "Show the owner's photo"; priority up | |
+| V9 | north.zonal and north.field1 bells | "Owner says something is wrong" | |
+| V10 | north.field1 → that job → Look | "Owner says: floors · 3 floors …" card | |
+| V11 | north.field1 → a building visit → Send | "Sent ✓" at once, "Saving…" → "Saved with your zonal office"; ~30 s later the bell: "Photo checked: …" | |
+| V12 | Cancel link on an open link; open it | The page: "இந்த லிங்க் இப்போது செயலில் இல்லை" | |
+| V13 | Download a PDF and Excel report (Ward 29) | "Register: sample data (no real register provided)" once (sources / Source row); no "SYNTHETIC demo data", no boxed stamp | |
+| V14 | Read docs\citizen_tamil_strings.md | 81 strings, Correction column empty | |
+
+Cost of this section: Google — one Street View Static photo per owner page load (≈ $0.007 list, counted under the
+landing caps) and the photo check's 1–3 per visit; Amazon Nova $0; EC2 $0.
+
+---
+
 ## H. Not visible in the app (check the docs only)
 
 | # | Do | Expected | Result |

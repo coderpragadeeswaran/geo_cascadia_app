@@ -3,7 +3,7 @@
  *  screen at once (optimistic) and is then saved; a demo session keeps it on screen only (the API changes nothing). */
 import { useQueryClient } from '@tanstack/react-query'
 import { AnimatePresence, motion } from 'framer-motion'
-import { AlarmClock, Bell, CalendarClock, CheckCheck, CircleCheckBig, ImageOff, Siren, Undo2, UserRoundPlus, X } from 'lucide-react'
+import { AlarmClock, Bell, CalendarClock, CheckCheck, CircleCheckBig, ImageOff, MessageSquareWarning, ScanEye, Siren, Undo2, UserRoundPlus, X } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { useCan, useDemo, useMe } from '@/api/auth'
@@ -20,6 +20,8 @@ const KIND: Record<Notice['kind'], { Icon: typeof Bell; tone: string; word: stri
   verified: { Icon: CircleCheckBig, tone: 'var(--ns-discrepancy)', word: 'Visit done' },
   photo_check: { Icon: ImageOff, tone: 'var(--ns-sodium)', word: 'Photo check' },        // D84: a flagged visit
   sent_back: { Icon: Undo2, tone: 'var(--ns-sodium)', word: 'Visit again' },             // D84
+  photo_result: { Icon: ScanEye, tone: 'var(--ns-discrepancy)', word: 'Photo checked' },  // D85: the field officer's result
+  owner_reply: { Icon: MessageSquareWarning, tone: 'var(--ns-no-record)', word: 'Owner reply' },   // D85
 }
 
 export function ago(iso: string) {

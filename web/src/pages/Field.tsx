@@ -488,12 +488,6 @@ function Waiting({ w, onBack }: { w: WoDetail; onBack: () => void }) {
 
 /** a job already answered: what was sent */
 function Recorded({ w, onBack }: { w: WoDetail; onBack: () => void }) {
-  const qc = useQueryClient()
-  useEffect(() => {                                   // D84: the photo check's result, while it runs
-    if (w.proof?.status !== 'checking') return
-    const t = setInterval(() => qc.invalidateQueries({ queryKey: ['wo', 'one', w.id] }), 5000)
-    return () => clearInterval(t)
-  }, [w.proof?.status, w.id, qc])
   return (
     <div>
       <BackButton onClick={onBack} />

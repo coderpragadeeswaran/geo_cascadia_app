@@ -30,7 +30,7 @@ SHORT = {  # full column name -> Shapefile field name (<= 10 characters, unique 
     "Floors seen": "floors", "Floor-count confidence": "floor_conf", "OSM building:levels (cross-check)": "osm_levels",
     "Sign text": "sign_text", "In OpenStreetMap (shops)": "in_osm",
     "Confidence": "confidence", "Finding": "finding",
-    "Register record (SYNTHETIC)": "reg_synth", "Review status": "review", "Google Maps": "gmaps_url",
+    "Register record": "reg_synth", "Review status": "review", "Google Maps": "gmaps_url",
     "Asset ID": "asset_id", "What": "what", "Position": "position",
     "#": "rank", "Priority": "priority", "Why (plain words)": "why", "Stretch ID": "stretch_id",
     "Length (m, recorded)": "length_m", "Road type (OSM)": "road_type", "Shops & businesses ≤ 30 m": "shops_30m",
@@ -104,7 +104,7 @@ def geojson(c, bundle):
     feats = [{"type": "Feature", "geometry": g, "properties": {"layer": layer, **p}} for layer, g, p in features(c, bundle)]
     doc = {"type": "FeatureCollection", "name": f"geo-cascadia_{c['slug']}" + (f"_{c['street']}" if c["street"] else ""),
            "geo_cascadia": {"title": c["title"], "scope": c["scope"], "made": c["generated"],
-                            "register": "SYNTHETIC demo data (made up), not the city's records",
+                            "register": "Register: sample data (no real register provided)",
                             "layers": {layer: sum(1 for f in feats if f["properties"]["layer"] == layer) for layer, _, _ in LAYERS},
                             "crs": "WGS84 (EPSG:4326), longitude / latitude",
                             "attribution": "Map data © OpenStreetMap contributors (ODbL). Overture data © Overture Maps Foundation. Imagery © Google (not reproduced)."},
@@ -183,7 +183,7 @@ def shapefile_zip(c, bundle):
         counts = {layer: sum(1 for la, _, _ in feats if la == layer) for layer, _, _ in LAYERS}
         readme = [f"GEO-CASCADIA GIS export · {c['title']} · {c['scope']} · made {c['generated']}",
                   "Coordinates: WGS84 (EPSG:4326), longitude / latitude. Text encoding: UTF-8 (.cpg).",
-                  "The property and asset registers are SYNTHETIC demo data (made up), not the city's records.",
+                  "Register: sample data (no real register provided).",
                   "Attribute columns and values are the Excel report's; field names are shortened to 10 characters: "
                   "fields.csv gives the key.", ""]
         readme += [f"{layer}: {n} feature(s)" for layer, n in counts.items()]

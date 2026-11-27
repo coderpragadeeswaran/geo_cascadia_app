@@ -17,6 +17,7 @@ import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover
 import { deptColor } from '@/api/workorders'
 import { saveDueDays, saveEscalation, useDueDays } from '@/api/deadlines'
 import { saveVisitProof, useVisitProof } from '@/api/workorders'
+import { saveOwnerRule, useOwnerRule, type OwnerRule } from '@/api/owner'
 import { usePrefs, useSavePrefs } from '@/api/briefing'
 import { GisConnect } from '@/components/GisPanel'
 import { useToday } from '@/components/Briefing'
@@ -166,6 +167,7 @@ export default function Settings() {
         {!zonal && <DueDaysCard />}
         {!zonal && <EscalationCard />}
         {!zonal && <VisitProofCard />}
+        {!zonal && <OwnerRuleCard />}
 
         <Card id="users" title={zonal ? `Field staff of ${me?.zone_name} zone` : 'Users'} className="mb-8"
           lead={(zonal ? '' : 'Head office sees the whole corporation; a zonal office its zone; field staff only the work assigned to them. ')
@@ -595,6 +597,43 @@ function VisitProofCard() {
             {msg && <span role="status" className="t-small" style={{ color: msg.ok ? 'var(--ns-discrepancy)' : 'var(--ns-no-record)' }}>{msg.text}</span>}
           </div>
         )}
+    </Card>
+  )
+}
+
+/** D85: what an owner's "Yes, correct" (the self-check link) does to the work order (Head office) */
+const OWNER_RULES: { id: OwnerRule; title: string; text: string }[] = [
+  { id: 'lower_priority', title: 'Keep the visit, lower priority', text: 'The field officer still visits; the order moves down one priority step. (Default)' },
+  { id: 'skip_visit', title: 'Skip the field visit', text: 'The order moves on as visited, answered by the owner. Use only when you trust these answers.' },
+]
+function OwnerRuleCard() {
+  const q = useOwnerRule()
+  const qc = useQueryClient()
+  const [busy, setBusy] = useState<OwnerRule | null>(null)
+  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null)
+  const save = async (r: OwnerRule) => {
+    if (r === q.data?.on_confirm) return
+    setBusy(r); setMsg(null)
+    try { qc.setQueryData(['owner-rule'], await saveOwnerRule(r)); setMsg({ ok: true, text: 'Saved.' }) }
+    catch (e) { setMsg({ ok: false, text: e instanceof ApiError ? e.message : 'The server didn’t answer. Try again.' }) } finally { setBusy(null) }
+  }
+  return (
+    <Card id="owner-check" title="When an owner confirms" className="mb-8"
+      lead="Offices can ask an owner to confirm or correct a finding with a link (on a building work order: “Ask the owner”). A “Something is wrong” answer always raises the priority and tells the zonal office and the field officer.">
+      {q.isPending ? <div className="h-16 animate-pulse rounded-[var(--ns-r-control)] bg-line" /> : q.isError
+        ? <p className="t-small ink2">Couldn’t load it. <button className="link" onClick={() => q.refetch()}>Try again</button></p> : (
+          <div className="grid gap-2 sm:grid-cols-2" role="radiogroup" aria-label="When an owner confirms">
+            {OWNER_RULES.map((r) => (
+              <button key={r.id} role="radio" aria-checked={q.data?.on_confirm === r.id} onClick={() => save(r.id)} disabled={!!busy} data-owner-rule={r.id}
+                className="gc-press rounded-[var(--ns-r-control)] px-3 py-3 text-left"
+                style={q.data?.on_confirm === r.id ? { boxShadow: 'inset 0 0 0 2px var(--ns-sodium)', background: 'var(--ns-sodium-soft)' } : RING}>
+                <span className="flex items-center gap-2 text-[15.5px] font-[600]">{busy === r.id ? <Loader2 className="size-4 animate-spin" /> : q.data?.on_confirm === r.id ? <Check className="size-4" /> : null}{r.title}</span>
+                <span className="t-small ink2 mt-1 block">{r.text}</span>
+              </button>
+            ))}
+          </div>
+        )}
+      {msg && <p role="status" className="t-small mt-2" style={{ color: msg.ok ? 'var(--ns-discrepancy)' : 'var(--ns-no-record)' }}>{msg.text}</p>}
     </Card>
   )
 }

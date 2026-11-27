@@ -41,7 +41,16 @@ const Landing = lazy(() => import('@/pages/Landing'))
 /** Maps JS channel. 'quarterly' (stable): deck.gl 9.4 interleaved rendering draws nothing on weekly 3.66 (checked 2026-09-25). */
 const MAPS_VERSION = 'quarterly'
 
+const OwnerCheck = lazy(() => import('@/pages/OwnerCheck'))         // D85: the owner's self-check page (public)
+
+/** D85: #/owner/<token> is the owner's public page — no sign-in, no session, nothing else of the app; anything else is the app */
 export default function App() {
+  const token = /^#\/owner\/([\w-]{20,80})$/.exec(location.hash)?.[1] ?? null
+  if (token) return <Suspense fallback={<Splash />}><OwnerCheck token={token} /></Suspense>
+  return <MainApp />
+}
+
+function MainApp() {
   const cfg = useConfig()
   const me = useMe()
   const qc = useQueryClient()
