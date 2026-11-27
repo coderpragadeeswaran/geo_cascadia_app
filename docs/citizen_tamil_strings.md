@@ -14,7 +14,10 @@ data has them; the corporation name in the message is the English name from the 
 புகைப்படம் · floor = தளம் · shop = கடை · house = வீடு · reference number = குறிப்பு எண் · zone office = மண்டல அலுவலகம் ·
 corporation = மாநகராட்சி.
 
-`{n}`, `{zone}`, `{s}`, `{d}`, `{what}`, `{corp}`, `{street}`, `{url}` are filled in by the page.
+`{n}`, `{zone}`, `{s}`, `{d}`, `{what}`, `{corp}`, `{street}`, `{url}`, `{place}`, `{seen}`, `{reg}`, `{bldg}` are filled
+in by the page. **D86:** the message now says why, from the order's real finding — `msg.diff` (a difference: `{seen}` and
+`{reg}` are built from the `u.*` / `cmp.*` words, comma-separated), `msg.new` (not in the register; `{bldg}` is a
+`bldg.*` phrase) or `msg.plain` (nothing to compare). Rows marked **new** are the D86 additions to review.
 
 ## Top bar
 
@@ -131,11 +134,45 @@ corporation = மாநகராட்சி.
 | `privacy` | This page shows only this property. No names are shown. | இந்தப் பக்கம் இந்தச் சொத்தை மட்டுமே காட்டுகிறது. எந்தப் பெயரும் காட்டப்படாது. | |
 | `expires` | This link works until {d}. | இந்த லிங்க் {d} வரை செல்லும். | |
 
-## The message offices send (WhatsApp / Copy; Tamil first, then English)
+## The comparison at the top: what was recorded / what the register shows (new in D86)
 
 | Key | English | தமிழ் | Correction |
 |---|---|---|---|
-| `msg` | {corp}: we checked your property on {street} from street photos. Please confirm or correct what we found (1 minute, no sign-in): {url} — the link works for 15 days. | {corp}: {street} இல் உள்ள உங்கள் சொத்தைத் தெருப் புகைப்படங்கள் மூலம் சரிபார்த்தோம். நாங்கள் கண்டது சரியா என்று உறுதிசெய்யவும் அல்லது திருத்தவும் (1 நிமிடம், உள்நுழைய வேண்டியதில்லை): {url} — இந்த லிங்க் 15 நாட்கள் செல்லும். | |
+| `cmp.seen` **new** | We recorded | நாங்கள் பதிவு செய்தது | |
+| `cmp.reg` **new** | Register shows | பதிவேட்டில் உள்ளது | |
+| `cmp.notInReg` **new** | Not in the property register | சொத்துவரிப் பதிவேட்டில் இல்லை | |
+| `cmp.noUse` **new** | use not recorded | பயன்பாடு பதிவில் இல்லை | |
+| `cmp.noFloors` **new** | floors not recorded | தளங்கள் பதிவில் இல்லை | |
+| `cmp.area` **new** | about {n} m² | சுமார் {n} ச.மீ. | |
+| `cmp.pin` **new** | location about {n} m away | சுமார் {n} மீ தொலைவில் உள்ள இடம் | |
+| `cmp.floor1` **new** | 1 floor | 1 தளம் | |
+| `cmp.floors` **new** | {n} floors | {n} தளங்கள் | |
+| `cmp.sample` **new** | Register: sample data (no real register provided) | பதிவேடு: மாதிரித் தரவு (உண்மையான பதிவேடு வழங்கப்படவில்லை) | |
+| `u.commercial` **new** | Shop | கடை | |
+| `u.residential` **new** | House | வீடு | |
+| `u.mixed` **new** | Shop + house | கடை + வீடு | |
+| `u.institutional` **new** | Institution | நிறுவனம் | |
+| `u.industrial` **new** | Industrial | தொழிற்சாலை | |
+| `u.under_construction` **new** | Being built | கட்டுமானத்தில் | |
+| `u.other` **new** | Other use | பிற பயன்பாடு | |
+| `bldg.commercial` **new** | a shop building | ஒரு வணிகக் கட்டடம் | |
+| `bldg.residential` **new** | a residential building | ஒரு குடியிருப்புக் கட்டடம் | |
+| `bldg.mixed` **new** | a shop-and-house building | கடையும் வீடும் உள்ள ஒரு கட்டடம் | |
+| `bldg.institutional` **new** | an institutional building | ஒரு நிறுவனக் கட்டடம் | |
+| `bldg.industrial` **new** | an industrial building | ஒரு தொழிற்சாலைக் கட்டடம் | |
+| `bldg.under_construction` **new** | a building under construction | கட்டுமானத்தில் உள்ள ஒரு கட்டடம் | |
+| `bldg.other` **new** | a building | ஒரு கட்டடம் | |
+
+## The message offices send (WhatsApp / Copy; Tamil first, then English) — rewritten in D86 to say why
+
+| Key | English | தமிழ் | Correction |
+|---|---|---|---|
+| `msg.place` **new** | {street}, Ward {n} | {street}, வார்டு {n} | |
+| `msg.diff` **new** | {corp} street survey recorded your property at {place} as: {seen}. Our property register shows: {reg}. Please confirm or correct within 15 days: {url} | {corp} தெரு ஆய்வில், {place} இல் உள்ள உங்கள் சொத்து இவ்வாறு பதிவானது: {seen}. எங்கள் சொத்துவரிப் பதிவேட்டில் உள்ளது: {reg}. 15 நாட்களுக்குள் உறுதிசெய்யவும் அல்லது திருத்தவும்: {url} | |
+| `msg.new` **new** | {corp} street survey recorded {bldg} at {place} that we could not find in our property register. Please confirm the details: {url} | {corp} தெரு ஆய்வில், {place} இல் {bldg} பதிவானது; அதை எங்கள் சொத்துவரிப் பதிவேட்டில் காண முடியவில்லை. விவரங்களை உறுதிசெய்யவும்: {url} | |
+| `msg.plain` **new** | {corp} street survey looked at your property at {place}. Some details may differ from our property register. Please confirm or correct within 15 days: {url} | {corp} தெரு ஆய்வில், {place} இல் உள்ள உங்கள் சொத்தைப் பார்த்தோம். சில விவரங்கள் எங்கள் சொத்துவரிப் பதிவேட்டிலிருந்து வேறுபடலாம். 15 நாட்களுக்குள் உறுதிசெய்யவும் அல்லது திருத்தவும்: {url} | |
+| `msg.street` **new** | your street | உங்கள் தெரு | |
+| `msg.corp` **new** | The corporation | மாநகராட்சி | |
 
 
-81 strings.
+110 strings.

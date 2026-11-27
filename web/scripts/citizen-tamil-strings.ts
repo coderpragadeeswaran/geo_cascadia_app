@@ -8,8 +8,12 @@ const GROUPS: [RegExp, string][] = [
   [/^top\./, 'Top bar'], [/^(intro|place\.|photo\.(alt|none|later))/, 'The property'], [/^(found\.|kind\.)/, 'What was found'],
   [/^(q|yes|no|what\.|floors\.|use\.|photo\.(add|change|remove|busy)|note\.|phone\.|send|sending|back)$|^(what|floors|use|photo|note|phone)\./, 'The question and “Something is wrong”'],
   [/^(thanks\.|ref|done\.)/, 'After the answer'], [/^(expired|revoked|bad|err)\.|^retry$/, 'Closed links and errors'],
-  [/^(privacy|expires)$/, 'Footer'], [/^msg$/, 'The message offices send (WhatsApp / Copy; Tamil first, then English)'],
+  [/^(privacy|expires)$/, 'Footer'],
+  [/^(cmp|u|bldg)\./, 'The comparison at the top: what was recorded / what the register shows (new in D86)'],
+  [/^msg\./, 'The message offices send (WhatsApp / Copy; Tamil first, then English) — rewritten in D86 to say why'],
 ]
+// D86: the strings added for "the message says why" and the comparison on the page, flagged for review
+const NEW = (k: string) => /^(cmp|u|bldg|msg)\./.test(k)
 const esc = (s: string) => s.replace(/\|/g, '\\|')
 const rows = Object.entries(STRINGS) as [string, { en: string; ta: string }][]
 const used = new Set<string>()
@@ -29,14 +33,17 @@ data has them; the corporation name in the message is the English name from the 
 புகைப்படம் · floor = தளம் · shop = கடை · house = வீடு · reference number = குறிப்பு எண் · zone office = மண்டல அலுவலகம் ·
 corporation = மாநகராட்சி.
 
-\`{n}\`, \`{zone}\`, \`{s}\`, \`{d}\`, \`{what}\`, \`{corp}\`, \`{street}\`, \`{url}\` are filled in by the page.
+\`{n}\`, \`{zone}\`, \`{s}\`, \`{d}\`, \`{what}\`, \`{corp}\`, \`{street}\`, \`{url}\`, \`{place}\`, \`{seen}\`, \`{reg}\`, \`{bldg}\` are filled
+in by the page. **D86:** the message now says why, from the order's real finding — \`msg.diff\` (a difference: \`{seen}\` and
+\`{reg}\` are built from the \`u.*\` / \`cmp.*\` words, comma-separated), \`msg.new\` (not in the register; \`{bldg}\` is a
+\`bldg.*\` phrase) or \`msg.plain\` (nothing to compare). Rows marked **new** are the D86 additions to review.
 
 `
 for (const [re, title] of GROUPS) {
   const g = rows.filter(([k]) => !used.has(k) && re.test(k))
   if (!g.length) continue
   out += `## ${title}\n\n| Key | English | தமிழ் | Correction |\n|---|---|---|---|\n`
-  for (const [k, v] of g) { used.add(k); out += `| \`${k}\` | ${esc(v.en)} | ${esc(v.ta)} | |\n` }
+  for (const [k, v] of g) { used.add(k); out += `| \`${k}\`${NEW(k) ? ' **new**' : ''} | ${esc(v.en)} | ${esc(v.ta)} | |\n` }
   out += '\n'
 }
 const rest = rows.filter(([k]) => !used.has(k))

@@ -174,3 +174,6 @@ select option:checked {
 /* the rail scrolls by itself on a very short window; no visible bar */
 .gc-rail { scrollbar-width: none; }
 .gc-rail::-webkit-scrollbar { display: none; }
+
+/* D86 (fix 1): a hover hint never takes a click — neither the hint nor Radix's positioning wrapper around it */
+[data-radix-popper-content-wrapper]:has(> [data-tip]) { pointer-events: none !important; }

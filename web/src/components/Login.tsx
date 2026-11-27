@@ -16,10 +16,11 @@ export function SignInForm({ autoFocus = true }: { autoFocus?: boolean }) {
   const [err, setErr] = useState<string | null>(null)
   const submit = async (e: React.FormEvent) => {
     e.preventDefault()
-    if (!username.trim() || !password) return setErr('Enter your user name and password.')
+    const user = username.replace(/\s+/g, '').toLowerCase()       // the API lowercases too
+    if (!user || !password) return setErr('Enter your user name and password.')
     setBusy(true); setErr(null)
     try {
-      const me = await signIn(username.trim(), password)
+      const me = await signIn(user, password)
       forgetUserData(qc)
       qc.setQueryData(['me'], me)
     } catch (x) {
@@ -33,7 +34,9 @@ export function SignInForm({ autoFocus = true }: { autoFocus?: boolean }) {
       <h2 className="t-title" style={{ fontSize: 21 }}>Sign in</h2>
       <p className="t-small ink2 mt-1">Use the account your corporation’s head office gave you.</p>
       <label className="t-micro mt-5 block" htmlFor="u">User name</label>
-      <input id="u" autoComplete="username" autoFocus={autoFocus} value={username} onChange={(e) => setUsername(e.target.value)}
+      {/* D86 (fix 4): phones no longer capitalise or "correct" the user name ("North.field1"); spaces never get in */}
+      <input id="u" name="username" autoComplete="username" autoCapitalize="none" autoCorrect="off" spellCheck={false} inputMode="email" enterKeyHint="next"
+        autoFocus={autoFocus} value={username} onChange={(e) => setUsername(e.target.value.replace(/\s+/g, ''))}
         className={box} style={{ boxShadow: 'inset 0 0 0 1px var(--ns-line-strong)' }} />
       <label className="t-micro mt-4 block" htmlFor="p">Password</label>
       <PasswordInput id="p" name="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)}

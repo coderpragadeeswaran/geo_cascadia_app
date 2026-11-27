@@ -18,7 +18,7 @@ import { useLang } from '@/lib/i18n'
 import { resizePhoto, type ResizedPhoto } from '@/lib/photoResize'
 import { cn } from '@/lib/utils'
 import { useUi } from '@/store/ui'
-import { useT, type Key } from './owner/strings'
+import { compareWords, useT, type Key } from './owner/strings'
 
 const LANG_KEY = 'gc.ownerLang'
 const WHATS: OwnerWhat[] = ['floors', 'use', 'not_mine', 'other']
@@ -103,9 +103,10 @@ function Body({ token, d, onDone }: { token: string; d: OwnerPage; onDone: (x: {
           <p className="t-small ink2">{[p.ward ? t('place.ward', { n: p.ward }) : null, p.zone ? t('place.zone', { zone: p.zone }) : null, p.corporation].filter(Boolean).join(' · ')}</p>
         </div>
       </div>
-      <StreetPhoto token={token} has={p.photo} />
-      <Found f={p.found} />
+      {/* D86: the comparison first ("We recorded" vs "Register shows"), then the question; the street photo below it */}
+      <Compare c={p.compare} f={p.found} />
       <Ask token={token} onDone={onDone} />
+      <StreetPhoto token={token} has={p.photo} />
       <p className="t-small ink3 mt-6 flex items-start gap-1.5"><ShieldCheck className="mt-0.5 size-4 shrink-0" />{t('privacy')} {t('expires', { d: dateText(d.expires_at, lang) })}</p>
     </>
   )
@@ -136,7 +137,7 @@ function StreetPhoto({ token, has }: { token: string; has: boolean }) {
   const { src, failed } = useOwnerPhoto(q.data?.url ?? null)
   if (!has) return <p className="t-small ink3 mt-3">{t('photo.none')}</p>
   return (
-    <figure className="relative mt-3 aspect-square w-full overflow-hidden rounded-[var(--ns-r-sheet)]" style={{ background: 'var(--ns-bg2)' }}>
+    <figure className="relative mt-5 aspect-square w-full overflow-hidden rounded-[var(--ns-r-sheet)]" style={{ background: 'var(--ns-bg2)' }}>
       {src ? <img src={src} alt={t('photo.alt')} className="gc-rise h-full w-full object-cover" />
         : q.isPending || (q.data?.url && !failed) ? <div className="h-full w-full animate-pulse bg-line" aria-hidden />
           : <p className="t-small ink3 flex h-full items-center justify-center px-6 text-center">{t('photo.later')}</p>}
@@ -156,6 +157,33 @@ function Found({ f }: { f: NonNullable<OwnerPage['place']>['found'] }) {
     <section className="sheet mt-3 px-4 py-3">
       <h2 className="t-micro">{t('found.title')}</h2>
       <p className="mt-1 text-[20px] font-[640] leading-snug" data-owner-found>{words}</p>
+    </section>
+  )
+}
+
+/** D86: what the street survey recorded next to what the property register shows — the same values as the message the
+ *  office sent (ownercheck.compare); with nothing to compare (e.g. no analysed street) the plain "What we found" */
+function Compare({ c, f }: { c: NonNullable<OwnerPage['place']>['compare']; f: NonNullable<OwnerPage['place']>['found'] }) {
+  const t = useT()
+  const lang = useLang((s) => s.lang)
+  const x = compareWords(c, lang)
+  const reg = x.notInRegister ? t('cmp.notInReg') : x.reg
+  if (!reg || (!x.seen && !x.notInRegister)) return <Found f={f} />
+  const seen = x.seen ?? t('found.building')
+  return (
+    <section className="sheet mt-4 overflow-hidden" aria-label={`${t('cmp.seen')} / ${t('cmp.reg')}`} data-owner-compare>
+      <div className="grid grid-cols-2">
+        <div className="px-4 py-3" style={{ boxShadow: 'inset 4px 0 0 var(--ns-sodium)' }}>
+          <h2 className="t-micro">{t('cmp.seen')}</h2>
+          <p className="mt-1 text-[20px] font-[660] leading-snug" data-owner-seen>{seen}</p>
+        </div>
+        <div className="px-4 py-3" style={{ borderLeft: '1px solid var(--ns-line)' }}>
+          <h2 className="t-micro">{t('cmp.reg')}</h2>
+          <p className="mt-1 text-[20px] font-[660] leading-snug" style={{ color: x.notInRegister ? 'var(--ns-ink2)' : undefined }} data-owner-reg>{reg}</p>
+        </div>
+      </div>
+      {f.sign && <p className="t-small ink2 px-4 pb-1" style={{ borderTop: '1px solid var(--ns-line)', paddingTop: 8 }}>{t('found.sign', { s: f.sign })}</p>}
+      <p className="t-small ink3 px-4 pb-2.5 pt-1">{t('cmp.sample')}</p>
     </section>
   )
 }

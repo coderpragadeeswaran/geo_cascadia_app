@@ -680,6 +680,26 @@ landing caps) and the photo check's 1–3 per visit; Amazon Nova $0; EC2 $0.
 
 ---
 
+## W. Admin menu, the owner message says why, "Ask again", phone sign-in (D86, 27 Nov, branch gislink)
+
+| # | Do | Expected | Result |
+|---|---|---|---|
+| W1 | coimbatore.commissioner (laptop): Admin → System, then Admin → Audit, then Admin → Settings / Trust / Jobs | The flyout opens every time; the page's item is highlighted (sodium); no "Admin · …" hover card anywhere; nothing left over the page after each click | |
+| W2 | Hover Review on the rail, then move away; click Review | The hint shows on hover and goes when the pointer leaves; after the click no hint stays on the page | |
+| W3 | Admin open → Esc; Admin open → click on the map | Closes both times | |
+| W4 | north.zonal: the same at 1366 × 768 and on a phone (390 wide: the sheet from the bottom, ✕ / tap outside) | Admin = Settings · Audit; reopens from either page | |
+| W5 | coimbatore.commissioner → WO-N-0003 → Ask the owner | The message: "… street survey recorded your property at 4th Street, Tatabad / Vinobaji Street as: House, 2 floors. Our property register shows: House, 1 floor. Please confirm or correct within 15 days: <link>" (Tamil first) | |
+| W6 | WO-N-0012 → Ask the owner | "… recorded a building at 4th Street, Tatabad / Vinobaji Street, Ward 29 that we could not find in our property register. Please confirm the details: <link>" | |
+| W7 | Open W5's link on a phone | At the top: "நாங்கள் பதிவு செய்தது: வீடு · 2 தளங்கள்" vs "பதிவேட்டில் உள்ளது: வீடு · 1 தளம்", "Register: sample data" line, then Yes / No, the photo below; English: "We recorded: House · 2 floors" / "Register shows: House · 1 floor" | |
+| W8 | WO-N-0032 (owner confirmed) → Ask again | The chip changes to "Sent" at once (no refresh) and the section shows Sent ● Opened ○ | |
+| W9 | Phone: sign in, type " North.field1 " in User name | The keyboard does not capitalise or correct; spaces are dropped; sign-in works | |
+| W10 | Read docs\citizen_tamil_strings.md | 110 strings; 30 marked **new** (comparison, use words, the three messages) | |
+
+Cost of this section: Google — one Street View Static photo per owner page load (≈ $0.007 list, counted under the
+landing caps); Amazon Nova $0; EC2 $0.
+
+---
+
 ## H. Not visible in the app (check the docs only)
 
 | # | Do | Expected | Result |

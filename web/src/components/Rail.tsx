@@ -7,7 +7,7 @@
 import { AnimatePresence, motion } from 'framer-motion'
 import { Activity, ChartNoAxesColumn, ChevronRight, ClipboardList, Inbox, ListChecks, Map as MapIcon, MapPinPlus, Moon, ScrollText, Settings2, ShieldCheck, SlidersHorizontal, Sun, X } from 'lucide-react'
 import { useMap } from '@vis.gl/react-google-maps'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useCan, useMe } from '@/api/auth'
 import { useActiveJobs, useReviewRows } from '@/api/queries'
 import { useRequests } from '@/api/requests'
@@ -117,8 +117,15 @@ function AdminMenu({ items, page, running }: { items: Item[]; page: Page; runnin
   const go = useUi((s) => s.go)
   const on = items.some((x) => x.k === page)
   const cur = items.find((x) => x.k === page)
+  const picked = useRef(false)                 // an item was chosen: focus stays on the new page, not on the Admin button
   useEffect(() => { setOpen(false) }, [page])
-  const pick = (k: Page) => { setOpen(false); go(k) }
+  useEffect(() => {                            // the phone sheet: Esc closes it wherever the focus is
+    if (!open || !phone) return
+    const k = (e: KeyboardEvent) => { if (e.key === 'Escape') setOpen(false) }
+    window.addEventListener('keydown', k)
+    return () => window.removeEventListener('keydown', k)
+  }, [open, phone])
+  const pick = (k: Page) => { picked.current = true; setOpen(false); if (k !== page) go(k) }
   const trigger = (
     <button aria-label={`Admin${cur ? `: ${cur.label}` : ''}`} aria-haspopup="menu" aria-expanded={open} aria-current={on ? 'page' : undefined} data-rail="admin"
       className="group relative flex w-full cursor-pointer flex-col items-center gap-1 py-2.5 transition-colors hover:text-ink focus-visible:text-ink"
@@ -158,7 +165,8 @@ function AdminMenu({ items, page, running }: { items: Item[]; page: Page; runnin
       {trigger}
       <AnimatePresence>
         {open && (
-          <motion.div className="fixed inset-0 z-[70]" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>
+          // D86 (fix 1): while it fades out the sheet no longer catches taps (it used to cover the page for the exit)
+          <motion.div className="fixed inset-0 z-[70]" initial={{ opacity: 0 }} animate={{ opacity: 1, pointerEvents: 'auto' }} exit={{ opacity: 0, pointerEvents: 'none' }}>
             <div className="absolute inset-0" style={{ background: 'color-mix(in srgb, var(--ns-bg0) 55%, transparent)' }} onClick={() => setOpen(false)} aria-hidden />
             <motion.section role="dialog" aria-label="Admin" className="absolute inset-x-0 bottom-0 rounded-t-[18px] px-4 pb-6 pt-3"
               style={{ background: 'var(--ns-bg1)', boxShadow: '0 -12px 40px rgba(0,0,0,.35)' }}
@@ -173,11 +181,14 @@ function AdminMenu({ items, page, running }: { items: Item[]; page: Page; runnin
     </>
   )
   return (
+    // D86 (fix 1): no hover card on the Admin button any more. It opened to the right, exactly where the flyout opens,
+    // came back on the focus the flyout hands back after a click and on re-hover, and then sat over the flyout's items
+    // (taking their clicks) or over the page. The flyout itself lists the items with their hints. Radix closes it on an
+    // item click (pick), an outside click and Esc; a page change closes it too (the effect above).
     <Popover open={open} onOpenChange={setOpen}>
-      <Tip side="right" label={<><b className="font-semibold">Admin</b><br /><span className="ink2">{items.map((x) => x.label).join(' · ')}</span></>}>
-        <PopoverTrigger asChild>{trigger}</PopoverTrigger>
-      </Tip>
-      <PopoverContent side="right" align="start" sideOffset={10} className="w-[300px] p-1.5" aria-label="Admin" data-admin-menu>
+      <PopoverTrigger asChild>{trigger}</PopoverTrigger>
+      <PopoverContent side="right" align="start" sideOffset={10} className="w-[300px] p-1.5" aria-label="Admin" data-admin-menu
+        onCloseAutoFocus={(e) => { if (picked.current) { picked.current = false; e.preventDefault() } }}>
         <div className="t-micro px-2.5 pb-1 pt-1.5">Admin</div>
         {list(false)}
       </PopoverContent>

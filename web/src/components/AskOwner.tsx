@@ -8,7 +8,7 @@ import { AnimatePresence, motion } from 'framer-motion'
 import { Check, Copy, ImageIcon, Link2, Link2Off, Loader2, MessageCircle, Phone, RefreshCw, Send, X } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { ApiError } from '@/api/client'
-import { makeOwnerLink, ownerPhoto, revokeOwnerLink, type OwnerStatus, type OwnerSummary } from '@/api/owner'
+import { makeOwnerLink, ownerPhoto, revokeOwnerLink, type OwnerCompare, type OwnerStatus, type OwnerSummary } from '@/api/owner'
 import { refreshWo, whenText, type WoDetail } from '@/api/workorders'
 import { REDUCED } from '@/components/DueChip'
 import { ownerMessage } from '@/pages/owner/strings'
@@ -27,20 +27,26 @@ export function OwnerChip({ o }: { o: OwnerSummary }) {
 export function OwnerSection({ w, canAsk }: { w: WoDetail; canAsk: boolean }) {
   const qc = useQueryClient()
   const o = w.owner ?? null
-  const [made, setMade] = useState<{ url: string; street: string | null } | null>(null)
+  const [made, setMade] = useState<{ url: string; compare: OwnerCompare | null } | null>(null)
   const [busy, setBusy] = useState<'make' | 'revoke' | 'photo' | null>(null)
   const [msg, setMsg] = useState<string | null>(null)
   const [photo, setPhoto] = useState<string | null>(null)
   if (w.object_type !== 'building') return null
   const closed = ['closed', 'no_issue'].includes(w.status)
+  // D86 (fix 3): the answer's owner summary goes into the order at once (chip + this section), so "Ask again" shows
+  // "Sent" immediately instead of the old "Owner confirmed" until the ~2 s refetch of every order list comes back
+  const put = (owner: OwnerSummary) => {
+    qc.setQueryData<WoDetail>(['wo', 'one', w.id], (d) => (d ? { ...d, owner } : d))
+    void refreshWo(qc)
+  }
   const make = async () => {
     setBusy('make'); setMsg(null)
-    try { const r = await makeOwnerLink(w.id); setMade({ url: r.url, street: r.street }); await refreshWo(qc) }
+    try { const r = await makeOwnerLink(w.id); put(r.owner); setMade({ url: r.url, compare: r.compare ?? null }) }
     catch (e) { setMsg(e instanceof ApiError ? e.message : 'The link couldn’t be made. Try again.') } finally { setBusy(null) }
   }
   const revoke = async () => {
     setBusy('revoke'); setMsg(null)
-    try { await revokeOwnerLink(w.id); await refreshWo(qc) }
+    try { put((await revokeOwnerLink(w.id)).owner) }
     catch (e) { setMsg(e instanceof ApiError ? e.message : 'It couldn’t be cancelled. Try again.') } finally { setBusy(null) }
   }
   const showPhoto = async () => {
@@ -94,16 +100,16 @@ export function OwnerSection({ w, canAsk }: { w: WoDetail; canAsk: boolean }) {
         </div>
       )}
       {msg && <p role="alert" className="t-small mt-2" style={{ color: 'var(--ns-no-record)' }}>{msg}</p>}
-      <AnimatePresence>{made && <SharePanel key="share" url={made.url} street={made.street} corp={w.corporation_name ?? 'The corporation'} onClose={() => setMade(null)} />}</AnimatePresence>
+      <AnimatePresence>{made && <SharePanel key="share" url={made.url} compare={made.compare} corp={w.corporation_name ?? null} onClose={() => setMade(null)} />}</AnimatePresence>
     </section>
   )
 }
 
 /** the new link, on its own panel: the message (Tamil + English), Copy, WhatsApp */
-function SharePanel({ url, street, corp, onClose }: { url: string; street: string | null; corp: string; onClose: () => void }) {
+function SharePanel({ url, compare, corp, onClose }: { url: string; compare: OwnerCompare | null; corp: string | null; onClose: () => void }) {
   const [phone, setPhone] = useState('')
   const [copied, setCopied] = useState<'link' | 'msg' | null>(null)
-  const text = ownerMessage({ corp, street: street ?? 'your street', url })
+  const text = ownerMessage(compare, url, corp)              // D86: says why — the finding's real values, Tamil + English
   const digits = phone.replace(/\D/g, '')
   const num = digits.length === 10 ? `91${digits}` : digits                     // a 10-digit Indian mobile gets +91
   const wa = `https://wa.me/${num.length >= 11 ? num : ''}?text=${encodeURIComponent(text)}`
@@ -123,7 +129,7 @@ function SharePanel({ url, street, corp, onClose }: { url: string; street: strin
         <div className="flex items-start gap-3">
           <span className="flex size-10 shrink-0 items-center justify-center rounded-full" style={{ background: 'var(--ns-sodium-soft)' }}><Link2 className="size-5" style={{ color: 'var(--ns-sodium)' }} /></span>
           <div className="flex-1"><h2 className="text-[19px] font-[640]">Send the link to the owner</h2>
-            <p className="t-small ink2">One property, 15 days, one answer. Shown only now — if it is lost, make a new link (the old one stops).</p></div>
+            <p className="t-small ink2">One property, 15 days, one answer. The message says what was recorded and what the register shows. Shown only now — if it is lost, make a new link (the old one stops).</p></div>
           <button className="btn btn-icon" onClick={onClose} aria-label="Close"><X /></button>
         </div>
         <pre className="t-small mt-4 max-h-[220px] overflow-y-auto whitespace-pre-wrap rounded-[var(--ns-r-control)] p-3 font-[inherit]" style={{ background: 'var(--ns-bg2)' }} data-owner-message>{text}</pre>

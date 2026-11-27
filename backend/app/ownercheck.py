@@ -101,6 +101,41 @@ def lan_base():
     return f"https://{ip}:5173"
 
 
+# ------------------------------------------------------------------------------------------------ the finding, for the owner
+def compare(request, w):
+    """D86: what the owner is asked about, from the order's own finding: what the street survey recorded (use, floors;
+    the outline's area for "bigger") and what the property register shows (use, floors; area / pin distance when that is
+    the finding). Only values that exist in the analysis and the register; None where there is none. No owner name, no
+    register or work-order number. The message an office sends and the owner's page are both worded from this."""
+    kinds = list(w.get("findings") or []) or [w["kind"]]
+    corp = (request.app.state.org.corps.get(w["corporation_id"]) or {}).get("name")
+    out = {"kind": w["kind"], "kinds": kinds, "corporation": corp, "ward": w.get("ward_number"), "street": w["street"],
+           "in_register": w["kind"] != "not_in_register", "seen": None, "register": None}
+    try:
+        b, _ = request.app.state.data.read(lambda s: s.bundle(w["area_slug"]))
+    except Exception:                                          # noqa: BLE001 - e.g. scorecard orders: no analysed area
+        b = None
+    rec = next((x for x in (b or {}).get("buildings") or [] if x["id"] == w["object_id"]), None)
+    if not rec:
+        return out
+    at = rec.get("attributes") or {}
+    fl = (at.get("floors") or {}).get("value")
+    area = (rec.get("footprint") or {}).get("area_m2")
+    seen = {"use": (at.get("use") or {}).get("value"), "floors": int(fl) if fl is not None else None,
+            "area_m2": round(area) if area and "bigger_area" in kinds else None}
+    out["seen"] = seen
+    if rec.get("match_status") == "no_record":
+        out["in_register"] = False
+        return out
+    reg = rec.get("register") or {}
+    ra, rd = reg.get("record_area_m2"), reg.get("record_dist_m")
+    out["register"] = {"use": reg.get("record_use"),
+                       "floors": int(reg["record_floors"]) if reg.get("record_floors") is not None else None,
+                       "area_m2": round(ra) if ra and "bigger_area" in kinds else None,
+                       "pin_m": round(rd) if rd and "wrong_pin" in kinds else None}
+    return out
+
+
 # ------------------------------------------------------------------------------------------------ the office side
 def rule(c, corp):
     try:
@@ -150,7 +185,7 @@ def link_create(wid: int, request: Request):
         s = summary(c, wid)
     audit.note(request, ref=ref, replaced=len(old) or None, label=label_of(r))
     return {"offline": False, "url": f"{lan_base()}/#/owner/{token}", "street": r["street"], "owner": s,
-            "days": DAYS}
+            "days": DAYS, "compare": compare(request, r)}         # D86: the message says why
 
 
 @router.post("/workorders/{wid}/owner-link/revoke", tags=["workorders"])
@@ -245,6 +280,7 @@ def _place(request, w):
     return {"area": (b or {}).get("name") or None, "corporation": corp, "zone": zone,
             "ward": w.get("ward_number"), "street": w["street"],
             "found": {"use": f["use"], "floors": f["floors"], "sign": f["name"], "kind": w["kind"]},
+            "compare": compare(request, w),                    # D86: "We recorded" vs "Register shows"
             "photo": bool(f["views"])}
 
 

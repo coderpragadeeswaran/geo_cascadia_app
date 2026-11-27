@@ -13,8 +13,15 @@ export interface OwnerSummary {
   opened_at: string | null; answered_at: string | null; what: OwnerWhat[]; what_text: string | null; floors: number | null
   use: OwnerUse | null; note: string | null; phone: string | null; has_photo: boolean; active: boolean
 }
+/** D86: the finding the owner is asked about (backend ownercheck.compare): what the street survey recorded and what the
+ *  property register shows — only values that exist; null where there is none (register = null: not in the register) */
+export interface OwnerCompare {
+  kind: string; kinds: string[]; corporation: string | null; ward: number | null; street: string | null; in_register: boolean
+  seen: { use: string | null; floors: number | null; area_m2: number | null } | null
+  register: { use: string | null; floors: number | null; area_m2: number | null; pin_m: number | null } | null
+}
 export const makeOwnerLink = (wid: number) =>
-  api<{ url: string; street: string | null; owner: OwnerSummary; days: number }>(`/workorders/${wid}/owner-link`, { method: 'POST' })
+  api<{ url: string; street: string | null; owner: OwnerSummary; days: number; compare?: OwnerCompare }>(`/workorders/${wid}/owner-link`, { method: 'POST' })
 export const revokeOwnerLink = (wid: number) => api<{ owner: OwnerSummary }>(`/workorders/${wid}/owner-link/revoke`, { method: 'POST' })
 export const ownerPhoto = (wid: number) => api<{ url: string }>(`/workorders/${wid}/owner-photo`)
 export type OwnerRule = 'lower_priority' | 'skip_visit'
@@ -28,7 +35,7 @@ export interface OwnerAnswer { answer: 'confirmed' | 'disputed'; what: OwnerWhat
 export interface OwnerPage {
   status: OwnerStatus; ref: string; expires_at: string; answer: OwnerAnswer | null
   place?: { area: string | null; corporation: string | null; zone: string | null; ward: number | null; street: string | null
-    found: { use: string | null; floors: number | null; sign: string | null; kind: string }; photo: boolean }
+    found: { use: string | null; floors: number | null; sign: string | null; kind: string }; compare?: OwnerCompare; photo: boolean }
 }
 /** the public calls never send the officer's session cookie */
 async function pub<T>(path: string, init?: RequestInit): Promise<T> {

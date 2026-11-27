@@ -2,7 +2,10 @@
  *  (lib/i18n.ts). Tamil is the page's default. Plain spoken-official Tamil, like the landing page (common English words
  *  people use — லிங்க் — kept). Names from the data (street, corporation, zone) come from the API and are never typed
  *  here. The review table is docs/citizen_tamil_strings.md (web/scripts/citizen-tamil-strings.ts; keep the two in step). */
-import { makeT } from '@/lib/i18n'
+import type { OwnerCompare } from '@/api/owner'
+import { makeT, type Lang } from '@/lib/i18n'
+
+const fill = (s: string, v?: Record<string, string | number>) => (v ? s.replace(/\{(\w+)\}/g, (m, k: string) => (k in v ? String(v[k]) : m)) : s)
 
 const S = {
   // top bar
@@ -98,16 +101,76 @@ const S = {
   'retry': { en: 'Try again', ta: 'மீண்டும் முயல்க' },
   'privacy': { en: 'This page shows only this property. No names are shown.', ta: 'இந்தப் பக்கம் இந்தச் சொத்தை மட்டுமே காட்டுகிறது. எந்தப் பெயரும் காட்டப்படாது.' },
   'expires': { en: 'This link works until {d}.', ta: 'இந்த லிங்க் {d} வரை செல்லும்.' },
-  // the message an office sends with the link (WhatsApp / copy): Tamil first, then English
-  'msg': { en: '{corp}: we checked your property on {street} from street photos. Please confirm or correct what we found (1 minute, no sign-in): {url} — the link works for 15 days.',
-    ta: '{corp}: {street} இல் உள்ள உங்கள் சொத்தைத் தெருப் புகைப்படங்கள் மூலம் சரிபார்த்தோம். நாங்கள் கண்டது சரியா என்று உறுதிசெய்யவும் அல்லது திருத்தவும் (1 நிமிடம், உள்நுழைய வேண்டியதில்லை): {url} — இந்த லிங்க் 15 நாட்கள் செல்லும்.' },
+  // D86: the comparison at the top of the page — what the street survey recorded vs what the register shows
+  'cmp.seen': { en: 'We recorded', ta: 'நாங்கள் பதிவு செய்தது' },
+  'cmp.reg': { en: 'Register shows', ta: 'பதிவேட்டில் உள்ளது' },
+  'cmp.notInReg': { en: 'Not in the property register', ta: 'சொத்துவரிப் பதிவேட்டில் இல்லை' },
+  'cmp.noUse': { en: 'use not recorded', ta: 'பயன்பாடு பதிவில் இல்லை' },
+  'cmp.noFloors': { en: 'floors not recorded', ta: 'தளங்கள் பதிவில் இல்லை' },
+  'cmp.area': { en: 'about {n} m²', ta: 'சுமார் {n} ச.மீ.' },
+  'cmp.pin': { en: 'location about {n} m away', ta: 'சுமார் {n} மீ தொலைவில் உள்ள இடம்' },
+  'cmp.floor1': { en: '1 floor', ta: '1 தளம்' },
+  'cmp.floors': { en: '{n} floors', ta: '{n} தளங்கள்' },
+  'cmp.sample': { en: 'Register: sample data (no real register provided)', ta: 'பதிவேடு: மாதிரித் தரவு (உண்மையான பதிவேடு வழங்கப்படவில்லை)' },
+  'u.commercial': { en: 'Shop', ta: 'கடை' },
+  'u.residential': { en: 'House', ta: 'வீடு' },
+  'u.mixed': { en: 'Shop + house', ta: 'கடை + வீடு' },
+  'u.institutional': { en: 'Institution', ta: 'நிறுவனம்' },
+  'u.industrial': { en: 'Industrial', ta: 'தொழிற்சாலை' },
+  'u.under_construction': { en: 'Being built', ta: 'கட்டுமானத்தில்' },
+  'u.other': { en: 'Other use', ta: 'பிற பயன்பாடு' },
+  'bldg.commercial': { en: 'a shop building', ta: 'ஒரு வணிகக் கட்டடம்' },
+  'bldg.residential': { en: 'a residential building', ta: 'ஒரு குடியிருப்புக் கட்டடம்' },
+  'bldg.mixed': { en: 'a shop-and-house building', ta: 'கடையும் வீடும் உள்ள ஒரு கட்டடம்' },
+  'bldg.institutional': { en: 'an institutional building', ta: 'ஒரு நிறுவனக் கட்டடம்' },
+  'bldg.industrial': { en: 'an industrial building', ta: 'ஒரு தொழிற்சாலைக் கட்டடம்' },
+  'bldg.under_construction': { en: 'a building under construction', ta: 'கட்டுமானத்தில் உள்ள ஒரு கட்டடம்' },
+  'bldg.other': { en: 'a building', ta: 'ஒரு கட்டடம்' },
+  // the message an office sends with the link (WhatsApp / copy): Tamil first, then English. D86: it says why, from the
+  // order's real finding (ownercheck.compare): a difference, a building not in the register, or (nothing comparable) plain
+  'msg.place': { en: '{street}, Ward {n}', ta: '{street}, வார்டு {n}' },
+  'msg.diff': { en: '{corp} street survey recorded your property at {place} as: {seen}. Our property register shows: {reg}. Please confirm or correct within 15 days: {url}',
+    ta: '{corp} தெரு ஆய்வில், {place} இல் உள்ள உங்கள் சொத்து இவ்வாறு பதிவானது: {seen}. எங்கள் சொத்துவரிப் பதிவேட்டில் உள்ளது: {reg}. 15 நாட்களுக்குள் உறுதிசெய்யவும் அல்லது திருத்தவும்: {url}' },
+  'msg.new': { en: '{corp} street survey recorded {bldg} at {place} that we could not find in our property register. Please confirm the details: {url}',
+    ta: '{corp} தெரு ஆய்வில், {place} இல் {bldg} பதிவானது; அதை எங்கள் சொத்துவரிப் பதிவேட்டில் காண முடியவில்லை. விவரங்களை உறுதிசெய்யவும்: {url}' },
+  'msg.plain': { en: '{corp} street survey looked at your property at {place}. Some details may differ from our property register. Please confirm or correct within 15 days: {url}',
+    ta: '{corp} தெரு ஆய்வில், {place} இல் உள்ள உங்கள் சொத்தைப் பார்த்தோம். சில விவரங்கள் எங்கள் சொத்துவரிப் பதிவேட்டிலிருந்து வேறுபடலாம். 15 நாட்களுக்குள் உறுதிசெய்யவும் அல்லது திருத்தவும்: {url}' },
+  'msg.street': { en: 'your street', ta: 'உங்கள் தெரு' },
+  'msg.corp': { en: 'The corporation', ta: 'மாநகராட்சி' },
 } as const
 
 export type Key = keyof typeof S
 export const STRINGS = S
 export const useT = makeT(S)
-/** the message in both languages (Tamil first), for WhatsApp / Copy on the office side */
-export const ownerMessage = (v: { corp: string; street: string; url: string }) => {
-  const f = (s: string) => s.replace(/\{(\w+)\}/g, (m, k: string) => (k in v ? (v as Record<string, string>)[k] : m))
-  return `${f(S.msg.ta)}\n\n${f(S.msg.en)}`
+
+/** D86: the comparison in words, one language: what was recorded, what the register shows (null = not in the register,
+ *  or nothing to compare). Only the values the server sent (ownercheck.compare); a missing register value is said as
+ *  "not recorded", never guessed. */
+export function compareWords(c: OwnerCompare | null | undefined, lang: Lang, sep = ' · ') {
+  const w = (k: Key, v?: Record<string, string | number>) => fill(S[k][lang] || S[k].en, v)
+  const use = (u: string | null | undefined) => (u && (`u.${u}` in S) ? w(`u.${u}` as Key) : u ? w('u.other') : null)
+  const fl = (n: number | null | undefined) => (n == null ? null : n === 1 ? w('cmp.floor1') : w('cmp.floors', { n }))
+  const s = c?.seen
+  const seenParts = s ? [use(s.use), fl(s.floors), s.area_m2 ? w('cmp.area', { n: s.area_m2 }) : null].filter(Boolean) as string[] : []
+  const r = c?.register
+  const regParts = r ? [use(r.use) ?? (s?.use ? w('cmp.noUse') : null), fl(r.floors) ?? (s?.floors != null ? w('cmp.noFloors') : null),
+    r.area_m2 ? w('cmp.area', { n: r.area_m2 }) : null, r.pin_m ? w('cmp.pin', { n: r.pin_m }) : null].filter(Boolean) as string[] : []
+  const bldg = w(s?.use && (`bldg.${s.use}` in S) ? (`bldg.${s.use}` as Key) : 'bldg.other')
+  return { seen: seenParts.length ? seenParts.join(sep) : null, reg: regParts.length ? regParts.join(sep) : null,
+    notInRegister: !!c && !c.in_register, bldg }
+}
+
+/** the message in both languages (Tamil first), for WhatsApp / Copy on the office side; D86: worded from the finding */
+export function ownerMessage(c: OwnerCompare | null | undefined, url: string, corpFallback?: string | null) {
+  const one = (lang: Lang) => {
+    const w = (k: Key, v?: Record<string, string | number>) => fill(S[k][lang] || S[k].en, v)
+    const street = c?.street || w('msg.street')
+    const place = c?.ward ? w('msg.place', { street, n: c.ward }) : street
+    const corp = c?.corporation || corpFallback || w('msg.corp')
+    const x = compareWords(c, lang, ', ')
+    if (x.notInRegister) return w('msg.new', { corp, place, bldg: x.bldg, url })
+    if (x.seen && x.reg) return w('msg.diff', { corp, place, seen: x.seen, reg: x.reg, url })
+    return w('msg.plain', { corp, place, url })
+  }
+  return `${one('ta')}\n\n${one('en')}`
 }

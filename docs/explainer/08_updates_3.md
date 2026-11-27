@@ -2537,3 +2537,37 @@ An earlier run: WO-N-0006 disputed (Low → Medium), WO-N-0032 confirmed (alread
 **Limits.** Never used with a real owner; the link works only where a phone reaches the laptop and the Street View photo
 needs the browser key to allow that address; answers are unverified; the Tamil needs a native review; rate limits are in
 memory (reset on restart).
+
+## 27 Nov 2026 · D86 — Admin menu, the owner message says why, "Ask again" status, phone sign-in
+
+**What.** (1) The Admin flyout reopens from every page; hover hints never stay or cover content. (2) "Ask the owner"
+sends a message that says why — from the order's real finding — and the owner's page shows "We recorded" vs "Register
+shows" above Yes / No. (3) After "Ask again" the chip and the owner section change at once. (4) The sign-in user name is
+not capitalised, corrected or spell-checked on phones; spaces are dropped.
+
+**Why.** The Admin button's hover card opened right where the flyout opens, came back on the focus the flyout hands back
+after a click and on re-hover, and then sat over the flyout's items (taking their clicks) or over the page. A link with
+no reason reads like spam to an owner. The order detail refetch takes ~2 s (and every order list refetched with it), so
+the old "Owner confirmed" chip stayed. Phones typed "North.field1".
+
+**How.** `components/ui/tooltip.tsx` (`Tip`: controlled; opens on hover or keyboard focus only, never while its
+trigger's menu is open, closes on hash change / back; not hoverable, `pointer-events: none`; `index.css` makes Radix's
+wrapper ignore pointers too), `components/Rail.tsx` (`AdminMenu`: no `Tip`, focus not handed back after an item, phone
+sheet stops catching taps while it fades, Esc). `backend/app/ownercheck.py` `compare()` (seen use / floors, area for
+"bigger", register use / floors / area / pin distance; `None` where there is none) in the link answer and the public
+page; `pages/owner/strings.ts` (`compareWords`, `ownerMessage`: `msg.diff` / `msg.new` / `msg.plain`, 30 new strings),
+`pages/OwnerCheck.tsx` (`Compare`, then the question, then the photo), `components/AskOwner.tsx` (`put`: the returned
+owner summary written into `['wo','one',id]`, then the refetch). `components/Login.tsx`. Migration 028 (test DB):
+removes the click-through's links and events, re-opens WO-N-0006's link OC-4NEKXV that a click-through link had
+cancelled.
+
+**Numbers (27 Nov, Playwright click-through, test DB).** Admin: Head office (5 items) and north.zonal (Settings, Audit),
+1366 × 768 and 390 × 844, seven item clicks each: reopens every time, active item highlighted, Esc / outside click
+close; hover hints left on the page after a navigation 1 → 0. Messages: WO-N-0003 "House, 2 floors" vs "House, 1 floor";
+WO-N-0004 "Shop" vs "House"; WO-N-0032 "House, 1 floor, about 57 m²" vs "… about 39 m²"; WO-N-0012 not in register
+(Ward 29); WO-N-0006 (only a 19 m pin distance, nothing seen) → the plain message. "Ask again": chip "sent" 5 ms after the
+share panel appears (the refetch takes 2.2 s).
+
+**Limits.** The lock-up itself was not reproduced with scripted clicks; the fix removes the overlapping hover card that
+took the clicks. Ward is left out where the order has no ward (WO-N-0003, 0004, 0006). The new Tamil needs a native
+review. "Register shows" is the sample register.

@@ -3060,3 +3060,24 @@ Details, numbers, limits and files: explainer 08, D84 entry.
 
 Details, numbers, limits and files: explainer 08, D85 entry.
 - **Tidy (migration 027, test DB):** the click-through leftovers became a sample — WO-N-0001 owner disputed with a photo, WO-N-0032 owner confirmed, WO-N-0006 / 0010 back to normal with their original priority; audit rows untouched. "Ask again" and the owner page's photo fallback checked; `east.zonal` and `central.field1` sign in.
+
+## 2026-11-27 — Admin menu, the owner message says why, "Ask again" status, phone sign-in (branch gislink, batch 5)
+
+### D86. A menu never sits under a hint; an owner is told why before being asked
+- **Admin menu (fix 1):** no hover card on the Admin button (it opened where the flyout opens and covered its items);
+  every hover hint (`Tip`) is non-interactive, opens on hover or keyboard focus only (not on the focus a closing menu
+  hands back), never over its own open menu, and closes on a page change. The flyout closes on item click, outside click
+  and Esc; the phone sheet stops catching taps while it fades out.
+- **The message says why (fix 2):** worded from the order's real finding (`ownercheck.compare`): a difference ("recorded
+  … as: House, 2 floors. Our property register shows: House, 1 floor. Please confirm or correct within 15 days"), not in
+  the register ("recorded a building … that we could not find in our property register"), or plain when nothing can be
+  compared. Only real values; no owner name, register number, penalty or legal words. The owner page shows the same
+  "We recorded" vs "Register shows" first, then Yes / No, then the photo; "Register: sample data" under it.
+- **Ask again (fix 3):** the order's owner summary from the answer is written into the order at once; the lists refetch
+  after.
+- **Phone sign-in (fix 4):** user name `autocapitalize=none`, `autocorrect=off`, `spellcheck=false`, spaces dropped,
+  lowercased (the API lowercases too).
+- Migration 028 (test DB): the click-through's links removed. No finding number changed. `pipeline/` and `worker/`
+  unchanged.
+
+Details, numbers, limits and files: explainer 08, D86 entry.
