@@ -40,7 +40,8 @@ export function CardView({ card, msg }: { card: Card; msg: Msg }) {
     case 'done': return <Done c={card} t={t} />
     case 'notice': return <Notice c={card} />
     case 'guide': return <GuideCard topic={card.topic} t={t} />
-    case 'help': return <HelpCard page={card.page} t={t} />
+    case 'help': return <HelpCard page={card.page} t={t} lang={lang} />
+    case 'howto': return <HowTo c={card} t={t} />
     case 'job': return <Job c={card} t={t} />
     case 'step': return <Shell><p className="t-micro" style={{ color: TONE.sodium }}>{t('c.step', { n: card.n, m: card.of })}</p>
       <p className="mt-1 text-[16.5px] font-[620] leading-snug">{card.title}</p><p className="t-small ink2 mt-1">{card.text}</p></Shell>
@@ -84,9 +85,9 @@ function Collapse({ label, tone = TONE.sodium, children }: { label: string; tone
   )
 }
 
-function Act({ onClick, children, solid, icon: Icon, label }: { onClick: () => void; children?: ReactNode; solid?: boolean; icon: typeof MapIcon; label?: string }) {
+function Act({ onClick, children, solid, icon: Icon, label, data }: { onClick: () => void; children?: ReactNode; solid?: boolean; icon: typeof MapIcon; label?: string; data?: string }) {
   return (
-    <button className={cn('btn gc-press !h-8 px-2.5 text-left text-[13.5px] leading-tight', solid ? 'btn-solid' : 'btn-line')} onClick={onClick} aria-label={label}>
+    <button className={cn('btn gc-press !h-8 px-2.5 text-left text-[13.5px] leading-tight', solid ? 'btn-solid' : 'btn-line')} onClick={onClick} aria-label={label} data-ask-act={data}>
       <Icon className="!size-3.5" aria-hidden />{children}
     </button>
   )
@@ -196,11 +197,11 @@ function Places({ c, t }: { c: Extract<Card, { type: 'places' }>; t: TFn; lang: 
     <Shell>
       <Collapse label={`${c.total.toLocaleString('en-IN')} ${c.noun ?? c.label}`} tone={tone}>
         <ul className="gc-stagger space-y-0.5">{c.items.map((it, i) => <PlaceRow key={`${it.area}:${it.id}`} it={it} t={t} i={i} />)}</ul>
-        {c.more > 0 && <p className="t-small ink3 mt-1 px-1">{t('c.more', { n: c.more })}</p>}
+        {c.more > 0 && <ShowAll n={c.total} t={t} onClick={() => (c.list ? openList({ ...c.list, label: c.list.label ?? c.label }, c.all ?? c.items) : showOnMap(c.all ?? c.items, c.label))} />}
       </Collapse>
       <div className="mt-2 flex flex-wrap items-center gap-1.5">
         <Act solid icon={MapIcon} onClick={() => showOnMap(c.all ?? c.items, c.label)}>{t('c.map')}</Act>
-        {c.list && <Act icon={ClipboardList} onClick={() => openList(c.list!, c.items)}>{t('c.list')}</Act>}
+        {c.list && <Act icon={ClipboardList} onClick={() => openList({ ...c.list!, label: c.list!.label ?? c.label }, c.all ?? c.items)} data="list">{t('c.list')}</Act>}
       </div>
       <WhyToggle why={c.why} t={t} />
     </Shell>
@@ -232,11 +233,11 @@ function Orders({ c, t }: { c: Extract<Card, { type: 'orders' }>; t: TFn }) {
           </li>
         ))}
       </ul>
-      {c.more > 0 && <p className="t-small ink3 mt-1 px-1.5">{t('c.more', { n: c.more })}</p>}
+      {c.more > 0 && (c.list ? <ShowAll n={c.total ?? Number(c.headline)} t={t} onClick={() => openList(c.list!)} /> : <p className="t-small ink3 mt-1 px-1.5">{t('c.more', { n: c.more })}</p>)}
       </Collapse>
       <div className="mt-2 flex flex-wrap gap-1.5">
         {!field && onMap.length > 0 && <Act solid icon={MapIcon} onClick={() => showOnMap(c.all ?? onMap.map((w) => ({ kind: w.kind ?? 'building', area: w.area, object_id: w.object_id })), c.label)}>{t('c.map')}</Act>}
-        {c.list && <Act icon={ClipboardList} onClick={() => openList(c.list!)}>{t('c.list')}</Act>}
+        {c.list && <Act icon={ClipboardList} onClick={() => openList(c.list!)} data="list">{t('c.list')}</Act>}
       </div>
       <WhyToggle why={c.why} t={t} />
     </Shell>
@@ -260,7 +261,7 @@ function Stat({ c, t }: { c: Extract<Card, { type: 'stat' }>; t: TFn }) {
           )
           return (
             <li key={i} style={{ borderColor: 'var(--ns-line)' }}>
-              {link ? <button className="flex w-full cursor-pointer items-center gap-3 px-1 py-2 text-left hover:bg-line" onClick={() => openLink(link)}>{inner}</button>
+              {link ? <button className="flex w-full cursor-pointer items-center gap-3 px-1 py-2 text-left hover:bg-line" onClick={() => openLink({ ...link, label: link.label ?? r.label })}>{inner}</button>
                 : <div className="flex items-center gap-3 px-1 py-2">{inner}</div>}
             </li>
           )
@@ -289,14 +290,17 @@ function openLink(l: { page: string; filters?: Record<string, unknown>; area?: s
 }
 
 function Notes({ c, t }: { c: Extract<Card, { type: 'notes' }>; t: TFn }) {
-  const lang = useCopilot((s) => s.msgs.at(-1)?.lang ?? 'en')
+  const lang = useCopilot((s) => s.lang)
   return (
     <Shell>
       <Collapse label={`${c.headline} ${c.label}`}>
-      <ul className="space-y-1">{c.items.map((n) => (
-        <li key={n.id}><button className="w-full cursor-pointer rounded-[var(--ns-r-control)] px-1.5 py-1.5 text-left hover:bg-line"
-          onClick={() => { if (n.wo) { useCopilot.getState().setOpen(false); useUi.getState().go('workorders', String(n.wo)) } }}>
-          <span className="block text-[15px] font-[580] leading-snug">{n.title}</span>{n.body && <span className="t-small ink2 line-clamp-2 block">{n.body}</span>}</button></li>))}</ul>
+      <ul className="space-y-1">{c.items.map((n) => {
+        const inner = <><span className="block text-[15px] font-[580] leading-snug">{n.title}</span>{n.body && <span className="t-small ink2 line-clamp-2 block">{n.body}</span>}</>
+        // D92: only a notification with a work order is a button (no dead buttons)
+        return <li key={n.id}>{n.wo ? <button className="w-full cursor-pointer rounded-[var(--ns-r-control)] px-1.5 py-1.5 text-left hover:bg-line"
+          onClick={() => { useCopilot.getState().setOpen(false); useUi.getState().go('workorders', String(n.wo)) }}>{inner}</button>
+          : <div className="px-1.5 py-1.5">{inner}</div>}</li>
+      })}</ul>
       {c.more > 0 && <p className="t-small ink3 mt-1 px-1.5">{t('c.more', { n: c.more })}</p>}
       </Collapse>
       <div className="mt-2.5"><Act icon={Check} onClick={() => useCopilot.getState().send(lang === 'ta' ? 'எல்லா அறிவிப்புகளையும் படித்ததாகக் குறி' : 'Mark all notifications read')}>{t('c.read.all')}</Act></div>
@@ -415,18 +419,76 @@ function GuideCard({ topic, t }: { topic: string; t: TFn }) {
   )
 }
 
-function HelpCard({ page, t }: { page: string; t: TFn }) {
+/** D92: the page help in the answer's language: English from lib/helpContent; Tamil written here (the "?" panel itself
+ *  stays English for the offices, D80) */
+const HELP_TA: Partial<Record<string, { title: string; shows: string; can: string[] }>> = {
+  'explore.head': { title: 'வரைபடம்', shows: 'உங்கள் முழு நகரம். நிறக் கட்டடங்கள், கம்பங்கள், தெருவிளக்குகள் தெருப் புகைப்படங்களிலிருந்து சரிபார்த்து, பதிவேடுகளுடன் ஒப்பிட்டவை.',
+    can: ['மேலே ஒரு எண்ணைத் தட்டினால் அந்த இடங்கள் வரைபடத்தில் தெரியும்.', 'ஒரு கட்டடத்தைத் தட்டினால் அதன் படம், கண்டது, காரணம் தெரியும்.', 'ஒரு கண்டுபிடிப்புக்குப் பணி ஆணை உருவாக்கி மண்டலத்துக்கு அனுப்பலாம்.', 'புதிய தெருக்களை ஆய்வு செய்யலாம்: செலவைப் பார்த்துத் தொடங்குங்கள்.'] },
+  'explore.zonal': { title: 'வரைபடம்', shows: 'உங்கள் மண்டலம். நிறக் கட்டடங்கள், கம்பங்கள், தெருவிளக்குகள் தெருப் புகைப்படங்களிலிருந்து சரிபார்த்து, பதிவேடுகளுடன் ஒப்பிட்டவை.',
+    can: ['மேலே ஒரு எண்ணைத் தட்டினால் அந்த இடங்கள் தெரியும்.', 'ஒரு கட்டடத்தைத் தட்டினால் அதன் படமும் காரணமும் தெரியும்.', 'எந்தக் கண்டுபிடிப்புக்கும் களப் பணியாளருக்குப் பணி ஆணை உருவாக்கலாம்.', 'உங்கள் மண்டலத் தெருக்களை ஆய்வு செய்யத் தலைமை அலுவலகத்திடம் கேட்கலாம்.'] },
+  'workorders.head': { title: 'பணி ஆணைகள்', shows: 'நகரின் எல்லாப் பணி ஆணைகளும்: துறை, மண்டலம், யாரிடம், கடைசி நாள்.',
+    can: ['ஒரு ஆணையை மண்டலத்துக்கு அனுப்பலாம்; மண்டல அலுவலகம் நபரைத் தேர்ந்தெடுக்கும்.', '“தாமதம்” தட்டினால் தாமதமான வேலை மட்டும் தெரியும்.', 'ஒரு ஆணையைத் திறந்தால் அதன் வரலாறும் அடுத்த படியும் தெரியும்.'] },
+  'workorders.zonal': { title: 'பணி ஆணைகள்', shows: 'உங்கள் மண்டலத்துக்கு வந்த பணி ஆணைகள்: துறை, யாரிடம், கடைசி நாள்.',
+    can: ['அதே துறையின் களப் பணியாளருக்கு ஒதுக்கலாம்.', '“நபர் இல்லை” யாரும் இல்லாத ஆணைகளைக் காட்டும்.', 'பார்வைக்குப் பின் ஆணையை அடுத்த நிலைக்கு நகர்த்தலாம்.'] },
+  scorecard: { title: 'மண்டலங்கள்', shows: 'ஒவ்வொரு மண்டலமும் பணி ஆணைகளை எப்படி முடிக்கிறது, ஆணைகளிலிருந்தே எண்ணியது.',
+    can: ['நேரத்தில் முடித்தவை, தாமதங்கள் வைத்து மண்டலங்களை ஒப்பிடலாம்.', 'ஒரு மண்டலத்தைத் தட்டினால் அதன் தாமதமான வேலை தெரியும்.'] },
+  requests: { title: 'கோரிக்கைகள்', shows: 'மண்டல அலுவலகங்களின் தெரு ஆய்வுக் கோரிக்கைகளும் அவற்றின் பதில்களும்.',
+    can: ['ஒவ்வொரு கோரிக்கைக்கும் ஒப்புதல் அல்லது மறுப்பு, குறிப்புடன்.', 'ஒப்புதல் எதையும் தொடங்காது: வரைபடத்தில் செலவைப் பார்த்துத் தொடங்குங்கள்.'] },
+  visits: { title: 'சரிபார்க்க வேண்டிய பார்வைப் படங்கள்', shows: 'படம் கட்டடத்தின் தெருப் புகைப்படம் போலத் தெரியாத களப் பார்வைகள். இது ஒரு குறிப்பு மட்டுமே.',
+    can: ['அலுவலரின் படத்தைத் தெருப் புகைப்படத்துடன் ஒப்பிடுங்கள்.', 'ஒப்புதல்: பார்வை நிற்கும். திருப்பி அனுப்பு: மீண்டும் பார்வை.'] },
+  timeline: { title: 'வரலாறு', shows: 'ஒரு கட்டடம், கம்பம் அல்லது இருண்ட பகுதிக்கு நடந்தவை எல்லாம்: அமைப்பு கண்டது, அலுவலக முடிவு, களப் பார்வை.',
+    can: ['தெரு, கட்டடம் அல்லது பணி ஆணை எண்ணைத் தேடலாம்.', 'எந்தப் படியிலிருந்தும் ஆதாரத்தையோ பணி ஆணையையோ திறக்கலாம்.'] },
+  review: { title: 'சரிபார்ப்பு', shows: 'அமைப்புக்கு உறுதியில்லாத கண்டுபிடிப்புகள். ஒருவர் முடிவு செய்த பிறகே அவை கணக்கில் வரும்.',
+    can: ['ஒப்புதல், நிராகரிப்பு அல்லது குறிப்புடன் மேல்முறையீடு.', 'ஒவ்வொரு முடிவையும் திரும்பப் பெறலாம்.'] },
+  field: { title: 'என் பணிகள்', shows: 'உங்கள் மண்டல அலுவலகம் சரிபார்க்கச் சொன்ன இடங்கள்.',
+    can: ['ஒரு வேலையைத் தட்டி, படத்தைப் பார்த்து, ஆம், இல்லை அல்லது உறுதியில்லை என்று பதிலளியுங்கள்.', 'உங்கள் படமோ குறிப்போ சேர்த்து அனுப்புங்கள்.', 'Google Maps வழிகாட்டும்.'] },
+  settings: { title: 'அமைப்புகள்', shows: 'மாநகராட்சி அமைப்பு: மண்டலங்கள், பயனர்கள், கடைசி நாட்கள்; அல்லது உங்கள் களப் பணியாளர்களின் வார்டுகள்.', can: [] },
+  audit: { title: 'தணிக்கைப் பதிவு', shows: 'யார், எப்போது, என்ன செய்தார். ஒவ்வொரு செயலும் இங்கே, பின்னர் மாற்ற முடியாது.', can: [] },
+  trust: { title: 'நம்பகத்தன்மை', shows: 'உண்மையான எடுத்துக்காட்டுகளில் அளந்த துல்லியம், இன்னும் செய்ய முடியாதவை.', can: [] },
+  hood: { title: 'அமைப்பு', shows: 'ஒரு தெருவின் படங்கள் எப்படிக் கண்டுபிடிப்புகளாக மாறின: படிகள், நேரம், செலவு.', can: [] },
+  jobs: { title: 'ஆய்வுகள்', shows: 'ஒவ்வொரு ஆய்வும்: நிலை, நேரம், செலவு.', can: [] },
+}
+
+export function helpText(page: string, role: string | null | undefined, lang: Lang): { title: string; shows: string; can: string[] } | null {
+  const r = role === 'head' || role === 'zonal' || role === 'field' ? role : null
+  if (lang === 'ta') return HELP_TA[`${page}.${r}`] ?? HELP_TA[page] ?? null
+  const h = helpFor(page as Page, r)
+  return h ? { title: h.title, shows: h.shows, can: h.can } : null
+}
+
+function HelpCard({ page, t, lang }: { page: string; t: TFn; lang: Lang }) {
   const role = useMe().data?.user?.role
-  const h = helpFor(page as Page, role === 'head' || role === 'zonal' || role === 'field' ? role : null)
+  const h = helpText(page, role, lang)
   if (!h) return null
   return (
     <Shell>
       <p className="t-micro" style={{ color: TONE.sodium }}>{h.title}</p>
       <p className="t-small mt-1">{h.shows}</p>
-      <p className="t-micro mt-2.5">{t('c.help.can')}</p>
-      <ul className="mt-1 space-y-1">{h.can.slice(0, 4).map((x) => <li key={x} className="t-small flex items-start gap-2"><span className="mt-[7px] size-1.5 shrink-0 rounded-full" style={{ background: TONE.sodium }} />{x}</li>)}</ul>
-      <div className="mt-2.5"><Act icon={CircleHelp} onClick={() => { useCopilot.getState().setOpen(false); setTimeout(() => useHelp.getState().set(true), 200) }}>{t('c.help.more')}</Act></div>
+      {h.can.length > 0 && <>
+        <p className="t-micro mt-2.5">{t('c.help.can')}</p>
+        <ul className="mt-1 space-y-1">{h.can.slice(0, 4).map((x) => <li key={x} className="t-small flex items-start gap-2"><span className="mt-[7px] size-1.5 shrink-0 rounded-full" style={{ background: TONE.sodium }} />{x}</li>)}</ul>
+      </>}
+      {lang === 'en' && <div className="mt-2.5"><Act icon={CircleHelp} onClick={() => { useCopilot.getState().setOpen(false); setTimeout(() => useHelp.getState().set(true), 200) }}>{t('c.help.more')}</Act></div>}
     </Shell>
+  )
+}
+
+/** D92: a how-to answer: the sentence above says it; here its few short steps, and the walkthrough where one exists */
+function HowTo({ c, t }: { c: Extract<Card, { type: 'howto' }>; t: TFn }) {
+  if (!c.steps.length && !c.guide) return null
+  return (
+    <Shell>
+      {c.steps.length > 0 && <ol className="space-y-1.5" data-ask-howto>{c.steps.map((s, i) => <li key={i} className="t-small flex gap-2.5"><span className="t-data mt-px w-4 shrink-0 text-right" style={{ color: TONE.sodium }}>{i + 1}</span>{s}</li>)}</ol>}
+      {c.guide && <div className={cn(c.steps.length > 0 && 'mt-2.5')}><Act icon={Footprints} onClick={() => { useCopilot.getState().setOpen(false); setTimeout(() => useGuideRequest.getState().set(c.guide!), 240) }}>{t('c.guide.start')}</Act></div>}
+    </Shell>
+  )
+}
+
+/** D92: the end of an opened list: "Show all N" opens the real page with the same filter */
+function ShowAll({ n, t, onClick }: { n: number; t: TFn; onClick: () => void }) {
+  return (
+    <button className="link t-small mt-1.5 inline-flex items-center gap-1 px-1 font-[600]" onClick={onClick} data-ask-showall>
+      {t('c.showall', { n: n.toLocaleString('en-IN') })}<ArrowUpRight className="size-3.5" aria-hidden /></button>
   )
 }
 

@@ -3292,3 +3292,29 @@ Details, numbers, limits and files: explainer 08, D90 entry.
   32 / 54 (built-in); D91 **54 / 54** both. Test-marked runs skip the 20-per-5-minutes limit.
 - Migration 034 removes the bank's and the screenshots' conversations (no work order was created). `pipeline/`, `worker/`
   unchanged.
+
+
+### D92. The assistant fixed: "Open list" opens exactly the answer, voice that waits, the whole answer read aloud, specific how-to answers, one panel language, Tanglish, chats deletable (28 Nov 2026)
+- **Open list / expand:** an answer that is exactly a key number (+ street) opens that key number's list; anything
+  narrower lists exactly the answer's objects (`Filter.ask`, the card's ids, up to 1,000) — never the map's previous
+  filter or a wider one (before: 6 shops opened all 22; "373 checked" opened a stale list; dead on the phone). Phone: its
+  Map list with the answer. Expanding shows the first 10 + "Show all N" (same target). No dead buttons (notifications
+  without a work order are plain text).
+- **Voice input:** tap = listen, pauses don't stop it (sessions the browser ends are restarted at once; Android one phrase
+  per session), tap again or 60 s = stop; the words go into the input box, editable; **never sent by voice**.
+- **Read aloud:** the sentence + the card's key content (number and list, first three items, steps, page help), in
+  short chunks, a voice for the answer's language; no Tamil voice = "Tamil voice not available on this device".
+- **How-to:** 15 specific answers (`copilot_tools.how_to`, patterns `copilot_rules.HOWTO_WORDS`, no model); walkthroughs
+  stay; page help only for "what does this page show"; unknown = "I'm not sure about that. Try: “…”" (one suggestion).
+- **Chips** only on the empty start screen; no next-step chips after the first question (`next: []`): only the answer's
+  own buttons. Icons have tooltips in the panel's language (New chat, Chat history, Settings, Close, Speak, Read aloud,
+  Language).
+- **One panel language** (EN / தமிழ் beside the mic, or Settings; saved in the browser; default: field staff their app
+  language, offices English): chrome, chips, answers (`AskIn.lang`), mic, voice; page help has Tamil text.
+- **Tanglish** ("Ward 29 la evlo kadai register la illa?") → its English reading (`copilot_rules.tanglish`) for the
+  patterns and, added to the message, for Nova; the reply is in the chosen language, never Tanglish.
+- **Delete chats:** one (trash + confirm) or all (confirm); own rows only; audit "Ask: chat history deleted" with a count,
+  no content (`DELETE /copilot/chats[/{id}]`, POLICY HZF).
+- **Question bank** 78 questions (+11 Tanglish, +13 how-to): built-in answers **78 / 78**; the Nova run was not possible
+  (Builder keys expired on 28 Nov) — run it again with fresh keys. Migration 035 removes the checks' conversations.
+  `pipeline/`, `worker/` unchanged.

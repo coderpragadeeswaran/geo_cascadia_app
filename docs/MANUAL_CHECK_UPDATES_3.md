@@ -825,22 +825,22 @@ Laptop 1366 × 768, signed in as `coimbatore.commissioner` on the map (Ward 29),
 | AB2 | Sign in as `north.zonal`, press Ask | "Hello, Zonal Officer. …" (never "Hello, North" / a city name) | |
 | AB3 | Type "How many buildings did we check in Ward 29" | "We checked 373 buildings …" (or "373 buildings checked in Ward 29, Coimbatore.") + "About 770 buildings are visible from these streets (Overture estimate)."; never the page help | |
 | AB4 | Type "How many possible dark stretches" | 11, a collapsed row "11 dark stretches ▸" | |
-| AB5 | Type "Shops not in register" | One sentence with 6; a row "6 shops ▸"; no photo yet; small Show on map / Open list; buttons "Make work orders for these" · "Only on Sakthi Main Road"; no cost line | |
+| AB5 | Type "Shops not in register" | One sentence with 6; a row "6 shops ▸"; no photo yet; small Show on map / Open list; no cost line. *(D92: no "Make work orders for these" / "Only on …" buttons any more, see AC4)* | |
 | AB6 | Tap "6 shops ▸", then tap it again | The six rows open (thumbnails for the first three), then close | |
-| AB7 | Type "how about eating chicken" | "I can only help with this app's work: buildings, streetlights and work orders. Try one of these." + two chips | |
+| AB7 | Type "how about eating chicken" | "I can only help with this app's work: buildings, streetlights and work orders. Try: “Shops not in register”" *(D92: the suggestion is in the sentence, no chips)* | |
 | AB8 | Type "only on Sakthi Main Road" | 2 shops on Sakthi Main Road (the list was kept) | |
 | AB9 | Type "send them to North zone" | Confirm card "Create 2 work orders · Revenue · due in 7 days": "All go to the North zone office (you chose it)", "2 go straight to the field officer who covers that ward (the ward rule)", "Only the zonal office assigns or changes the field officer", rows "Sakthi Main Road → North Bill Collector 1", "Work orders aren't deleted: if one was a mistake, close it from Orders." Press **Cancel** | |
 | AB10 | New chat → "Shops not in register" → "make work orders for these" | Confirm card: "Each goes to the zone office of its own ward: North 6" (no "Ward 29 zone", no "Which zone?"). Cancel | |
 | AB11 | Open a building from the answer (row → Open), press Ask again | Chip "Why this colour?" is there (and not there when nothing is selected) | |
 | AB12 | Tap "Why this colour?" on a grey / pink / light-blue building | "Grey — it matches the register …" / "Pink — it is not in the property register …" / "Light blue — … differs …", the same colour as the map key; the photo only after "Show photo" | |
 | AB13 | Tap the speaker icon beside an answer, then again | It reads that answer aloud, then stops (no icon in a browser without speech) | |
-| AB14 | Tap the mic inside the input, say "overdue work orders" | The words appear and are sent; the answer says 14 overdue (Orders page: 14) | |
-| AB15 | Tap the history icon | "Earlier chats" slides over the chat with a Back arrow; Back (or Esc) returns to the same conversation | |
+| AB14 | Tap the mic inside the input, say "overdue work orders" | *(D92: the words go into the box and are NOT sent; see AC9–AC11)* Press Enter: the answer says 14 overdue (Orders page: 14) | |
+| AB15 | Tap the history icon | "Chat history" *(D92 name; was "Earlier chats")* slides over the chat with a Back arrow; Back (or Esc) returns to the same conversation | |
 | AB16 | Type "Today's summary" | "Since your last visit: 14 work orders overdue · 12 escalated." (the Today card's own numbers) | |
-| AB17 | As `north.zonal`: "approve requests" | "Only Head office can approve or decline analysis requests. Want to see which of yours are waiting?" + button "Show my analysis requests" | |
+| AB17 | As `north.zonal`: "approve requests" | "Only Head office can approve or decline analysis requests. Want to see which of yours are waiting?" *(D92: no button under it)* | |
 | AB18 | As `north.zonal`: "Shops not in register" → "send them to South zone" | "You can only create work orders in North zone. Head office sends work to other zones." (no confirm card) | |
 | AB19 | As `coimbatore.commissioner`: "Assign WO-N-0010 to Ravi" | "Only the zonal office assigns a field officer. Head office sends the work order to a zone." | |
-| AB20 | Phone 390 × 844 as `north.field1`: Ask tile → "show me the zone scorecard" | "The zone scorecard is for the zonal and Head offices. I can help with your jobs." + "Next job" | |
+| AB20 | Phone 390 × 844 as `north.field1`: Ask tile → "show me the zone scorecard" | "The zone scorecard is for the zonal and Head offices. I can help with your jobs." *(D92: no "Next job" chip under it)* | |
 | AB21 | Same phone: "how many jobs do I have" | "You have 3 jobs to visit, 1 late. Next: …" | |
 | AB22 | Tamil: "பதிவேட்டில் இல்லாத கடைகள்" | A Tamil sentence with 6 | |
 | AB23 | `backend\.venv\Scripts\python tools\copilot_qbank.py` (API on :8000) | "after: 54/54 passed" (or the failing rows listed); then tidy its chats like migration 034 | |
@@ -849,6 +849,46 @@ Cost of this section: Amazon Nova ≈ $0.0003 per question that reaches the mode
 "why this colour", narrowing, "send them …", refusals and small talk now use no model, $0), ≈ $0.01 for the section;
 one question-bank run ≈ 31 model questions ≈ $0.01. Google: the assistant calls nothing itself; thumbnails appear only
 when a list is opened (three at most, the evidence drawer's own Street View requests, ≈ $0.007 list each). EC2 $0.
+
+---
+
+## AC. The assistant fixed: Open list, voice, read aloud, how-to, chips, delete chats, Tanglish (D92, 28 Nov, branch gislink)
+
+Laptop 1366 × 768, signed in as `coimbatore.commissioner` on the map (Ward 29), unless the row says otherwise.
+
+| # | Do | Expected | Result |
+|---|---|---|---|
+| AC1 | Ask "Shops not in register", press **Open list** | The Ask panel closes; the map's right panel says "FROM ASK · Shops not in the register", **6 buildings** (not the 22 not in the register); the 6 are highlighted on the map | |
+| AC2 | Ask "How many buildings did we check in Ward 29", tap "373 buildings ▸" | The first **10** rows open, then "Show all 373 ↗"; tap it: the map list "373 buildings checked" (the key number's own list) | |
+| AC3 | Ask "How many work orders are overdue?", press **Open list** | Work orders opens with "From Ask: Overdue work orders" and 14 rows (Overdue tile 14) | |
+| AC4 | After any answer look under it and above the input | No suggestion chips; only the answer's own buttons (Show on map, Open list, Why?, Confirm / Cancel, Undo …). Chips are on the empty start screen only (New chat shows them again) | |
+| AC5 | Ask "Which zone has the most overdue work?", open "5 zones ▸", press **Open**; ask "Today's summary", open "Details ▸", tap "14 work orders overdue …" | Zones opens; then Work orders "From Ask: …" with the overdue list | |
+| AC6 | Phone 390 × 844: Ask tile → "Shops not in register" → **Open list** | The phone's Map list: "From Ask: Shops not in the register · 6", a mini map with the 6 dots, the 6 shops; "Show all" goes back to the normal list | |
+| AC7 | Phone: "Possible dark stretches" → **Open list** | 11 stretches, longest first (600 m Sathy Main Road) | |
+| AC8 | Hover each icon in the Ask header and input | + "New chat" · clock "Chat history" · gear "Settings" · × "Close" · mic "Speak" · speaker "Read aloud" · EN "Language: English" | |
+| AC9 | Tap the mic, say "shops not in register", wait 3 s silent, say "on Sakthi Main Road" | "Listening… tap the mic when you finish" + seconds left stay on through the pause; the words appear in the box | |
+| AC10 | Tap the mic again | Listening stops; the text stays in the box, editable; nothing is sent until Enter / Send | |
+| AC11 | Tap the mic and say nothing | It stops by itself after 60 s; nothing is sent | |
+| AC12 | Ask "Shops not in register", tap the speaker | It reads the sentence **and** "6 shops" and the first three shops (name, street); tap again = stops | |
+| AC13 | Ask "What does this page show?", tap its speaker | It reads the page help text (what the page shows and what you can do) | |
+| AC14 | Ask "How to see the building names" | "Tap a building on the map: its panel shows the shop name read from the sign, on the “Sign” line." + 4 short steps; never "Here's what this page shows" | |
+| AC15 | Ask "How do I see the overdue work orders?", "How can I download a report?", "How do I see the history of a building?" (as `north.zonal`) | Work orders → "Overdue"; "What stands out" → "Report"; "View timeline" — one specific answer each | |
+| AC16 | Ask "How do I fly to the moon?" | "I'm not sure about that. Try: “How do I see the building names?”" (one suggestion, no help dump) | |
+| AC17 | Press **EN** beside the mic | It becomes **தமிழ்**: title, greeting, chips, placeholder, tooltips all in Tamil; Settings shows தமிழ் chosen | |
+| AC18 | In Tamil mode type "Ward 29 la evlo kadai register la illa?" | A Tamil sentence with **6** (no English, no Tanglish) | |
+| AC19 | In English mode type "overdue evlo irukku" | "14 overdue work orders in …" (English) | |
+| AC20 | Phone `north.field1`: "adutha velai enna" | The next job (Tamil or English, whichever the panel is set to) | |
+| AC21 | Tamil mode on a laptop with no Tamil voice: tap a speaker | "இந்தச் சாதனத்தில் தமிழ்க் குரல் இல்லை" (Tamil voice not available on this device) under the answer; Settings says the same | |
+| AC22 | As `north.zonal`: Chat history → trash on one chat → **Delete** | That chat disappears ("Delete this chat?" Delete / Keep first) | |
+| AC23 | Chat history → **Delete all chats** → **Delete** | "Delete all your chats? This can't be undone." then the list is empty | |
+| AC24 | As `coimbatore.commissioner`: Admin → Audit, filter action "Ask: chat history deleted" | Rows by north.zonal with only a count (chats 1 / 7), no message text | |
+| AC25 | `backend\.venv\Scripts\python tools\copilot_qbank.py --label builtin` with `COPILOT_MODEL_OFF=1` (or expired keys); again with fresh Builder keys | "builtin: 78/78 passed" (28 Nov); the Nova run waits for fresh keys; tidy like migration 035 | |
+| AC26 | `cd web` · `npx tsx scripts/copilot-d92.ts` | "all checks passed" (laptop, voice, tamil, history, phone) | |
+
+Cost of this section: Amazon Nova ≈ $0.0003 per question that reaches the model (how-to, Tanglish read by the patterns,
+walkthroughs, page help and refusals use no model, $0); ≈ $0.005 for the section with working keys, $0 while the keys are
+expired (built-in answers). Google: only the list thumbnails when a list is opened (three at most, ≈ $0.007 a list);
+voice (listening and reading) is the browser's own, $0. EC2 $0.
 
 ---
 

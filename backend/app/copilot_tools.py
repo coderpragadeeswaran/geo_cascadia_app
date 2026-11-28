@@ -29,6 +29,7 @@ log = logging.getLogger("geo_cascadia")
 
 MAX_ITEMS = 50                       # the most one action may touch
 KEEP_RESULT = 200                    # the most a result set ("them") remembers
+SHOW_ITEMS = 10                      # D92: an answer's list opens with its first 10, then "Show all N"
 HEADER = "X-GC-Copilot"
 
 
@@ -415,9 +416,12 @@ def find_places(ctx, kind="buildings", register="any", use=None, min_floors=None
     result = {"type": "places", "label": label, "filters": filters, "total": n,
               "items": [{k: v for k, v in it.items() if k in ("kind", "area", "id", "street", "lat", "lon", "title")} for it in items[:KEEP_RESULT]]}
     card = {"type": "places", "headline": f"{n}", "label": label, "where": short_area(where), "total": n,
-            "items": items[:6], "more": max(0, n - 6), "kind": kind,
-            "all": [{"kind": i["kind"], "area": i["area"], "id": i["id"]} for i in items[:KEEP_RESULT]],   # "Show on map": all of them
-            "list": _list_preset(kind, register, uses, street, areas, lang),
+            "items": items[:SHOW_ITEMS], "more": max(0, n - SHOW_ITEMS), "kind": kind,
+            # "Show on map" / "Open list": all of them (D92: up to 1,000, so a list opens exactly these)
+            "all": [{"kind": i["kind"], "area": i["area"], "id": i["id"]} for i in items[:1000]],
+            "list": _list_preset(kind, register, uses, street, areas, lang, label=label,
+                                 exact=not (uses or min_floors or max_floors or floors_measured is not None or ward is not None
+                                            or zone or confidence)),
             "why": {"source": T(lang, "The street-photo analysis of each area, compared with the property and asset registers (sample data).",
                                 "ஒவ்வொரு பகுதியின் தெருப் புகைப்பட ஆய்வு, சொத்து மற்றும் சொத்துப் பதிவேடுகளுடன் ஒப்பீடு (மாதிரித் தரவு)."),
                     "rule": label, "scanned": total_scanned}}
@@ -536,8 +540,15 @@ def _places_label(kind, register, uses, street, ward, zone, min_floors, lang):
     return " ".join(bits)
 
 
-def _list_preset(kind, register, uses, street, areas, lang):
-    """"Open list": the map's own list (the key-number filter), on the area"""
+KPI_OF = {("buildings", None): "buildings_analysed", ("buildings", "not_in_register"): "unmatched_properties",
+          ("buildings", "differs"): "buildings_with_discrepancy", ("dark_stretches", None): "streetlight_gaps",
+          ("streetlights", None): "streetlights", ("poles", None): "poles"}
+
+
+def _list_preset(kind, register, uses, street, areas, lang, exact=True, label=None):
+    """"Open list": the map's own list on the area. D92: `exact` = the map's filter (a key number, plus the street) is
+    exactly this answer, so the app opens that key number's list; otherwise the app lists exactly the answer's objects
+    (the card's `all` ids: e.g. 6 shops of the 22 not in the register), never a wider or an older filter."""
     if len(areas) != 1:
         return None
     f = {}
@@ -548,7 +559,10 @@ def _list_preset(kind, register, uses, street, areas, lang):
         f = {"subject": "assets", "assetType": kind[:-1]}
     else:
         f = {"gaps": True}
-    return {"page": "explore", "area": areas[0]["slug"], "filter": f, "street": street}
+    reg = register if register in ("not_in_register", "differs") else None
+    kpi = KPI_OF.get((kind, reg)) if exact and not (kind != "buildings" and register not in (None, "any")) else None
+    return {"page": "explore", "area": areas[0]["slug"], "filter": f, "street": street, "exact": bool(kpi), "kpi": kpi,
+            "label": label}
 
 
 # ------------------------------------------------------------------------------------------------ READ: work orders
@@ -594,7 +608,7 @@ def list_work_orders(ctx, overdue=None, status=None, zone=None, officer=None, de
         scope = T(lang, f"{ctx.p.zone_name} zone", f"{ctx.p.zone_name} மண்டலம்")
     if officer:
         label += T(lang, f" with {officer}", f" ({officer})")
-    items = [_wo_item(w, lang, ctx.p.role) for w in rows[:6]]
+    items = [_wo_item(w, lang, ctx.p.role) for w in rows[:SHOW_ITEMS]]
     preset = {k: v for k, v in {"overdue": True if overdue else None, "status": params.get("status"), "zone": params.get("zone"),
                                 "department": params.get("department"), "escalated": True if escalated else None,
                                 "needs_person": True if needs_person else None}.items() if v}
@@ -607,7 +621,7 @@ def list_work_orders(ctx, overdue=None, status=None, zone=None, officer=None, de
         card = {"type": "notice", "tone": "empty", "text": T(lang, f"No {label.lower()} in {scope}.", f"{scope}: {label} இல்லை."),
                 "next": T(lang, "Good news. Ask “Today’s summary” to see what changed.", "நல்ல செய்தி. “இன்றைய சுருக்கம்” என்று கேளுங்கள்.")}
         return out(card, {"count": 0, "what": label, "scope": q(scope)})
-    card = {"type": "orders", "headline": f"{n}", "label": label, "where": scope, "total": n, "items": items, "more": max(0, n - 6),
+    card = {"type": "orders", "headline": f"{n}", "label": label, "where": scope, "total": n, "items": items, "more": max(0, n - SHOW_ITEMS),
             "noun": T(lang, "work order" if n == 1 else "work orders", "பணி ஆணைகள்"),
             "all": [{"kind": w["object_type"], "area": w["area"], "object_id": w["object_id"]} for w in rows[:KEEP_RESULT] if w.get("lat") is not None],
             "list": {"page": "workorders", "filters": preset, "label": label},
@@ -695,8 +709,8 @@ def notifications(ctx, unread_only=True, **_):
         return out({"type": "notice", "tone": "empty", "text": T(lang, "No unread notifications.", "படிக்காத அறிவிப்புகள் இல்லை.")},
                    {"unread": 0})
     card = {"type": "notes", "headline": f"{r.get('unread', 0)}", "label": T(lang, "unread notifications", "படிக்காத அறிவிப்புகள்"),
-            "items": [{"id": n["id"], "title": n["title"], "body": n.get("body"), "at": n["at"], "wo": n.get("work_order_id")} for n in items[:6]],
-            "more": max(0, len(items) - 6)}
+            "items": [{"id": n["id"], "title": n["title"], "body": n.get("body"), "at": n["at"], "wo": n.get("work_order_id")} for n in items[:SHOW_ITEMS]],
+            "more": max(0, len(items) - SHOW_ITEMS)}
     return out(card, {"unread": r.get("unread", 0), "first": [{"title": q(n["title"]), "body": q(n.get("body"))} for n in items[:5]]},
                {"type": "notifications", "label": "notifications", "total": len(items), "items": [{"id": n["id"]} for n in items]})
 
@@ -909,6 +923,123 @@ def page_help(ctx, page=None, **_):
     pg = page if page in ("explore", "review", "workorders", "visits", "scorecard", "timeline", "requests", "settings",
                           "audit", "trust", "hood", "jobs", "field") else ctx.page
     return out({"type": "help", "page": pg}, {"page": pg})
+
+
+# D92: "How do I …?" — a specific answer for that task: one sentence (the answer) and at most four short steps, in the
+# words the screen uses; a walkthrough button where one exists. topic: (English sentence, Tamil sentence, English steps,
+# Tamil steps, walkthrough topic or None).
+HOWTO = {
+    "building_names": (
+        "Tap a building on the map: its panel shows the shop name read from the sign, on the “Sign” line.",
+        "வரைபடத்தில் கட்டடத்தைத் தட்டுங்கள்: அதன் விவரப் பலகையில் பெயர்ப்பலகையிலிருந்து படித்த கடைப் பெயர் தெரியும்.",
+        ["Zoom in until you see the building shapes, then tap one.", "In its panel, “What we saw” → “Sign” is the name read from the signboard.",
+         "“No sign read” means no clear sign was in the photos.", "To list every name read clearly, tap “Shop names read clearly” in the numbers at the top."],
+        ["கட்டட வடிவங்கள் தெரியும் வரை பெரிதாக்கி, ஒன்றைத் தட்டுங்கள்.", "விவரப் பலகையில், பார்த்தவை பகுதியில் பலகையிலிருந்து படித்த பெயர் இருக்கும்.",
+         "பெயர் இல்லை என்றால், படங்களில் தெளிவான பலகை கிடைக்கவில்லை.", "தெளிவாகப் படித்த எல்லாப் பெயர்களையும் பார்க்க, மேலே உள்ள எண்களில் கடைப் பெயர்கள் எண்ணைத் தட்டுங்கள்."],
+        None),
+    "building_photo": (
+        "Tap the building: its panel opens with the Street View photo it was checked from, the building boxed.",
+        "கட்டடத்தைத் தட்டுங்கள்: அது சரிபார்க்கப்பட்ட தெருப் புகைப்படம், கட்டடத்தைச் சுற்றிய பெட்டியுடன் திறக்கும்.",
+        ["Tap the building on the map, or “Open” on a row of my list.", "The photo at the top of its panel is the view it was checked from, with a box around it."],
+        ["வரைபடத்தில் கட்டடத்தைத் தட்டுங்கள், அல்லது என் பட்டியலில் “திற” அழுத்துங்கள்.", "பலகையின் மேலே உள்ள படம் சரிபார்த்த பார்வை, கட்டடத்தைச் சுற்றி பெட்டியுடன்."],
+        None),
+    "see_not_in_register": (
+        "Tap “Not in register” in the numbers at the top of the map: the map and the list show only those buildings.",
+        "வரைபடத்தின் மேலே உள்ள எண்களில் “பதிவேட்டில் இல்லை” என்பதைத் தட்டுங்கள்: அந்தக் கட்டடங்கள் மட்டும் தெரியும்.",
+        ["The pink buildings on the map are the same ones.", "Tap a row to see its photo and why it was flagged."],
+        ["வரைபடத்தில் இளஞ்சிவப்புக் கட்டடங்களும் அவையே.", "ஒரு வரியைத் தட்டினால் அதன் படமும் காரணமும் தெரியும்."],
+        None),
+    "see_dark": (
+        "Tap “Possible dark stretches” in the numbers at the top of the map: the list shows each stretch, longest first.",
+        "வரைபடத்தின் மேலே உள்ள எண்களில் “இருண்ட பகுதிகள்” என்பதைத் தட்டுங்கள்: நீளமானது முதலில் வரும்.",
+        ["A dark stretch is 60 m or more of street with no streetlight seen.", "Tap one to see it on the map."],
+        ["60 மீ அல்லது அதற்கு மேல் தெருவிளக்கு காணாத பகுதி இருண்ட பகுதி.", "ஒன்றைத் தட்டினால் வரைபடத்தில் தெரியும்."],
+        None),
+    "see_overdue": (
+        "Open Work orders and tap “Overdue”: the list shows only the late work.",
+        "பணி ஆணைகள் பக்கத்தைத் திறந்து “தாமதம்” என்பதைத் தட்டுங்கள்: தாமதமான வேலை மட்டும் தெரியும்.",
+        ["Work orders is in the menu on the left.", "Tap an order to see who has it and its history."],
+        ["பணி ஆணைகள் இடப்புற மெனுவில் உள்ளது.", "ஒரு ஆணையைத் தட்டினால் யாரிடம் உள்ளது, வரலாறு தெரியும்."],
+        None),
+    "see_history": (
+        "Tap a building, or open a work order, then press “View timeline”: everything that happened to it, in order.",
+        "ஒரு கட்டடத்தைத் தட்டுங்கள் அல்லது பணி ஆணையைத் திறங்கள், பிறகு “வரலாறு” அழுத்துங்கள்: நடந்தவை எல்லாம் வரிசையாகத் தெரியும்.",
+        ["The timeline shows what the system found, what the office decided and what field staff saw."],
+        ["அமைப்பு கண்டது, அலுவலகம் முடிவு செய்தது, களப் பணியாளர் பார்த்தது எல்லாம் அதில் இருக்கும்."],
+        None),
+    "colours": (
+        "The map key at the bottom left explains each colour: pink = not in the register, light blue = differs, grey = matches.",
+        "கீழ் இடது மூலையில் உள்ள வரைபடக் குறிப்பு நிறங்களை விளக்கும்: இளஞ்சிவப்பு = பதிவேட்டில் இல்லை, வெளிர் நீலம் = வேறுபடுகிறது, சாம்பல் = பொருந்துகிறது.",
+        ["A dashed outline means it is waiting for a person to check.", "Select a building and ask me “Why this colour?” for that one."],
+        ["கோடிட்ட விளிம்பு என்றால் ஒருவர் சரிபார்க்கக் காத்திருக்கிறது.", "ஒரு கட்டடத்தைத் தேர்ந்தெடுத்து “இது ஏன் இந்த நிறம்?” என்று என்னிடம் கேளுங்கள்."],
+        None),
+    "one_street": (
+        "Click a street on the map, or pick it under “By street” in “What stands out”: everything then shows that street only.",
+        "வரைபடத்தில் ஒரு தெருவைத் தட்டுங்கள்: எல்லா எண்களும் பட்டியலும் அந்தத் தெருவுக்கு மட்டும் மாறும்.",
+        ["The street’s name appears at the top with an × to show all streets again."],
+        ["தெருவின் பெயர் மேலே தெரியும்; × அழுத்தினால் எல்லாத் தெருக்களும் மீண்டும் வரும்."],
+        None),
+    "download_report": (
+        "Open “What stands out” on the map and press “Report”: PDF, Excel, GeoJSON or Shapefile.",
+        "வரைபடத்தில் சுருக்கப் பலகையைத் திறந்து அறிக்கைப் பொத்தானை அழுத்துங்கள்: PDF, Excel, GeoJSON அல்லது Shapefile.",
+        ["With a street selected, the button is “Street report”: the same files for that street only."],
+        ["ஒரு தெருவைத் தேர்ந்தெடுத்திருந்தால், அந்தத் தெருவுக்கு மட்டும் அறிக்கை கிடைக்கும்."],
+        None),
+    "switch_area": (
+        "Tap the area’s name at the top left of the map and pick another analysed area.",
+        "வரைபடத்தின் மேல் இடது மூலையில் பகுதியின் பெயரைத் தட்டி, ஆய்வு செய்த வேறு பகுதியைத் தேர்ந்தெடுங்கள்.",
+        [], [], None),
+    "theme": (
+        "The sun / moon button in the top bar switches between Night and Daylight.",
+        "மேல் பட்டையில் உள்ள சூரியன் / நிலா பொத்தான் இரவு, பகல் நிறங்களுக்கு இடையே மாற்றும்.",
+        [], [], None),
+    "find_property": (
+        "Open any timeline (“View timeline” on a building or a work order), then search a street, building or work order number there.",
+        "ஏதாவது ஒரு வரலாற்றைத் திறந்து (கட்டடம் அல்லது பணி ஆணையில்), அங்கே தெரு, கட்டடம் அல்லது பணி ஆணை எண்ணைத் தேடுங்கள்.",
+        ["On the phone: “Search a property” on the home screen."],
+        ["போனில்: முகப்பில் “சொத்தைத் தேடு”."],
+        None),
+    "field_photo": (
+        "At step 5, open the camera and take the photo at the place: only the app’s camera works, the time and place are saved with it.",
+        "படி 5-இல் கேமராவைத் திறந்து அந்த இடத்திலேயே படம் எடுங்கள்: செயலியின் கேமரா மட்டுமே; நேரமும் இடமும் சேமிக்கப்படும்.",
+        ["Not happy with it? Press Retake."], ["சரியில்லையா? மீண்டும் எடுங்கள்."], None),
+    "field_not_found": (
+        "At step 2, tap “Can’t find it” and say why in a few words: the office sees your answer.",
+        "படி 2-இல் “கிடைக்கவில்லை” என்று தட்டி, காரணத்தைச் சில வார்த்தைகளில் சொல்லுங்கள்: அலுவலகம் பார்க்கும்.",
+        [], [], None),
+    "field_offline": (
+        "Send it anyway: your answer waits on the phone and goes by itself when the signal is back.",
+        "எப்படியும் அனுப்புங்கள்: உங்கள் பதில் போனில் காத்திருந்து, சிக்னல் வந்ததும் தானாகச் செல்லும்.",
+        [], [], None),
+}
+
+
+def not_sure_try(ctx):
+    """D92: the one suggestion after "I'm not sure about that" (the role's and page's most likely how-to)"""
+    lang, role = ctx.lang, ctx.p.role
+    if role == "field":
+        return T(lang, "How do I submit?", "எப்படி அனுப்புவது?")
+    if ctx.page == "workorders":
+        return T(lang, "How do I assign an officer?", "அலுவலரை எப்படி ஒதுக்குவது?") if role == "zonal" else \
+            T(lang, "How do I create a work order?", "பணி ஆணையை எப்படி உருவாக்குவது?")
+    if ctx.page == "explore":
+        return T(lang, "How do I see the building names?", "கட்டடப் பெயர்களை எப்படிப் பார்ப்பது?")
+    return T(lang, "What does this page show?", "இந்தப் பக்கம் என்ன காட்டுகிறது?")
+
+
+def how_to(ctx, topic=None, **_):
+    """D92: a specific how-to answer (or "I'm not sure about that. Try: …")"""
+    lang = ctx.lang
+    h = HOWTO.get(topic or "")
+    if not h:
+        sug = not_sure_try(ctx)
+        return out({"type": "notice", "tone": "info",
+                    "text": T(lang, f"I’m not sure about that. Try: “{sug}”", f"அது எனக்குத் தெரியவில்லை. இதை முயலுங்கள்: “{sug}”")},
+                   {"answer": "not sure", "try": sug})
+    en, ta, en_steps, ta_steps, guide_topic = h
+    steps = ta_steps if lang == "ta" else en_steps
+    return out({"type": "howto", "topic": topic, "text": T(lang, en, ta), "steps": steps, "guide": guide_topic},
+               {"topic": topic, "answer": en, "steps": en_steps})
 
 
 # ------------------------------------------------------------------------------------------------ FIELD
@@ -1410,7 +1541,7 @@ def undo(request, p, u, action_id, lang):
 READ = {"find_places": find_places, "list_work_orders": list_work_orders, "zone_stats": zone_stats, "today_summary": today_summary,
         "notifications": notifications, "property_timeline": property_timeline, "explain_this": explain_this,
         "owner_answers": owner_answers, "analysis_requests": analysis_requests, "analysis_jobs": analysis_jobs,
-        "coverage_estimate": coverage_estimate, "guide": guide, "page_help": page_help, "next_job": next_job,
+        "coverage_estimate": coverage_estimate, "guide": guide, "page_help": page_help, "how_to": how_to, "next_job": next_job,
         "open_job": open_job, "explain_step": explain_step}
 ACT = {"create_work_orders": create_work_orders, "assign_officer": assign_officer, "send_to_zone": send_to_zone,
        "change_due_date": change_due_date, "prepare_owner_message": prepare_owner_message, "decide_request": decide_request,
@@ -1421,11 +1552,11 @@ ALL = {**READ, **ACT}
 # API route ("Head office sends a work order to a zone; …"), never as silence. Field staff get their own tools plus the
 # office actions they might ask for (refused the same way).
 _OFFICE_READ = ["find_places", "list_work_orders", "zone_stats", "today_summary", "notifications", "property_timeline", "explain_this",
-                "owner_answers", "analysis_requests", "analysis_jobs", "coverage_estimate", "guide", "page_help"]
+                "owner_answers", "analysis_requests", "analysis_jobs", "coverage_estimate", "guide", "page_help", "how_to"]
 ROLE_TOOLS = {
     "head": _OFFICE_READ + list(ACT),
     "zonal": _OFFICE_READ + list(ACT),
-    "field": ["next_job", "open_job", "explain_step", "list_work_orders", "notifications", "property_timeline", "guide", "page_help",
+    "field": ["next_job", "open_job", "explain_step", "list_work_orders", "notifications", "property_timeline", "guide", "page_help", "how_to",
               "mark_read", "create_work_orders", "assign_officer", "change_due_date"],
 }
 
@@ -1467,6 +1598,9 @@ SPECS = {
     "page_help": _spec("page_help", "ONLY for 'what does this page show' / 'what can I do here'. Never for a question asking for a "
                        "number or a list (how many, which, show, list): those need a data tool.",
                        {"page": {"type": "string", "enum": ["explore", "review", "workorders", "visits", "scorecard", "timeline", "requests", "settings", "audit", "trust", "hood", "jobs", "field"]}}),
+    "how_to": _spec("how_to", "A 'how do I / how to …' question about using the app (see building names, photos, overdue work, a "
+                    "street, a report, colours, history; field: photo, can't find the building, no signal). topic null = not sure.",
+                    {"topic": {"type": "string", "enum": sorted(HOWTO)}}),
     "next_job": _spec("next_job", "Field officer: the next job to visit, with a navigation link."),
     "open_job": _spec("open_job", "Field officer: OPEN a job's visit steps on screen — only when the user explicitly asks to open or start "
                       "a visit (by street, else the next job). For 'next job' use next_job.", {"street": S}),

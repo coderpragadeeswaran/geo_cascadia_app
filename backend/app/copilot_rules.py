@@ -79,6 +79,86 @@ DATA_Q = (r"\bhow (many|much)\b|^(which|what|whats|what's|show|list|count|find|w
 SMALL_TALK = r"^(hi|hii+|hello|hey|vanakkam|வணக்கம்|thanks|thank you|thank u|thx|ok|okay|good (morning|afternoon|evening)|நன்றி|சரி)\b[ !.?]*$"
 NUM_WORDS = {"one": 1, "two": 2, "three": 3, "four": 4, "five": 5, "six": 6, "seven": 7, "eight": 8, "nine": 9, "ten": 10}
 
+# D92: Tanglish — Tamil written in English letters ("Ward 29 la evlo kadai register la illa?", "adutha velai enna",
+# "overdue evlo irukku"). Each phrase becomes the English words the patterns (and the model) already know; the reply is
+# always in the selected language (English or Tamil), never in Tanglish. Longer phrases first.
+TANGLISH = [
+    (r"\b(register|pathivu|pathivettil|pathivedu)\s*(la|le|il)?\s*(illa|illai|ille|illatha|illadha|illaadha|illaatha|illaadhavai|illadhavai)\w*", "not in register"),
+    (r"\b(register|pathivu)\s*(kooda|oda)\s*(othu\s*pogala|porundhala|porunthala|match\s*aagala)\w*|\b(register|pathivu)\s*(la|le)?\s*vera\s*maari\w*", "differs from the register"),
+    (r"\b(register|pathivu)\s*(kooda|oda)\s*(porundhuthu|porundhudhu|othu\s*pogudhu|match\s*aagudhu)\w*", "matches the register"),
+    (r"\badutha\s*(velai|vela|job|veedu|idam|stop)\b", "next job"),
+    (r"\b(evlo|evvalavu|evalavu|ethana|ethanai|eththanai|yethana|evla)\b", "how many"),
+    (r"\b(enna|yenna|ennanu|ennaanu)\b", "what"),
+    (r"\b(eppadi|epdi|eppidi|yeppadi)\b", "how do i"),
+    (r"\b(enga|engey|engae)\b", "where"),
+    (r"\b(kaattu|kaatu|kaminga|kaatunga|kattunga)\b", "show"),
+    (r"\b(kadai|kadaigal|kadaikal|kadaingal|kadaiga)\b", "shops"),
+    (r"\b(veedu|veedugal|veedukal|veedunga)\b", "houses"),
+    (r"\b(kattidam|kattidangal|kattadam|kattadangal)\b", "buildings"),
+    (r"\b(theru\s*vilakku\w*|theruvilakku\w*|therivilakku\w*|vilakku\w*)", "streetlights"),
+    (r"\b(kambam|kambangal)\b", "poles"),
+    (r"\b(iruttu|irutta|irunda|irundha)\s*(idam|idangal|pagudhi|paguthi|pakuthi)?\b", "dark stretches"),
+    (r"\b(thamatham|thaamatham|thaamadham|thamadham)\w*(\s+(aana|aanadhu|aanathu|aagi)\w*)?|\blate\s*(aana|aanadhu|aanathu|aagi)\w*", "overdue"),
+    (r"\b(velai|vela|velaigal)\b", "work orders"),
+    (r"\b(mandalam|mandalathula|mandalathil)\b", "zone"),
+    (r"\bvadakku\b", "north"), (r"\b(therku|thekku)\b", "south"), (r"\b(kizhakku|kilakku)\b", "east"),
+    (r"\b(merku|maerku)\b", "west"), (r"\b(maththiya|mathiya)\b", "central"),
+    (r"\b(inniku|innaiku|indru|inaikku)\b", "today"), (r"\b(surukkam|churukkam|surukam)\b", "summary"),
+    (r"\b(ninaivoottu|ninaivootu|nyabagapaduthu)\w*|\bremind\s*pannu\w*", "remind officers about"),
+    (r"\btheru\b", "street"), (r"\b(peyar|peru|pear)\b", "names"), (r"\bpadam\b", "photo"),
+    (r"\b(varalaru|varalaaru)\b", "history"),
+    (r"\bward\s*(\d{1,3})\s*(la|le|il|ku)\b", r"in ward \1"),
+    (r"\b(irukku|irukka|iruku|irukkudhu|irukkuthu|irukkaa|irukkanga|irukkura|ulladhu|irukkum|irukkunu)\b", ""),
+    (r"\b(pannu|pannunga|pannanum|seyyanum|seiyanum|sollu|sollunga|paakanum|paakkanum|paaka|paakka|parkka|theriyanum|theriyum)\b", ""),
+    (r"\b(la|le|il|dhaan|than|thaan|da|pa|ma|nga|ah|aa|oda|ku|ellam|ellaam)\b", ""),
+]
+# words only Tanglish uses: one of them = the text is Tanglish, and the table above is applied
+TANGLISH_HINT = (r"\b(evlo|evvalavu|evalavu|ethana|ethanai|eththanai|yethana|evla|enna|yenna|eppadi|epdi|kaattu|kaatu|kaatunga|"
+                 r"kadai\w*|veedu\w*|kattidam\w*|kattadam\w*|vilakku\w*|theruvilakku\w*|kambam\w*|iruttu|irutta|thamatham\w*|"
+                 r"thaamatham\w*|thaamadham\w*|velai|vela|adutha|mandalam|irukku|irukka|iruku|illa|illai|pathivu|pathivettil|"
+                 r"inniku|indru|surukkam|ninaivoottu\w*|varalaru|pannu|pannunga|sollunga|enga)\b")
+
+
+def tanglish(text):
+    """D92: (True, the English reading) for Tamil written in English letters, else (False, text)"""
+    t = " ".join((text or "").lower().replace("’", "'").split())
+    if re.search(r"[஀-௿]", t) or not re.search(TANGLISH_HINT, t):
+        return False, text
+    out = t
+    for rx, en in TANGLISH:
+        out = re.sub(rx, en, out)
+    out = re.sub(r"\s+([?.!,])", r"\1", " ".join(out.split())).strip(" ?.!,")
+    # Tamil puts the question word last ("overdue how many", "in ward 29 how many shops not in register")
+    m = re.match(r"^(.*?)\s*\b(how many|how do i|what|where|show)\b\s*(.*)$", out)
+    if m and m.group(1):
+        out = " ".join(x for x in (m.group(2), m.group(3), m.group(1)) if x)
+    if re.match(r"^(how many|what|where|how do i)\b", out):
+        out += "?"
+    return True, out
+
+
+# D92: "how do I …" gets the answer for THAT task (a few short steps, or the walkthrough on the real screen); page help
+# only for "what does this page show"; nothing found = "I'm not sure about that. Try: …" with one suggestion.
+# (kind, topic, pattern, roles) — the first match wins, so the specific ones come first.
+HOWTO_WORDS = [
+    ("guide", "check_visit_photo", r"photo check|visit photo|flagged (visit|photo)", ("head", "zonal")),
+    ("howto", "field_not_found", r"can'?t find|cannot find|not (able to )?find|wrong building|கிடைக்கவில்லை", ("field",)),
+    ("howto", "field_offline", r"no (signal|network|internet|net)\b|offline|சிக்னல்", ("field",)),
+    ("howto", "field_photo", r"photo|picture|camera|படம்|புகைப்பட", ("field",)),
+    ("howto", "building_names", r"\bnames?\b|signs? ?boards?|shop signs?|பெயர்", ("head", "zonal")),
+    ("howto", "see_not_in_register", r"not in (the )?(property )?register|unregistered|not registered|பதிவேட்டில் இல்லா", ("head", "zonal")),
+    ("howto", "see_dark", r"dark|streetlight gaps?|no streetlights?|இருண்ட", ("head", "zonal")),
+    ("howto", "see_overdue", r"overdue|late (work|orders?|jobs?)|தாமத", ("head", "zonal")),
+    ("howto", "see_history", r"history|timeline|what happened|வரலாறு", ("head", "zonal")),
+    ("howto", "colours", r"colou?rs?|legend|map key|நிற", ("head", "zonal")),
+    ("howto", "building_photo", r"photo|picture|image|street ?view|evidence|புகைப்பட|படம்", ("head", "zonal")),
+    ("howto", "one_street", r"(1|one|a|single|particular|each|only|just) street|by street|street ?wise|filter|ஒரு தெரு", ("head", "zonal")),
+    ("howto", "download_report", r"report|download|pdf|excel|export|அறிக்கை", ("head", "zonal")),
+    ("howto", "switch_area", r"(switch|change|another|other|different|next) (area|ward)|பகுதியை மாற்ற", ("head", "zonal")),
+    ("howto", "theme", r"dark mode|light mode|daylight|night mode|theme|brightness|வெளிச்ச", ("head", "zonal")),
+    ("howto", "find_property", r"(find|search|look up) (a |the |any )?(property|building|work order|street)|wo-", ("head", "zonal")),
+]
+
 
 def norm(text):
     t = " ".join((text or "").lower().replace("’", "'").split())
@@ -108,6 +188,19 @@ def is_refinement(text, state):
             and bool(_street(t) or _ward(t)))
 
 
+def how_to_pick(t, role):
+    """D92: the tool for a how-to question: a specific answer, a walkthrough, or "not sure" (topic None)"""
+    for kind, topic, rx, roles in HOWTO_WORDS:
+        if role in roles and re.search(rx, t):
+            return ("guide" if kind == "guide" else "how_to", {"topic": topic})
+    for topic, rx in GUIDE_WORDS:
+        if re.search(rx, t):
+            if topic == "analyse_street" and role == "zonal":
+                topic = "request_analysis"
+            return ("guide", {"topic": topic})
+    return ("how_to", {"topic": None})
+
+
 def parse(text, role, state=None, page=None):
     t = norm(text)
     last = (state or {}).get("last_result") or {}
@@ -115,12 +208,7 @@ def parse(text, role, state=None, page=None):
     if re.search(PAGE_HELP, t):
         return [("page_help", {})]
     if re.search(HOW_TO, t) and not re.search(r"\bhow (many|much)\b|எத்தனை", t):
-        for topic, rx in GUIDE_WORDS:
-            if re.search(rx, t):
-                if topic == "analyse_street" and role == "zonal":
-                    topic = "request_analysis"
-                return [("guide", {"topic": topic})]
-        return [("guide", {"topic": "submit_visit"})] if role == "field" else [("page_help", {})]
+        return [how_to_pick(t, role)]
     # FIELD ----------------------------------------------------------------------------------------------------
     if role == "field":
         m = re.search(r"step\s*(\d)|படி\s*(\d)", t)
@@ -149,9 +237,11 @@ def parse(text, role, state=None, page=None):
             and last.get("type") == "places":
         days = re.search(r"(\d+)\s*days?", t)
         return [("create_work_orders", {"zone": _zone(t), "due_in_days": int(days.group(1)) if days else None})]
-    m = re.search(r"(?:move|push|extend|change)\b.*\b(?:due|deadline)\b.*?(?:by )?(\d+)\s*days?|(\d+)\s*more days|due (?:date )?(?:to )?(\d{4}-\d{2}-\d{2})", t)
+    m = re.search(r"(?:move|push|extend|change)\b.*\b(?:due|deadline)\b.*?(?:by )?(\d+)\s*days?|(\d+)\s*more days|due (?:date )?(?:to )?(\d{4}-\d{2}-\d{2})"
+                  r"|கடைசி நாள.*?(\d+)\s*நாள்", t)                  # D92: Tamil "move the due date by N days"
     if m:
-        return [("change_due_date", {"days": int(m.group(1) or m.group(2)) if (m.group(1) or m.group(2)) else None, "date": m.group(3),
+        nd = m.group(1) or m.group(2) or m.group(4)
+        return [("change_due_date", {"days": int(nd) if nd else None, "date": m.group(3),
                                      "which": "them" if re.search(r"\bthem\b|these|those", t) and last.get("type") == "orders" else "this",
                                      "order": _order(t)})]
     if re.search(r"owner (link|message)|ask the owner|message (to )?the owner|உரிமையாளரிடம் கேள்", t):
@@ -167,6 +257,8 @@ def parse(text, role, state=None, page=None):
             # "assign … to Ravi" is a person: only the zonal office does that (assign_officer says so plainly)
             return [("assign_officer" if re.match(r"(assign|give)\b", t) else "send_to_zone",
                      {"officer": who, "order": _order(t)} if re.match(r"(assign|give)\b", t) else {"zone": who, "order": _order(t)})]
+    if re.search(r"கோரிக்கை", t) and re.search(r"காத்திரு|எனக்காக|காட்டு|எத்தனை", t):        # D92: Tamil "requests waiting for me"
+        return [("analysis_requests", {"status": "requested" if re.search(r"காத்திரு", t) else None})]
     if re.search(r"request (an )?analys|analy[sz]e (this|ward|street)|ஆய்வுக் கோரிக்கை", t) and not re.search(r"cost|estimate", t):
         return [("request_analysis", {"wards": _wards(t)})]
     # READ ----------------------------------------------------------------------------------------------------
@@ -174,18 +266,20 @@ def parse(text, role, state=None, page=None):
         return [("coverage_estimate", {"wards": _wards(t)})]
     if re.search(r"why\b.*\b(this|it|red|flagged|colou?r)|why is|ஏன்", t):
         return [("explain_this", {"order": _order(t)})]
-    if re.search(r"timeline|history|what happened|வரலாறு", t):
+    if re.search(r"timeline|history|what happened|வரலா", t):
         return [("property_timeline", {"order": _order(t)})]
-    if re.search(r"(most|which|worst|best|அதிக).*(zone|மண்டல)|zone (score|ranking)|scorecard|zones doing", t) and not re.search(r"in my zone|என் மண்டல", t):
-        return [("zone_stats", {"sort": "on_time" if re.search(r"best|on time", t) else "overdue"})]
+    if re.search(r"(most|which|worst|best|அதிக|எந்த).*(zone|மண்டல)|மண்டல.*(அதிக|நேரத்தில்)|zone (score|ranking)|scorecard|zones doing", t) \
+            and not re.search(r"in my zone|என் மண்டல", t):
+        return [("zone_stats", {"sort": "on_time" if re.search(r"best|on time|நேரத்தில்", t) else "overdue"})]
     if re.search(r"overdue|late|past due|escalat|தாமத|காலம் கடந்த", t):
         return [("list_work_orders", {"overdue": True, "escalated": bool(re.search(r"escalat", t)), "zone": _zone(t) if role == "head" else None,
                                       "officer": _officer(t)})]
     if re.search(r"owner|உரிமையாளர்", t):
         d = re.search(r"(\d+)\s*days?", t)
         return [("owner_answers", {"days": int(d.group(1)) if d else 7})]
-    if re.search(r"today'?s? (summary|briefing|update|report)|^today$|\bsummary\b|briefing|what changed|since (my|the) last|my day|morning (update|report)|இன்றைய சுருக்கம்|சுருக்கம்", t):
-        return [("today_summary", {})]
+    if re.search(r"today'?s? (summary|briefing|update|report)|^today$|\bsummary\b|briefing|what changed|since (my|the) last|my day|morning (update|report)|இன்றைய சுருக்கம்|சுருக்கம்"
+                 r"|next (job|work)|what (should|do) i do|அடுத்த வேலை", t):
+        return [("today_summary", {})]                  # D92: an office's "next job" ("adutha velai enna") = what needs it today
     if re.search(r"notification|unread|bell|அறிவிப்பு", t):
         return [("notifications", {})]
     if re.search(r"request", t):

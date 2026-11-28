@@ -51,6 +51,8 @@ ACTIONS = {
     ("GET", "/ogc/collections/{cid}/items/{fid}"): ("gis.read", None, None),
     ("GET", "/ogc/geopackage"): ("gis.download", None, None),
     ("POST", "/gis/keys"): ("gis.key_create", "gis_key", None), ("DELETE", "/gis/keys/{kid}"): ("gis.key_revoke", "gis_key", "kid"),           # D75: logged only as "demo.photo_cap", once per session
+    ("DELETE", "/copilot/chats/{chat_id}"): ("copilot.chat_delete", None, None),   # D92: no message content
+    ("DELETE", "/copilot/chats"): ("copilot.chat_delete", None, None),
     ("POST", "/audit/open"): ("object.open", None, None),            # object from the body (the handler notes it)
     ("PATCH", "/review/{item_id}"): ("review.decide", "review_item", "item_id"),
     ("POST", "/review/{item_id}/undo"): ("review.undo", "review_item", "item_id"),
@@ -129,6 +131,7 @@ VERB = {
     "settings.user_change": "changed the user", "settings.street_name": "changed a street's display name",
     "audit.export": "exported the audit log (CSV)", "audit.verify": "checked the audit log's integrity",
     "audit.mark_test": "marked audit rows as test",
+    "copilot.chat_delete": "deleted assistant chat history",
     "system.note": "noted",
     "workorder.create": "created work order", "workorder.bulk_create": "created work orders in bulk",
     "workorder.visit": "recorded the field visit for", "workorder.due": "changed the due date of",
@@ -173,6 +176,7 @@ ACTION_LABEL = {
     "setup.staff": "Setup: staff added",
     "setup.zone_add": "Setup: zone added",
     "settings.lang": "Settings: language",
+    "copilot.chat_delete": "Ask: chat history deleted",
     "workorder.remind": "Work order: reminder",
     "auth.login": "Sign-in", "auth.logout": "Sign-out", "auth.session_expired": "Session expired",
     "object.open": "Opened an object", "review.decide": "Review decision", "review.undo": "Review undo",

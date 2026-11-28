@@ -10,10 +10,10 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { useMe } from '@/api/auth'
 import { ApiError } from '@/api/client'
 import { tlParse, tlSection, useScorecard, useTimeline, useTimelineSearch, type ZoneCard } from '@/api/deadlines'
-import { useAreas, useBuildings } from '@/api/queries'
+import { useAreaGeo, useAreas, useAssets, useBuildings } from '@/api/queries'
 import { decideRequest, useRequests, type AnalysisRequest } from '@/api/requests'
 import { useOwnerAnswers } from '@/api/setup'
-import type { Building } from '@/api/types'
+import type { Building, GapProps } from '@/api/types'
 import { useVisitChecks, useWoForObject, useWoList, whenText, type WorkOrder } from '@/api/workorders'
 import { DueChip, Num, REDUCED, Skel, Sparkline } from '@/components/DueChip'
 import { GeoMini, type MiniPoint } from '@/components/GeoMini'
@@ -21,7 +21,7 @@ import { TimelineView } from '@/components/TimelineView'
 import { plainFinding, useLabel } from '@/lib/labels'
 import { cn } from '@/lib/utils'
 import { VisitCheckDetail } from '@/pages/VisitChecks'
-import { useUi, type Page } from '@/store/ui'
+import { useUi, type AskList, type Page } from '@/store/ui'
 import { BottomSheet, Empty, PickOfficer, Retry } from './PhoneApp'
 
 export default function PhoneViews({ page, section }: { page: Page; section: string | null }) {
@@ -234,7 +234,7 @@ function AssignWork() {
   const rows = list.data?.rows ?? []
   return (
     <>
-      <p className="t-small ink2">{filters ? preset?.label ?? 'Work orders' : 'Work waiting for a field officer. Tap one, then pick who goes.'}</p>
+      <p className="t-small ink2">{filters ? (preset?.label ?? 'Work orders').replace(/^Ask: /, 'From Ask: ') : 'Work waiting for a field officer. Tap one, then pick who goes.'}</p>
       {list.isPending ? <div className="mt-3 space-y-2">{[0, 1, 2].map((i) => <Skel key={i} className="h-[84px]" />)}</div>
         : list.isError ? <Retry text="Couldn’t load the work orders." retry={() => list.refetch()} />
           : !rows.length ? <div className="mt-3"><Empty Icon={CheckCircle2} title="Everything is assigned" text="New work from Head office appears here." /></div> : (
@@ -267,7 +267,7 @@ function OrdersList() {
   const list = useWoList({ ...(p?.filters ?? { overdue: true }), page_size: 100 })
   return (
     <>
-      <p className="t-small ink2">{p?.label ?? 'Overdue work'}</p>
+      <p className="t-small ink2">{(p?.label ?? 'Overdue work').replace(/^Ask: /, 'From Ask: ')}</p>
       {list.isPending ? <div className="mt-3 space-y-2"><Skel className="h-20" /><Skel className="h-20" /></div>
         : list.isError ? <Retry text="Couldn’t load the work orders." retry={() => list.refetch()} />
           : !list.data.rows.length ? <div className="mt-3"><Empty Icon={CheckCircle2} title="Nothing here" text="No work orders in this list right now." /></div>
@@ -348,6 +348,75 @@ type Chip = 'no_record' | 'discrepancy'
 const TONE: Record<Chip, string> = { no_record: 'var(--ns-no-record)', discrepancy: 'var(--ns-discrepancy)' }
 
 function MapList() {
+  // D92: "Open list" from the assistant: exactly its answer (e.g. its 6 shops), highlighted on the mini map
+  const ask = useUi((s) => s.filter.ask)
+  return ask ? <AskMapList ask={ask} /> : <FindingsList />
+}
+
+function AskMapList({ ask }: { ask: AskList }) {
+  const area = useUi((s) => s.area)
+  const b = useBuildings(area)
+  const a = useAssets(area)
+  const g = useAreaGeo(ask.gaps.length ? area : null)
+  const label = useLabel
+  const [sel, setSel] = useState<Building | null>(null)
+  const bs = useMemo(() => { const ids = new Set(ask.buildings); return (b.data ?? []).filter((x) => ids.has(x.id)) }, [b.data, ask.buildings])
+  const as = useMemo(() => { const ids = new Set(ask.assets); return (a.data ?? []).filter((x) => ids.has(x.id)) }, [a.data, ask.assets])
+  const gs = useMemo(() => { const ids = new Set(ask.gaps); return (g.data?.features ?? []).filter((f) => f.properties.kind === 'streetlight_gap' && ids.has(String(f.properties.id)))
+    .map((f) => ({ p: f.properties as GapProps, c: (f.geometry as GeoJSON.LineString).coordinates })).sort((x, y) => y.p.length_m - x.p.length_m) }, [g.data, ask.gaps])
+  const pts: MiniPoint[] = [
+    ...bs.slice(0, 300).map((x) => ({ lat: x.lat, lon: x.lon, tone: (x.id === sel?.id ? 'sodium' : x.match_status === 'no_record' ? 'no_record' : x.match_status === 'discrepancy' ? 'discrepancy' : 'matched') as MiniPoint['tone'], shape: 'dot' as const })),
+    ...as.slice(0, 300).map((x) => ({ lat: x.lat, lon: x.lon, tone: (x.type === 'pole' ? 'pole' : 'sodium') as MiniPoint['tone'], shape: 'dot' as const })),
+    ...gs.map(({ c }) => { const m = c[Math.floor(c.length / 2)] ?? [0, 0]; return { lat: m[1], lon: m[0], tone: 'sodium' as const, shape: 'dot' as const } }),
+  ]
+  const n = bs.length + as.length + gs.length
+  const loading = b.isPending || a.isPending || (ask.gaps.length > 0 && g.isPending)
+  const clear = () => useUi.getState().setFilter({ ask: null }, { kpi: null })
+  useEffect(() => () => { if (useUi.getState().filter.ask) useUi.getState().setFilter({ ask: null }, { kpi: null }) }, [])   // leaving: the plain list next time
+  return (
+    <>
+      <div className="gc-rise flex items-center gap-2 rounded-[var(--ns-r-control)] px-3 py-2" style={{ background: 'var(--ns-sodium-soft)' }} role="status" data-phone-ask-list>
+        <span className="t-small min-w-0 flex-1">From Ask: <b className="font-[600]">{ask.label}</b> · <span className="t-data">{n}</span></span>
+        <button className="btn h-9 shrink-0" onClick={clear}><X className="size-4" /> Show all</button>
+      </div>
+      <div className="sheet mt-3 overflow-hidden" data-phone-map-preview>
+        {loading ? <Skel className="h-[180px]" /> : <GeoMini area={area} points={pts} height={180} label={`${ask.label}: ${n}`} legend={false} fit="items" />}
+      </div>
+      {loading ? <div className="mt-3 space-y-2">{[0, 1, 2].map((i) => <Skel key={i} className="h-16" />)}</div>
+        : !n ? <div className="mt-3"><Empty Icon={MapPin} title="Nothing in this list" text="These places are not in this area any more." /></div> : (
+          <ul className="mt-3 space-y-2" data-phone-findings>
+            {bs.slice(0, 300).map((x) => (
+              <li key={x.id}>
+                <button className="sheet gc-press flex min-h-[64px] w-full items-center gap-3 px-4 py-3 text-left" onClick={() => setSel(x)} data-phone-finding={x.id}>
+                  <span className="size-3 shrink-0 rounded-full" style={{ background: x.match_status === 'no_record' ? TONE.no_record : x.match_status === 'discrepancy' ? TONE.discrepancy : 'var(--ns-matched)' }} />
+                  <span className="min-w-0 flex-1"><span className="block text-[16px] font-[580] leading-snug">{x.attributes?.name?.value ?? (x.attributes?.use?.value ? label(x.attributes.use.value) : 'Building')}</span>
+                    <span className="t-small ink3 block leading-snug">{x.street ?? '—'}{x.attributes?.floors?.value ? ` · ${x.attributes.floors.value} floors` : ''}</span></span>
+                  <ChevronRight className="size-5 shrink-0 ink3" />
+                </button>
+              </li>
+            ))}
+            {as.slice(0, 300).map((x) => (
+              <li key={x.id} className="sheet flex min-h-[64px] items-center gap-3 px-4 py-3" data-phone-finding={x.id}>
+                <span className="size-3 shrink-0 rounded-full" style={{ background: x.type === 'pole' ? 'var(--ns-ink3)' : 'var(--ns-sodium)' }} />
+                <span className="min-w-0 flex-1"><span className="block text-[16px] font-[580] leading-snug">{x.type === 'pole' ? 'Pole, no lamp seen' : 'Streetlight'}</span>
+                  <span className="t-small ink3 block leading-snug">{x.street ?? '—'}</span></span>
+              </li>
+            ))}
+            {gs.map(({ p }) => (
+              <li key={p.id} className="sheet flex min-h-[64px] items-center gap-3 px-4 py-3" data-phone-finding={p.id}>
+                <span className="size-3 shrink-0 rounded-full" style={{ background: 'var(--ns-sodium)' }} />
+                <span className="min-w-0 flex-1"><span className="block text-[16px] font-[580] leading-snug">{Math.round(p.length_m)} m without a streetlight</span>
+                  <span className="t-small ink3 block leading-snug">{p.street ?? '—'}</span></span>
+              </li>
+            ))}
+          </ul>
+        )}
+      <FindingSheet b={sel} area={area} onClose={() => setSel(null)} />
+    </>
+  )
+}
+
+function FindingsList() {
   const areas = useAreas()
   const area = useUi((s) => s.area)
   const b = useBuildings(area)

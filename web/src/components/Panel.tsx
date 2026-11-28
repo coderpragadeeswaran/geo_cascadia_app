@@ -148,11 +148,11 @@ function KpiPanel() {
   const selectStreet = useUi((s) => s.selectStreet)
   if (!records) return <Loading />
   const k = kpis(records, filter.street)
-  const title = kpi ? kpiSentence(kpi, k) : 'Filtered findings'
+  const title = kpi ? kpiSentence(kpi, k) : filter.ask ? filter.ask.label : 'Filtered findings'
   const sub = filter.street ? <>on <b className="text-ink">{filter.street}</b> · <button className="link" onClick={() => selectStreet(null)}>all streets</button></> : undefined
 
   if (filter.gaps) {
-    const rows = gaps.map((g) => g.props as GapProps).filter((g) => !filter.street || g.street === filter.street)
+    const rows = gaps.map((g) => g.props as GapProps).filter((g) => (!filter.street || g.street === filter.street) && (!filter.ask || filter.ask.gaps.includes(g.id)))
     return (<><PanelHead eyebrow="Possible dark stretches" title={title} sub={sub} />
       <div className="px-5 pb-2"><BulkButton area={area} label={title} items={rows.map((g) => ({ object_type: 'dark_stretch' as const, object_id: g.id }))} /></div>
       <div className="min-h-0 flex-1 overflow-y-auto pb-4"><GapList rows={rows} /></div></>)
@@ -179,7 +179,7 @@ function KpiPanel() {
     : subject === 'assets' ? A.filter((a) => a.register?.status === 'unrecorded_asset').map((a) => ({ object_type: 'asset' as const, object_id: a.id })) : []
   return (
     <>
-      <PanelHead eyebrow={filter.review ? 'Review queue' : 'Finding'} title={title} sub={sub} />
+      <PanelHead eyebrow={filter.review ? 'Review queue' : filter.ask ? 'From Ask' : 'Finding'} title={title} sub={sub} />
       {filter.review && (
         <div className="px-5 pb-3">
           <button className="btn btn-sodium" disabled={offline || !reviewIds.length} onClick={() => sendToReview({ area: area!, ids: reviewIds, label: title })}>

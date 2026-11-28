@@ -2890,3 +2890,46 @@ different tool (the card is then right for a different question). Actions were c
 answer is read aloud only where the device has a Tamil voice. The nudge strip truncates a long line (full text on hover).
 The Today card counts "since your last visit" (0 requests) while Requests shows all waiting (1) — two definitions, both
 answered as the page shows them.
+
+
+---
+
+## D92 — 28 Nov 2026 · The assistant fixed (branch gislink)
+
+**What.** Nine fixes to "Ask GEO-CASCADIA": (A) "Open list" and the expand arrow work on every card, opening the real page
+with the same filter and the answer highlighted; (B) voice input listens through pauses until tapped again (60 s at most)
+and never sends; (C) the speaker reads the whole answer, on every answer, and says when there is no Tamil voice; (D)
+how-to questions get a specific answer; (E) chips only on the start screen; (F) tooltips on every icon in the panel's
+language; (G) delete one / all chats, audited without content; (H) Tanglish understood, answers in the chosen language;
+(I) question bank 78 questions.
+
+**Why.** Owner's check of D91: "Open list" did nothing on the phone and opened the wrong list on the laptop; the mic sent
+half a sentence after a 1 s pause; the speaker read only the first sentence; "How to see the building names" got the
+generic page help; chips kept coming back under every answer; Tanglish questions were not understood.
+
+**How.** `copilot/store.ts` `openList` (`exact` key number from `copilot_tools._list_preset`, else `Filter.ask` ids;
+`derive.matchBuilding` / `matchAsset` / `focusOf`; `Panel.tsx` "From Ask"; `PhoneViews` `AskMapList`). `voice.ts`
+`listen` (restart on end, 60 s timer, Android one phrase per session) and `speak` (`chunks`, `pickVoice`, `no-voice`);
+`Copilot.tsx` `sayText` / `cardWords`. `copilot_rules.tanglish` / `TANGLISH`, `HOWTO_WORDS` / `how_to_pick`;
+`copilot_tools.how_to` / `HOWTO` / `not_sure_try`; `copilot.py` `AskIn.lang`, gloss to rules and model, how-to fixed
+intent, `next: []`, `chat_delete` / `chats_delete_all`; `auth.POLICY`; `audit` `copilot.chat_delete`. Tamil: `HELP_TA`,
+nudge `ask_ta`, four Tamil chip patterns that were missed (on-time zone, requests waiting, history, due date + N days).
+
+**Files.** backend: `copilot.py`, `copilot_rules.py`, `copilot_tools.py`, `auth.py`, `audit.py`, migration
+`035_tidy_d92_test_chats.sql`; web: `components/copilot/{Copilot,Cards,store,voice}.tsx|ts`, `api/copilot.ts`,
+`lib/copilotStrings.ts`, `lib/derive.ts`, `store/ui.ts`, `components/Panel.tsx`, `components/phone/PhoneViews.tsx`,
+`scripts/copilot-d92.ts` (click-through); `tools/copilot_qbank.py`.
+
+**Numbers.** Question bank (28 Nov, built-in answers — Nova keys expired): **78 / 78** (54 old + T01–T11 Tanglish + W01–W13
+how-to); first run 77 / 78 (W05 "only one street": number words become digits, pattern fixed). Click-through
+`copilot-d92.ts`: all checks passed — 6 shops → list of 6 (laptop and phone), 373 → the key-number list, 14 overdue →
+Orders "From Ask", voice "shops not in" + pause + "register on Sakthi Main Road" in the box and nothing sent, read aloud
+"6 shops not in the register … 6 shops. MACAOECATMA, 2nd Cross Road …", Tamil mode with no English in the panel,
+"Ward 29 la evlo kadai register la illa?" → "Ward 29, Coimbatore: கடைகள் பதிவேட்டில் இல்லை — 6.", delete one / all
+chats + audit rows "Ask: chat history deleted" (chats 1 / 7). Screenshots `docs/screenshots/copilot_d92/`.
+
+**Limits.** Nova not re-measured (keys expired): its half of the bank must be run with fresh Builder keys. Speech is
+the browser's: real recognition quality and Tamil voices depend on the device (checked here with fakes; continuous mode
+untested on a real Android phone). Tanglish is a word table: unusual spellings fall back to "I can only help …". How-to
+covers 15 topics; others get "not sure". The test database still drops its first connection after a quiet spell
+(one "server error", then fine) — not changed here.

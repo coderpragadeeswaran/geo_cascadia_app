@@ -693,6 +693,9 @@ POLICY = {
     ("POST", "/copilot/undo"): Rule(HZF, why="The assistant is for signed-in staff."),
     ("GET", "/copilot/chats"): Rule(HZF, why="The assistant is for signed-in staff."),
     ("GET", "/copilot/chats/{chat_id}"): Rule(HZF, why="The assistant is for signed-in staff."),
+    # D92: delete one / all of the person's OWN conversations (the handler only touches rows with their user id)
+    ("DELETE", "/copilot/chats/{chat_id}"): Rule(HZF, why="The assistant is for signed-in staff."),
+    ("DELETE", "/copilot/chats"): Rule(HZF, why="The assistant is for signed-in staff."),
     ("GET", "/copilot/nudge"): Rule(HZF, why="The assistant is for signed-in staff."),
     ("POST", "/copilot/nudge/dismiss"): Rule(HZF, why="The assistant is for signed-in staff."),
     ("GET", "/copilot/status"): Rule(HZF, why="The assistant is for signed-in staff."),
@@ -770,7 +773,8 @@ DEMO_READS = {("POST", "/auth/logout"), ("POST", "/query"), ("POST", "/audit/ope
               # D90: the assistant keeps a demo conversation in memory only; its actions go through the routes above,
               # which refuse every change of a demo session ("Read only — changes are not saved.")
               ("POST", "/copilot/ask"), ("POST", "/copilot/confirm"), ("POST", "/copilot/cancel"), ("POST", "/copilot/undo"),
-              ("POST", "/copilot/nudge/dismiss"), ("POST", "/workorders/remind")}
+              ("POST", "/copilot/nudge/dismiss"), ("POST", "/workorders/remind"),
+              ("DELETE", "/copilot/chats/{chat_id}"), ("DELETE", "/copilot/chats")}     # D92: a demo's chats are in memory
 
 
 def demo_refuse(p):

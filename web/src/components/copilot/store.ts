@@ -4,10 +4,12 @@
 import type { QueryClient } from '@tanstack/react-query'
 import { create } from 'zustand'
 import { ApiError } from '@/api/client'
-import { askCopilot, cancelAction, confirmAction, getChat, undoAction, type AskContext, type ClientStep, type Msg, type PlaceItem } from '@/api/copilot'
+import { askCopilot, cancelAction, confirmAction, getChat, undoAction, type AskContext, type ClientStep, type ListLink, type Msg } from '@/api/copilot'
+import { KPI_DEFS, kpiFilter } from '@/lib/derive'
 import type { Lang } from '@/lib/i18n'
+import { isPhone } from '@/lib/usePhone'
 import { useAnalyse } from '@/map/analyse'
-import { useUi, type Page } from '@/store/ui'
+import { EMPTY_FILTER, useUi, type Filter, type Page } from '@/store/ui'
 
 export const COPILOT_W = 400
 const CHAT_KEY = 'gc.copilot.chat'
@@ -23,6 +25,11 @@ interface CopilotState {
   busy: boolean
   /** set when the list of earlier chats is open */
   history: boolean
+  /** D92: the language chosen in the panel (EN / தமிழ்), null = the default (field staff: their app language; offices: English) */
+  chosen: Lang | null
+  /** the language in use (chosen, else the default): the panel, the chips, the answers, the mic and the voice follow it */
+  lang: Lang
+  setChosen: (l: Lang) => void
   setOpen: (o: boolean) => void
   toggle: () => void
   send: (text: string) => Promise<void>
@@ -36,6 +43,8 @@ interface CopilotState {
 }
 
 let inflight: AbortController | null = null
+const LANG_KEY = 'gc.copilot.lang'
+const readChosen = (): Lang | null => { try { const v = localStorage.getItem(LANG_KEY); return v === 'ta' || v === 'en' ? v : null } catch { return null } }
 const remember = (id: number | null) => { try { if (id == null) sessionStorage.removeItem(CHAT_KEY); else sessionStorage.setItem(CHAT_KEY, String(id)) } catch { /* private mode */ } }
 
 export function askContext(): AskContext {
@@ -59,7 +68,8 @@ const errText = (e: unknown, lang: Lang) => {
 }
 
 export const useCopilot = create<CopilotState>((set, get) => ({
-  open: false, chatId: null, msgs: [], busy: false, history: false,
+  open: false, chatId: null, msgs: [], busy: false, history: false, chosen: readChosen(), lang: readChosen() ?? 'en',
+  setChosen: (l) => { try { localStorage.setItem(LANG_KEY, l) } catch { /* private mode */ } set({ chosen: l, lang: l }) },
   setOpen: (open) => set({ open, history: false }),
   toggle: () => set((s) => ({ open: !s.open, history: false })),
   setHistory: (history) => set({ history }),
@@ -80,7 +90,7 @@ export const useCopilot = create<CopilotState>((set, get) => ({
   send: async (raw) => {
     const text = raw.trim()
     if (!text || get().busy) return
-    const lang: Lang = /[஀-௿]/.test(text) ? 'ta' : 'en'
+    const lang: Lang = get().lang                                       // D92: the chosen language, whatever the script
     const mine: Msg = { id: `u${Date.now()}`, role: 'user', lang, text }
     set((s) => ({ msgs: [...s.msgs.filter((m) => !m.failed), mine], busy: true }))
     inflight?.abort()
@@ -88,7 +98,7 @@ export const useCopilot = create<CopilotState>((set, get) => ({
     inflight = ac
     const timer = setTimeout(() => ac.abort(), TIMEOUT_MS)
     try {
-      const r = await askCopilot({ chat_id: get().chatId, text, context: askContext() }, ac.signal)
+      const r = await askCopilot({ chat_id: get().chatId, text, context: askContext(), lang }, ac.signal)
       remember(r.chat_id)
       set((s) => ({ chatId: r.chat_id, msgs: [...s.msgs, { ...r.message, fresh: true }], busy: false }))
       pending.push(...(r.message.client ?? []))
@@ -184,17 +194,25 @@ export function showOnMap(items: { kind: string; area?: string; id?: string; obj
   if (typeof window !== 'undefined' && window.innerWidth < 900) useCopilot.getState().setOpen(false)
 }
 
-/** "Open list": the real page, filtered (the map's own key-number list, or Orders with its filters) */
-export function openList(link: { page: string; area?: string; filter?: Record<string, unknown>; street?: string | null; filters?: Record<string, unknown>; label?: string; section?: string },
-  items?: PlaceItem[]) {
+/** "Open list" (and "Show all N"): the real page with the SAME filter as the answer, its items highlighted.
+ *  D92: the map: when the answer is exactly a key number (+ its street) that key number's own list opens; otherwise
+ *  the list holds exactly the answer's objects (`all`: e.g. its 6 shops, never all 22 not in the register, never the
+ *  map's previous filter). On a phone the Map list opens with them. Orders: Orders with the answer's filters. */
+export function openList(link: ListLink, all?: { kind: string; area?: string; id?: string; object_id?: string }[]) {
   const ui = useUi.getState()
   useCopilot.getState().setOpen(false)
   if (link.page === 'explore') {
-    if (link.area && ui.area !== link.area) ui.setArea(link.area)
-    if (ui.page !== 'explore') ui.go('explore')
-    const streets = new Set((items ?? []).map((i) => i.street).filter(Boolean))
-    const street = link.street && streets.size === 1 ? [...streets][0]! : null
-    setTimeout(() => useUi.getState().setFilter({ ...(link.filter ?? {}), street } as never, { kpi: null, frame: true }), ui.area !== link.area ? 900 : 0)
+    const switching = !!link.area && ui.area !== link.area
+    if (switching) ui.setArea(link.area!)
+    const phone = isPhone()
+    const kpi = !phone && link.exact && link.kpi ? KPI_DEFS.find((d) => d.key === link.kpi) : undefined
+    const ids = (k: string) => (all ?? []).filter((i) => i.kind === k && (!link.area || !i.area || i.area === link.area)).map((i) => String(i.id ?? i.object_id))
+    const f: Filter = kpi ? kpiFilter(kpi, link.street ?? null)
+      : { ...EMPTY_FILTER, ...((link.filter ?? {}) as Partial<Filter>), street: null,
+          ask: { label: link.label ?? '', buildings: ids('building'), assets: ids('asset'), gaps: ids('dark_stretch') } }
+    if (phone) ui.go('explore', 'list')
+    else if (ui.page !== 'explore') ui.go('explore')
+    setTimeout(() => useUi.getState().setFilter(f, { kpi: kpi ? kpi.key : null, frame: true }), switching ? 900 : 0)
     return
   }
   if (link.page === 'workorders' && link.filters && Object.keys(link.filters).length) {

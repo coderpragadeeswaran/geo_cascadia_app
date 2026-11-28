@@ -36,15 +36,18 @@ export interface Filter {
   review: boolean
   /** the streetlight-gap list (dark stretches) */
   gaps: boolean
+  /** D92: "Open list" from the assistant: exactly the answer's objects (e.g. its 6 shops, not all 22 not in the register) */
+  ask: AskList | null
 }
+export interface AskList { label: string; buildings: string[]; assets: string[]; gaps: string[] }
 export const EMPTY_FILTER: Filter = {
   subject: 'buildings', street: null, match: null, use: null, nameQ: null, google: false, assetType: null, triangulated: false,
-  review: false, gaps: false,
+  review: false, gaps: false, ask: null,
 }
 export const filterActive = (f: Filter) =>
-  f.subject !== 'buildings' || !!(f.street || f.match || f.use || f.nameQ || f.google || f.assetType || f.triangulated || f.review || f.gaps)
+  f.subject !== 'buildings' || !!(f.street || f.match || f.use || f.nameQ || f.google || f.assetType || f.triangulated || f.review || f.gaps || f.ask)
 /** an attribute filter (not the street, not the record type shown in the table) */
-export const attrActive = (f: Filter) => !!(f.match || f.use || f.nameQ || f.google || f.assetType || f.triangulated || f.review || f.gaps)
+export const attrActive = (f: Filter) => !!(f.match || f.use || f.nameQ || f.google || f.assetType || f.triangulated || f.review || f.gaps || f.ask)
 
 export interface Dive { pano: string; heading: number; pitch: number; fov: number; at: { lat: number; lng: number } | null }
 export interface ReviewFocus { area: string; ids: number[]; label: string }

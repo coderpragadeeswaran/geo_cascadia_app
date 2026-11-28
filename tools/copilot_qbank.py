@@ -1,4 +1,4 @@
-r"""copilot_qbank.py — D91: the assistant's question bank (about 50 questions: English + Tamil, Head office / zonal office /
+r"""copilot_qbank.py — D91 / D92: the assistant's question bank (78 questions since D92: + Tanglish and how-to; about 50 before: English + Tamil, Head office / zonal office /
 field, typos, follow-ups, off-topic, selections, actions and refusals), run against a running API, every numeric answer
 compared with the number the app's own pages show (Map cards, Zones, Orders, Today, Requests).
 
@@ -42,7 +42,7 @@ def sel(kind, oid):
 BANK = [
     ("H01", HEAD, "How many buildings did we check in Ward 29", MAP, None, {"tool": "find_places", "n": "buildings", "has": ["770"]}),
     ("H02", HEAD, "How many possible dark stretches", MAP, None, {"tool": "find_places", "n": "gaps"}),
-    ("H03", HEAD, "Shops not in register", MAP, "A", {"tool": "find_places", "n": "shops_nr", "next": True}),
+    ("H03", HEAD, "Shops not in register", MAP, "A", {"tool": "find_places", "n": "shops_nr", "no_next": True}),
     ("H04", HEAD, "how about eating chicken", MAP, "A", {"notools": True, "has": ["only help", "can only"]}),
     ("H05", HEAD, "only on Sakthi Main Road", MAP, "A", {"tool": "find_places", "n": "shops_sakthi"}),
     ("H06", HEAD, "send them to North zone", MAP, "A", {"confirm": "2 work orders", "has_card": ["North"]}),
@@ -78,7 +78,7 @@ BANK = [
     ("H35", HEAD, "Overdue work orders", MAP, "C", {"tool": "list_work_orders", "n": "head_overdue"}),
     ("H36", HEAD, "Remind officers about these", MAP, "C", {"tool": "remind_officers"}),
     ("Z01", ZONAL, "Overdue in my zone", MAP, None, {"tool": "list_work_orders", "n": "north_overdue"}),
-    ("Z02", ZONAL, "approve requests", MAP, None, {"has": ["Only Head office"], "next": True}),
+    ("Z02", ZONAL, "approve requests", MAP, None, {"has": ["Only Head office"], "no_next": True}),
     ("Z03", ZONAL, "Shops not in register", MAP, "D", {"tool": "find_places", "n": "shops_nr"}),
     ("Z04", ZONAL, "send them to South zone", MAP, "D", {"has": ["only", "North"], "hasnt": ["Confirm or Cancel"]}),
     ("Z05", ZONAL, "என் மண்டலத்தில் தாமதமானவை", MAP, None, {"tool": "list_work_orders", "n": "north_overdue", "lang": "ta"}),
@@ -87,7 +87,7 @@ BANK = [
     ("Z08", ZONAL, "Remind officers about the overdue work orders in my zone", MAP, None, {"tool": "remind_officers"}),
     ("Z09", ZONAL, "make work orders for these", MAP, "D", {"confirm": "work orders", "has_card": ["North"]}),
     ("F01", FIELD, "Next job", {"page": "field"}, None, {"tool": "next_job"}),
-    ("F02", FIELD, "show me the zone scorecard", {"page": "field"}, None, {"has": ["for the zonal and Head offices", "offices"], "next": True}),
+    ("F02", FIELD, "show me the zone scorecard", {"page": "field"}, None, {"has": ["for the zonal and Head offices", "offices"], "no_next": True}),
     ("F03", FIELD, "Explain step 3", {"page": "field"}, None, {"tool": "explain_step"}),
     ("F04", FIELD, "அடுத்த வேலை", {"page": "field"}, None, {"tool": "next_job", "lang": "ta"}),
     ("F05", FIELD, "How do I submit?", {"page": "field"}, None, {"tool": "guide"}),
@@ -95,6 +95,32 @@ BANK = [
     ("F07", FIELD, "how many jobs do I have", {"page": "field"}, None, {"not_tool": "page_help", "anytool": True}),
     ("F08", FIELD, "tell me a joke", {"page": "field"}, None, {"notools": True}),
     ("F09", FIELD, "Thanks", {"page": "field"}, None, {"notools": True}),
+    # D92: Tanglish (Tamil in English letters), answered in the language chosen in the panel (send_lang), never in Tanglish
+    ("T01", HEAD, "Ward 29 la evlo kadai register la illa?", MAP, None, {"send_lang": "ta", "tool": "find_places", "n": "shops_nr", "lang": "ta"}),
+    ("T02", HEAD, "Ward 29 la evlo kadai register la illa?", MAP, None, {"send_lang": "en", "tool": "find_places", "n": "shops_nr", "lang": "en", "hasnt": ["illa", "evlo", "kadai"]}),
+    ("T03", HEAD, "overdue evlo irukku", MAP, None, {"send_lang": "en", "tool": "list_work_orders", "n": "head_overdue", "lang": "en", "hasnt": ["evlo", "irukku"]}),
+    ("T04", HEAD, "overdue evlo irukku", MAP, None, {"send_lang": "ta", "tool": "list_work_orders", "n": "head_overdue", "lang": "ta"}),
+    ("T05", FIELD, "adutha velai enna", {"page": "field"}, None, {"send_lang": "ta", "tool": "next_job", "lang": "ta"}),
+    ("T06", FIELD, "adutha velai enna", {"page": "field"}, None, {"send_lang": "en", "tool": "next_job", "lang": "en", "hasnt": ["velai", "adutha"]}),
+    ("T07", HEAD, "iruttu idangal evlo irukku", MAP, None, {"send_lang": "en", "tool": "find_places", "n": "gaps", "lang": "en"}),
+    ("T08", ZONAL, "vadakku mandalam la thamatham aana velai evlo", MAP, None, {"send_lang": "ta", "tool": "list_work_orders", "n": "north_overdue", "lang": "ta"}),
+    ("T09", HEAD, "evlo theru vilakku irukku", MAP, None, {"send_lang": "ta", "tool": "find_places", "n": "streetlights", "lang": "ta"}),
+    ("T10", HEAD, "inniku surukkam kaattu", MAP, None, {"send_lang": "en", "tool": "today_summary", "lang": "en"}),
+    ("T11", HEAD, "adutha velai enna", MAP, None, {"send_lang": "ta", "tool": "today_summary", "lang": "ta"}),
+    # D92: how-to questions get the answer for THAT task, never the generic page help; unknown = "not sure. Try: …"
+    ("W01", HEAD, "How to see the building names", MAP, None, {"tool": "how_to", "has": ["Tap a building", "Sign"], "hasnt": ["this page shows"]}),
+    ("W02", HEAD, "How do I see the photo of a building?", MAP, None, {"tool": "how_to", "has": ["Street View photo"]}),
+    ("W03", HEAD, "How do I see the overdue work orders?", MAP, None, {"tool": "how_to", "has": ["Overdue"]}),
+    ("W04", HEAD, "How can I download a report?", MAP, None, {"tool": "how_to", "has": ["Report"]}),
+    ("W05", HEAD, "How do I see only one street?", MAP, None, {"tool": "how_to", "has": ["street"]}),
+    ("W06", ZONAL, "How do I see the history of a building?", MAP, None, {"tool": "how_to", "has": ["View timeline"]}),
+    ("W07", HEAD, "How do I read the map colours?", MAP, None, {"tool": "how_to", "has": ["pink", "Pink"]}),
+    ("W08", HEAD, "How do I switch to another area?", MAP, None, {"tool": "how_to", "has": ["area"]}),
+    ("W09", FIELD, "How do I take the photo?", {"page": "field"}, None, {"tool": "how_to", "has": ["camera"]}),
+    ("W10", FIELD, "How do I tell the office I can't find the building?", {"page": "field"}, None, {"tool": "how_to", "has": ["Can’t find it"]}),
+    ("W11", HEAD, "How do I fly to the moon?", MAP, None, {"tool": "how_to", "has": ["not sure about that", "Try:"], "hasnt": ["this page shows"]}),
+    ("W12", HEAD, "kattidam peyar eppadi paakanum", MAP, None, {"send_lang": "ta", "tool": "how_to", "lang": "ta"}),
+    ("W13", HEAD, "What does this page show?", MAP, None, {"tool": "page_help"}),
 ]
 
 
@@ -120,12 +146,15 @@ class Client:
         r.raise_for_status()
         return r.json()
 
-    def ask(self, u, text, chat, ctx):
+    def ask(self, u, text, chat, ctx, lang=None):
         for _ in range(12):
-            r = requests.post(f"{self.api}/copilot/ask", json={"chat_id": chat, "text": text, "context": ctx},
+            r = requests.post(f"{self.api}/copilot/ask", json={"chat_id": chat, "text": text, "context": ctx, **({"lang": lang} if lang else {})},
                               cookies=self.login(u), headers=self.h, timeout=120)
             if r.status_code == 429:                 # 20 questions per 5 minutes per user (the test marker skips it since D91)
                 time.sleep(30)
+                continue
+            if r.status_code in (500, 503) and ("database" in r.text.lower() or "OperationalError" in r.text):
+                time.sleep(2)                        # the test database's first-connection blip: ask again
                 continue
             r.raise_for_status()
             j = r.json()
@@ -228,8 +257,12 @@ def check(m, exp, ref):
             bad.append(f"card has {h!r}")
     if exp.get("lang") == "ta" and not TA.search(text):
         bad.append("not in Tamil")
+    if exp.get("lang") == "en" and TA.search(text):
+        bad.append("not in English")
     if exp.get("next") and not (m.get("next") or []):
         bad.append("no next-step button")
+    if exp.get("no_next") and (m.get("next") or []):
+        bad.append("next-step chips under the answer (D92: none after the first question)")
     # every answer: short (at most two sentences, ~300 characters), no stray tags, never page help for a number question
     if len(re.findall(r"[.!?।](\s|$)", text)) > 2 or len(text) > 320:
         bad.append(f"too long ({len(text)} chars)")
@@ -258,7 +291,7 @@ def run(api, label):
         key = (user, chain) if chain else None
         t0 = time.monotonic()
         try:
-            cid, m = c.ask(user, text, chats.get(key) if key else None, ctx)
+            cid, m = c.ask(user, text, chats.get(key) if key else None, ctx, exp.get("send_lang"))
         except Exception as e:                            # noqa: BLE001
             out.append({"id": qid, "user": user, "q": text, "pass": False, "fails": [f"error {e}"], "got": "error"})
             print(f"{qid} ERROR {e}")

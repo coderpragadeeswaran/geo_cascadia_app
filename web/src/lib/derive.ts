@@ -11,6 +11,7 @@ export const nameOf = (b: Building) => b.attributes?.name
 const onStreet = (s: string | null | undefined, street: string | null) => !street || s === street
 
 export function matchBuilding(b: Building, f: Filter, inReview?: Set<string>) {
+  if (f.ask && !f.ask.buildings.includes(b.id)) return false            // D92: exactly the assistant's answer
   if (!onStreet(b.street, f.street)) return false
   if (f.match && b.match_status !== f.match) return false
   if (f.use === '__none' ? useOf(b) !== null : f.use && useOf(b) !== f.use) return false
@@ -23,6 +24,7 @@ export function matchBuilding(b: Building, f: Filter, inReview?: Set<string>) {
 }
 
 export function matchAsset(a: Asset, f: Filter) {
+  if (f.ask && !f.ask.assets.includes(a.id)) return false
   if (!onStreet(a.street, f.street)) return false
   if (f.assetType && a.type !== f.assetType) return false
   if (f.triangulated && a.method !== 'triangulated') return false
@@ -150,7 +152,7 @@ export function focusOf(r: Records | null, f: Filter, q: QueryResponse | null, g
   }
   // choosing a record type in the table (buildings / assets / unmapped) is not a filter: only a street or an attribute
   // filter emphasises the map
-  const attr = !!(f.match || f.use || f.nameQ || f.google || f.review || f.assetType || f.triangulated || f.gaps)
+  const attr = !!(f.match || f.use || f.nameQ || f.google || f.review || f.assetType || f.triangulated || f.gaps || f.ask)
   if (!f.street && !attr) return NONE
   const onlyStreet = !attr
   const inStreet = <T extends { street?: string | null; id: string }>(xs: T[]) => new Set(xs.filter((x) => !f.street || x.street === f.street).map((x) => x.id))
@@ -158,7 +160,7 @@ export function focusOf(r: Records | null, f: Filter, q: QueryResponse | null, g
   const empty = new Set<string>()
   if (onlyStreet) return { buildings: inStreet(r.buildings), assets: inStreet(r.assets), unmapped: inStreet(r.unmapped), gaps, streets: street, key: `s:${f.street}` }
   const key = `f:${JSON.stringify(f)}`
-  if (f.gaps) return { buildings: empty, assets: empty, unmapped: empty, gaps, streets: street, key }
+  if (f.gaps) return { buildings: empty, assets: empty, unmapped: empty, gaps: f.ask ? new Set([...gaps].filter((id) => f.ask!.gaps.includes(id))) : gaps, streets: street, key }
   if (f.subject === 'assets') return { buildings: empty, assets: new Set(r.assets.filter((a) => matchAsset(a, f)).map((a) => a.id)), unmapped: empty, gaps: empty, streets: street, key }
   if (f.subject === 'unmapped') return { buildings: empty, assets: empty, unmapped: new Set(r.unmapped.filter((u) => matchUnmapped(u, f)).map((u) => u.id)), gaps: empty, streets: street, key }
   return { buildings: new Set(r.buildings.filter((b) => matchBuilding(b, f)).map((b) => b.id)),
