@@ -17,7 +17,10 @@ export type FieldLang = 'en' | 'ta'
 export const useFieldLang = create<{ lang: FieldLang; active: boolean; set: (l: FieldLang) => void; activate: (on: boolean) => void }>((set) => ({
   lang: 'ta', active: false, set: (lang) => set({ lang }), activate: (active) => set({ active }),
 }))
-const on = () => { const s = useFieldLang.getState(); return s.active && s.lang === 'ta' }
+let forced = false
+const on = () => { if (forced) return true; const s = useFieldLang.getState(); return s.active && s.lang === 'ta' }
+/** D98 (P14): run a translation in Tamil outside the field app (the assistant's panel when it is in Tamil) */
+export function inTamil<T>(f: () => T): T { forced = true; try { return f() } finally { forced = false } }
 const fill = (s: string, v?: Record<string, string | number>) => (v ? s.replace(/\{(\w+)\}/g, (m, k: string) => (k in v ? String(v[k]) : m)) : s)
 
 /** English → Tamil. Grouped as the screens are; the review table is generated from this object. */
@@ -404,12 +407,36 @@ export const TA: Record<string, string> = {
   'Practice: photo checked: doesn’t match': 'பயிற்சி: புகைப்படம் சரிபார்க்கப்பட்டது: பொருந்தவில்லை',
   "Photo doesn't match": 'புகைப்படம் பொருந்தவில்லை',
   'Photo check: unsure': 'புகைப்படச் சரிபார்ப்பு: உறுதியில்லை',
+  // ------------------------------------------------ D98: finding details, the zonal office's decision on a visit
+  '{n} floor seen': '{n} தளம் காணப்பட்டது',
+  '{n} floors seen': '{n} தளங்கள் காணப்பட்டன',
+  'mixed use': 'கலப்புப் பயன்பாடு',
+  'shop + home': 'கடை + வீடு',
+  'institution': 'நிறுவனம்',
+  'industrial': 'தொழிற்சாலை',
+  'under construction': 'கட்டுமானத்தில்',
+  'other use': 'பிற பயன்பாடு',
+  'a house': 'வீடு',
+  'a shop': 'கடை',
+  'mixed (shop + house)': 'கலப்பு (கடை + வீடு)',
+  'Visit approved by your zonal office': 'உங்கள் வருகையை மண்டல அலுவலகம் ஏற்றுக்கொண்டது',
+  'the photo didn’t match the building': 'புகைப்படம் கட்டடத்துடன் பொருந்தவில்லை',
+  "the photo didn't match the building": 'புகைப்படம் கட்டடத்துடன் பொருந்தவில்லை',
+  'The photo looks different from the street photo': 'புகைப்படம் தெருப் புகைப்படத்திலிருந்து வேறுபடுகிறது',
+  "The photo check couldn't run": 'புகைப்படச் சரிபார்ப்பு இயங்கவில்லை',
+  "The photo check didn't finish": 'புகைப்படச் சரிபார்ப்பு முடியவில்லை',
+  'The photo is only partly like the street photo': 'புகைப்படம் தெருப் புகைப்படத்தைப் பகுதியாக மட்டுமே ஒத்துள்ளது',
+  'The photo looks like the street photo': 'புகைப்படம் தெருப் புகைப்படத்தைப் போலவே உள்ளது',
+  'floors: you counted {a}, the system saw {b}': 'தளங்கள்: நீங்கள் எண்ணியது {a}, அமைப்பு கண்டது {b}',
+  'Owner confirmed the details': 'உரிமையாளர் விவரங்களை உறுதிசெய்தார்',
 }
 
 /** a field-app text in the chosen language */
 export function ft(en: string, v?: Record<string, string | number>) {
   return fill(on() ? TA[en] ?? en : en, v)
 }
+/** D98 (P14): a word the server already gave in Tamil (the user's title, zone, department…), on the Tamil screens */
+export const fPick = (en: string | null | undefined, ta: string | null | undefined) => (on() && ta ? ta : en ?? '')
 /** singular / plural English, then the table (Tamil has one form) */
 export const ftn = (n: number, one: string, many: string, v: Record<string, string | number> = {}) => ft(n === 1 ? one : many, { n, ...v })
 /** re-render on a language switch (the field app's root calls it; children re-render with it) */
@@ -420,7 +447,12 @@ const USE_T: Record<string, string> = { 'shop / business': 'shop / business', ho
 const PATTERNS: [RegExp, (m: RegExpMatchArray) => string][] = [
   [/^(\d+|more) floors seen, (\d+|fewer) in the register$/, (m) => ft('{a} floors seen, {b} in the register', { a: m[1] === 'more' ? ft('more') : m[1], b: m[2] === 'fewer' ? ft('fewer') : m[2] })],
   [/^[Uu]sed as (.+), register says (.+)$/, (m) => ft('Used as {a}, register says {b}', { a: ft(USE_T[m[1]] ?? m[1]), b: ft(USE_T[m[2]] ?? m[2]) })],
-  [/^Building not in the property register(?: \((.+)\))?$/, (m) => ft('Building not in the property register') + (m[1] ? ` (${m[1]})` : '')],
+  // D98 (P14): the details in brackets too ("house, 2 floors seen")
+  [/^Building not in the property register(?: \((.+)\))?$/, (m) => ft('Building not in the property register') + (m[1] ? ` (${m[1].split(', ').map(one).join(', ')})` : '')],
+  [/^(\d+) floors? seen$/, (m) => ft(m[1] === '1' ? '{n} floor seen' : '{n} floors seen', { n: m[1] })],
+  [/^used as (.+)$/, (m) => ft('used as {u}', { u: one(m[1]) })],
+  [/^floors: you counted (\d+), the system saw (\d+)$/, (m) => ft('floors: you counted {a}, the system saw {b}', { a: m[1], b: m[2] })],
+  [/^(.+): ((?:the|The) photo .+)$/, (m) => `${m[1]}: ${one(m[2])}`],
   [/^[Oo]utline about (\d+) m², register (\d+) m²$/, (m) => ft('Outline about {a} m², register {b} m²', { a: m[1], b: m[2] })],
   [/^[Rr]egister pin about (\d+) m from the building$/, (m) => ft('Register pin about {a} m from the building', { a: m[1] })],
   [/^Possible dark stretch, (\d+) m(?:: (.+))?$/, (m) => ft('Possible dark stretch, {a} m', { a: m[1] }) + (m[2] ? `: ${m[2]}` : '')],

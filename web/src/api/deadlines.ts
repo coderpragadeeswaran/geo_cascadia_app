@@ -19,9 +19,12 @@ export interface Notice {
 }
 export interface Notices { unread: number; items: Notice[] }
 
+/** D98 (P13): the bell follows new notifications while the app is open (laptop and phone): asked every 15 s while the
+ *  page is visible, and at once when the app comes back to the front or the network returns */
+export const NOTICE_POLL_MS = 15_000
 export const useNotices = (enabled = true) => useQuery({
   queryKey: ['notices'], queryFn: () => api<Notices>('/notifications?limit=40'), enabled,
-  refetchInterval: 60_000, refetchOnWindowFocus: true, staleTime: 20_000,
+  refetchInterval: NOTICE_POLL_MS, refetchOnWindowFocus: 'always', refetchOnReconnect: 'always', staleTime: 10_000,
 })
 export const markRead = (b: { ids?: number[]; all?: boolean }) =>
   api<{ marked: number; unread: number }>('/notifications/read', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(b) })

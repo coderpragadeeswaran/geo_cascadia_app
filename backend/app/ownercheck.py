@@ -7,7 +7,7 @@ the capped photo path, what was found in plain words) and answers once: "Yes, co
 use / not my building / other, an optional photo, note and phone).
 
 Security and privacy:
-- the link carries a random token (`secrets.token_urlsafe(24)`, ~190 bits); only its SHA-256 is stored, so the link is
+- the link carries a random token (D98: 32 letters / digits, ~190 bits); only its SHA-256 is stored, so the link is
   shown once, to the office that made it ("New link" replaces it). 15 days (`DAYS`), revocable, one order.
 - the public answer holds no owner name, no register number, no work-order number, no other property; the token is the
   only key and opens nothing else. Wrong tokens and answers are rate-limited per address (an HMAC of it, never the
@@ -18,6 +18,8 @@ Security and privacy:
 Effects: Confirmed -> "Owner confirmed"; Head office decides per corporation (`owner_check_rules`): keep the visit at
 lower priority (default) or skip the field visit (the order moves to Visited, answered by the owner). Disputed ->
 priority up one step, the zonal office and the assigned field officer are notified, the answer + photo are on the order.
+D98 (B2): a confirmed answer notifies the zonal office as well; the link is a plain path (/o/<token>, letters and digits
+only) on its own line in the message, so WhatsApp makes the whole address one link.
 """
 import hashlib
 import os
@@ -172,7 +174,8 @@ def link_create(wid: int, request: Request):
         raise HTTPException(422, "Owners can be asked about buildings only.")
     if r["status"] in ("closed", "no_issue"):
         raise HTTPException(409, "This work order is closed.")
-    token = secrets.token_urlsafe(24)
+    # D98 (B3): letters and digits only (32 of 62: ~190 bits, as before), so no character ends WhatsApp's link early
+    token = "".join(secrets.choice(string.ascii_letters + string.digits) for _ in range(32))
     ref = "OC-" + "".join(secrets.choice(string.ascii_uppercase.replace("O", "").replace("I", "") + "23456789") for _ in range(6))
     with _pool(request).connection() as c:
         with c.transaction():
@@ -184,7 +187,7 @@ def link_create(wid: int, request: Request):
             event(c, wid, p, "owner_link_sent", r["status"], r["status"], ref=ref, replaced=len(old) or None)
         s = summary(c, wid)
     audit.note(request, ref=ref, replaced=len(old) or None, label=label_of(r))
-    return {"offline": False, "url": f"{lan_base()}/#/owner/{token}", "street": r["street"], "owner": s,
+    return {"offline": False, "url": f"{lan_base()}/o/{token}", "street": r["street"], "owner": s,
             "days": DAYS, "compare": compare(request, r)}         # D86: the message says why
 
 
@@ -277,7 +280,10 @@ def _place(request, w):
         b = None
     zone = (request.app.state.org.zones.get(w["zone_id"]) or {}).get("name")
     corp = (request.app.state.org.corps.get(w["corporation_id"]) or {}).get("name")
+    from . import tamilnames
     return {"area": (b or {}).get("name") or None, "corporation": corp, "zone": zone,
+            # D98 (B1): the same names in Tamil, for the page in Tamil
+            "corporation_ta": tamilnames.corporation(corp), "zone_ta": tamilnames.zone(zone),
             "ward": w.get("ward_number"), "street": w["street"],
             "found": {"use": f["use"], "floors": f["floors"], "sign": f["name"], "kind": w["kind"]},
             "compare": compare(request, w),                    # D86: "We recorded" vs "Register shows"
@@ -418,6 +424,10 @@ def public_answer(token: str, request: Request,
                                  updated_at = now() where id = %s""", (DOWN[w["priority"]], w["id"]))
                     event(c, w["id"], actor, "owner_confirmed", w["status"], w["status"], ref=o["ref"],
                           effect="lower_priority", priority=f"{w['priority']} → {DOWN[w['priority']]}")
+                if not w.get("is_test"):
+                    # D98 (B2): a confirmed answer reaches the zonal office too, like a disputed one
+                    deadlines.notify(c, deadlines._people(c, "zonal", zone=w["zone_id"]), "owner_reply", w["id"],
+                                     "Owner confirmed the details", f"{w['street'] or w['title']}", f"owner_reply:{o['id']}")
             else:
                 c.execute("""update work_orders set priority = %s, priority_source = 'owner disputed (higher)',
                              updated_at = now() where id = %s""", (UP[w["priority"]], w["id"]))

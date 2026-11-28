@@ -11,7 +11,7 @@ import { initials, signOut, useMe } from '@/api/auth'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { buildLine, buildsDiffer, useServerVersion, WEB_BUILD } from '@/lib/build'
 import { cn } from '@/lib/utils'
-import { ft } from '@/lib/fieldT'
+import { fPick, ft } from '@/lib/fieldT'
 import { useUi } from '@/store/ui'
 import { Clip } from '@/components/ui/clip'
 
@@ -24,11 +24,13 @@ export function AccountMenu({ compact = false, className }: { compact?: boolean;
   if (u.demo) return <DemoBadge compact={compact} className={className} busy={busy}
     onExit={async () => { setBusy(true); try { await signOut(qc) } finally { setBusy(false) } }}
     name={u.role === 'head' ? 'Head office' : u.role === 'zonal' ? `${u.zone_name ?? ''} zone` : `Field · ${u.zone_name ?? ''}`} />
+  // D98 (P14): fPick gives the Tamil words only on the field app's Tamil screens; English everywhere else
+  const ta = u.ta
   const rows: [string, string | null | undefined][] = [
-    ['Role', u.role_label + (u.title ? ` · ${u.title}` : '')],
-    ['Department', u.role === 'field' ? u.department_name : null],
-    ['Zone', u.role === 'head' ? 'Whole corporation' : u.role === 'platform' ? null : u.zone_name],
-    ['Corporation', u.role === 'platform' ? 'All corporations (adds cities only)' : u.corporation_name],
+    ['Role', fPick(u.role_label, ta?.role) + (u.title ? ` · ${fPick(u.title, ta?.title)}` : '')],
+    ['Department', u.role === 'field' ? fPick(u.department_name, ta?.department) : null],
+    ['Zone', u.role === 'head' ? 'Whole corporation' : u.role === 'platform' ? null : fPick(u.zone_name, ta?.zone)],
+    ['Corporation', u.role === 'platform' ? 'All corporations (adds cities only)' : fPick(u.corporation_name, ta?.corporation)],
   ]
   return (
     <>
@@ -48,7 +50,7 @@ export function AccountMenu({ compact = false, className }: { compact?: boolean;
           <span className="t-data flex size-11 shrink-0 items-center justify-center rounded-full text-[15px]"
             style={{ boxShadow: 'inset 0 0 0 1.5px var(--ns-sodium)', background: 'var(--ns-bg1)' }}>{initials(u.name)}</span>
           <div className="min-w-0">
-            <div className="text-[16.5px] font-[600] leading-tight [overflow-wrap:anywhere]">{u.name}</div>
+            <div className="text-[16.5px] font-[600] leading-tight [overflow-wrap:anywhere]">{fPick(u.name, ta?.name)}</div>
             <div className="t-small ink3 [overflow-wrap:anywhere]">{u.username}</div>
           </div>
         </div>

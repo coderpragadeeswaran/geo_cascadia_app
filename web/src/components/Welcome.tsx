@@ -38,7 +38,7 @@ export const useWelcome = create<{ step: number | null; guide: Guide | null; sta
 
 const toMap = () => { const ui = useUi.getState(); if (ui.page !== 'explore') ui.go('explore') }
 const toHome = () => { const ui = useUi.getState(); if (ui.page !== 'explore' || ui.section) ui.go('explore') }     // D94: the phone's home
-const ASK_STEP = (where: string): Step => ({ title: 'Ask, any time', body: `Tap Ask to ask about ${where} in English or Tamil. The menu at the top lists every screen, and what is best on a laptop.`, target: ['[data-ask-button]'] })
+const ASK_STEP = (where: string): Step => ({ title: 'Ask, any time', body: `Tap Ask to ask about ${where} in English or Tamil.`, target: ['[data-ask-button]'] })
 /** D94: the phone's own welcome (Head office, zonal office); field staff use STEPS.field on any screen */
 const PHONE_STEPS: Record<'head' | 'zonal', (zone: string | null, city: string | null) => Step[]> = {
   head: (_z, city) => [

@@ -100,7 +100,8 @@ function Body({ token, d, onDone }: { token: string; d: OwnerPage; onDone: (x: {
         <MapPin className="mt-1 size-5 shrink-0" style={{ color: 'var(--ns-sodium)' }} />
         <div>
           <p className="text-[19px] font-[640] leading-snug">{p.street ?? '—'}</p>
-          <p className="t-small ink2">{[p.ward ? t('place.ward', { n: p.ward }) : null, p.zone ? t('place.zone', { zone: p.zone }) : null, p.corporation].filter(Boolean).join(' · ')}</p>
+          <p className="t-small ink2">{[p.ward ? t('place.ward', { n: p.ward }) : null, p.zone ? t('place.zone', { zone: lang === 'ta' ? p.zone_ta || p.zone : p.zone }) : null,
+            lang === 'ta' ? p.corporation_ta || p.corporation : p.corporation].filter(Boolean).join(' · ')}</p>
         </div>
       </div>
       {/* D86: the comparison first ("We recorded" vs "Register shows"), then the question; the street photo below it */}

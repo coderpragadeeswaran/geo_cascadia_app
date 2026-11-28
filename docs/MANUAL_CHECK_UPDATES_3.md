@@ -936,13 +936,13 @@ and north.field1: do AE1–AE3 first, on the first sign-in.
 | AE2 | Sign out, sign in again as `north.zonal` | No welcome (done on the phone); on the laptop the laptop welcome is not affected | |
 | AE3 | Sign in as `coimbatore.commissioner`, then `north.field1` | Commissioner: "Your city today" → "Approvals and zones" (both tiles lit) → "Ask, any time". Field: "Today's jobs" → "Open a job and visit" → "?" (in Tamil when the app is in Tamil) | |
 | AE4 | `north.zonal`: Assign work → tap Kattabomman Street Extention (WO-N-0111) → the "Assign to" sheet opens → press the phone's **Back** | The sheet closes, the list stays; Back again → Home; Back on Home → the app closes (only here) | |
-| AE5 | Today → Back; Map → "Differs" chip → Back → Back; Menu (≡) → Back | Today → Home; Differs → back on "Not in register" → Home; the menu closes | |
+| AE5 | Today → Back; Map → "Differs" chip → Back → Back (D98: no Menu any more) | Today → Home; Differs → back on "Not in register" → Home | |
 | AE6 | Swipe back from the left edge instead of the Back button on any screen | Same as Back: one screen back, never out of the app except on Home | |
 | AE7 | `north.field1`: open a job → I'm here → This is the building → Next → Back, Back, Back | Floors → "Is this the building?" → "Look for this building" → My jobs; the camera, when open, closes first | |
 | AE8 | Open a notification of a work order from the bell, then Back | The order → Home (not out of the app) | |
-| AE9 | `coimbatore.commissioner`: ≡ Menu | "On this phone" (Home, Today, Approvals, Zones, Search a property, Notifications, Map), "Switch to Daylight", then **Best on a laptop** cards: Review queue, Analyse a street, City setup, Settings, Reports, GIS link, Audit log, Trust, System, Jobs — each with one line | |
-| AE10 | `north.zonal`: ≡ Menu | Laptop cards: Review queue, Request analysis, Settings, Reports, Audit log | |
-| AE11 | Open `https://10.171.166.146:5173/#/review` on the phone (signed in) | The "Review queue · Best on a laptop" card, one line why, **Back** (to Home) | |
+| AE9 | ~~`coimbatore.commissioner`: ≡ Menu~~ **Replaced by D98 (no Menu, no laptop cards): see AH1.** | "On this phone" (Home, Today, Approvals, Zones, Search a property, Notifications, Map), "Switch to Daylight", then **Best on a laptop** cards: Review queue, Analyse a street, City setup, Settings, Reports, GIS link, Audit log, Trust, System, Jobs — each with one line | |
+| AE10 | ~~`north.zonal`: ≡ Menu~~ **Replaced by D98 (no Menu, no laptop cards): see AH1.** | Laptop cards: Review queue, Request analysis, Settings, Reports, Audit log | |
+| AE11 | ~~Open `https://10.171.166.146:5173/#/review` on the phone (signed in)~~ **Replaced by D98 (no Menu, no laptop cards): see AH2.** | The "Review queue · Best on a laptop" card, one line why, **Back** (to Home) | |
 | AE12 | Sign out; on the sign-in page tap **தமிழ்** (inside the form) | Title "உள்நுழைக", labels பயனர் பெயர் / கடவுச்சொல், button உள்நுழைக | |
 | AE13 | Close the app completely, open it again | The sign-in page is still in Tamil; a wrong password says "பயனர் பெயரும் கடவுச்சொல்லும் பொருந்தவில்லை." | |
 | AE14 | As `north.field1` switch the field app to English, sign out | The sign-in page is in English (the last choice on this phone) | |
@@ -1005,6 +1005,33 @@ Laptop 1366 × 768, browser zoom 100 %.
 | AG7 | `north.zonal` and `platform.admin` | The whole bar fits; the names in full ("North Zone AC", "Platform admin"); no AI dot for the zonal office | |
 
 Cost of this section: $0 (rule-based questions, no Google photos, no Nova).
+
+---
+
+## AH. Phone round 2 and the owner link (D98, 28 Nov, branch gislink)
+
+On the **real Android phone** (installed app, `https://10.171.166.146:5173`) unless the row says laptop (1366 × 768).
+
+| # | Do | Expected | Result |
+|---|---|---|---|
+| AH1 | `north.zonal` on the phone: Home | No ≡ Menu, no "Best on a laptop" line; the Sun / Moon button is in the top bar and switches Daylight / Night | |
+| AH2 | Open `https://10.171.166.146:5173/#/review` on the phone (signed in) | The phone goes to Home (no "Best on a laptop" card) | |
+| AH3 | `north.field1` bell (field app) and `north.zonal` Notifications tile | Counts only messages about open work (on 28 Nov: field 11, not 19; zonal 9). "Mark all read" still clears them | |
+| AH4 | Laptop as `north.zonal`, phone as `north.field1`, both open; on the laptop assign a North job to North Bill Collector 1 | Within about 15 s the phone's bell number goes up, without closing the app | |
+| AH5 | Make a Practice visit and send it; open the bell | "Practice: photo checked …" with no "Due tomorrow" chip; the practice card in My jobs shows no due date | |
+| AH6 | `north.zonal`: Flagged visits → WO-N-0114 (8th Street, Ganapathy) → Approve (or Send back with a note) | `north.field1` gets "Visit approved by your zonal office" (or "Please visit again" with your note as the reason) | |
+| AH7 | `north.field1`, field app in தமிழ் | Job cards: the street in Tamil, large, English small below (e.g. 8வது தெரு, கணபதி / 8th Street, Ganapathy; Thadagam Road → தடாகம் சாலை) | |
+| AH8 | Open a building job, answer "This is the building", floors, use, then Back to My jobs; open it again | It opens at the photo step; floors and use are still as given; only the photo is needed | |
+| AH9 | Same, but send from too far so the visit is refused; open the job again | The answers are still there; take the photo again and send | |
+| AH10 | Field app in தமிழ்: the line above "jobs to visit", the account menu; a job "Building not in the property register (house, 2 floors seen)" | "வடக்கு வரி வசூலர் 1 · வருவாய்"; role, title, zone, department, corporation in Tamil; "(வீடு, 2 தளங்கள் காணப்பட்டன)" | |
+| AH11 | `north.zonal` phone: Ask in தமிழ் for the zone's work orders | The order lines' finding details in Tamil; the assigned officer as "வடக்கு வரி வசூலர் 1" | |
+| AH12 | Laptop, `north.zonal`: left rail → Owners | "Owner answers": confirmed and disputed answers (e.g. WO-N-0111 confirmed, WO-N-0114 disputed); each opens its work order | |
+| AH13 | Send an owner link, answer "Yes, correct" on the owner page | The zonal office's bell: "Owner confirmed the details" (green tick) | |
+| AH14 | Laptop: a building order → Ask the owner → Open in WhatsApp → send to your own phone | In WhatsApp the whole link `https://10.171.166.146:5173/o/…` is one link, on its own line; tapping it opens the owner page | |
+| AH15 | Open that owner link, switch to தமிழ் | "வடக்கு மண்டலம் · கோயம்புத்தூர் மாநகராட்சி" (no English zone / corporation) | |
+
+Cost of this section: about 2 Street View Static photos on the owner page and the job's Look step (≈ $0.014 list), no
+Nova (the Ask answer is built-in while the AWS keys are expired), OpenStreetMap Tamil names free (once per city).
 
 ---
 

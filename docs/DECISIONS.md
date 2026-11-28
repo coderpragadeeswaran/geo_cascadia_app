@@ -3429,3 +3429,30 @@ Details, numbers, limits and files: explainer 08, D94 entry.
 - The owner's request: the "?" help of "Ask about this area" has no EN / தமிழ் switch and no Tamil meanings beside the
   example questions; it is always English. The search rules are unchanged; Tamil elsewhere (field app, sign-in, Ask,
   owner page) is unchanged.
+
+### D98. Phone round 2 and the owner link (28 Nov 2026)
+- **Phone (P7):** no ≡ Menu and no "Best on a laptop" cards (D94's PhoneMenu removed); Daylight / Night is back in the
+  phone's top bar. A laptop-only page (Review, Settings, Audit, Trust, System, Jobs, City setup) opened on the phone from
+  a notification, a link or the assistant simply goes home.
+- **Bell (P8):** a notification about a work order that is closed, "No issue found" (or cancelled), or reassigned away
+  from the person (a field officer: no longer assigned to them; a zonal office: moved to another zone) counts as read for
+  that person, worked out when the bell is read (older notifications too). The count = messages about current open work.
+  "Mark all read" unchanged. **(P13)** the bell asks every 15 s while the app is visible, and at once when it comes back
+  to the front or the network returns (laptop and phone).
+- **Practice visits (P9):** no due date or due chip anywhere (the work-order answer and the notifications carry no due
+  state for them; never "overdue").
+- **Flagged visits (P10):** Approve → the field officer who made the visit gets "Visit approved by your zonal office";
+  Send back → "Please visit again" with the reason (the zonal office's note, else the photo check's reason).
+- **Tamil street names (P11), field app only:** Tamil, large, with the English name small below. OpenStreetMap's own
+  `name:ta` where it exists (fetched once per covered city in the background), else a Tamil-script transliteration made
+  once and stored (`place_names_ta`, migration 038). Road-type words follow OSM's Tamil names (Road → சாலை, Street →
+  தெரு); the rest is spelt in Tamil letters by fixed rules (no AI, no cost).
+- **Answers kept on the phone (P12):** a building visit's answers (found / why, floors, use, note) stay on the phone per
+  job until the visit is delivered; after Back or a refused send the job opens where it was; only the photo is retaken.
+- **Tamil words (P14):** on Tamil screens the user's title, zone, department and corporation (and staff names made of a
+  zone + title, e.g. "North Bill Collector 1"; a person's own name is never changed), and the finding details ("house,
+  2 floors seen") show in Tamil: the field app, and the Ask panel's work-order cards when the answer is in Tamil.
+- **Owner page (B1):** zone and corporation in Tamil when Tamil is chosen. **(B2)** a confirmed owner answer notifies the
+  zonal office too; the zonal office has "Owner answers" on the laptop's left rail (both answers, each opens its order).
+  **(B3)** new owner links are `https://<address>:5173/o/<32 letters and digits>` on a line of their own in the message;
+  old `#/owner/…` links keep working.

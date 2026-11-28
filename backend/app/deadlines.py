@@ -281,20 +281,48 @@ def on_event(c, wid, event_id, action, details):
         log.warning("notification for %s not written (%s)", action, type(e).__name__)
 
 
+# D98 (P8): a notification about a work order that is no longer this person's open work counts as read: the order is
+# closed / no issue found (or cancelled), or it was reassigned away (a field officer: no longer assigned to them; a zonal
+# office: moved to another zone). Worked out when read, so it also clears notifications written before D98.
+GONE_STATUSES = ("closed", "no_issue", "cancelled")
+
+
+def _cleared_sql(p):
+    """(SQL true when notification n is about work no longer the user's, its arguments); needs `left join work_orders w`"""
+    parts, args = ["w.status = any(%s)"], [list(GONE_STATUSES)]
+    if p.role == "field":
+        parts.append("w.assigned_to is distinct from %s")
+        args.append(p.id)
+    elif p.role == "zonal" and p.zone_id:
+        parts.append("w.zone_id is distinct from %s")
+        args.append(p.zone_id)
+    return f"(w.id is not null and ({' or '.join(parts)}))", args
+
+
+def _unread(c, p):
+    cleared, args = _cleared_sql(p)
+    return c.execute(f"""select count(*) from notifications n left join work_orders w on w.id = n.work_order_id
+                         where n.user_id = %s and n.read_at is null and not {cleared}""", (p.id, *args)).fetchone()[0]
+
+
 @router.get("/notifications")
 def notifications_get(request: Request, limit: int = Query(30, ge=1, le=100)):
-    """the signed-in user's notifications, newest first, and the unread count"""
+    """the signed-in user's notifications, newest first, and the unread count (D98: only about their current open work;
+    the others show as read)"""
     p = auth.need_principal(request)
+    cleared, args = _cleared_sql(p)
     with _pool(request).connection() as c:
         rows = c.cursor(row_factory=dict_row).execute(
-            """select n.id, n.kind, n.title, n.body, n.at, n.read_at, n.work_order_id, w.number, w.status, w.due_date,
-                      w.closed_at, w.object_type, w.object_id, w.area_slug
+            f"""select n.id, n.kind, n.title, n.body, n.at, n.read_at, n.work_order_id, w.number, w.status, w.due_date,
+                      w.closed_at, w.object_type, w.object_id, w.area_slug, coalesce(w.practice, false) as practice,
+                      {cleared} as cleared
                from notifications n left join work_orders w on w.id = n.work_order_id
-               where n.user_id = %s order by n.at desc, n.id desc limit %s""", (p.id, limit)).fetchall()
-        unread = c.execute("select count(*) from notifications where user_id = %s and read_at is null", (p.id,)).fetchone()[0]
+               where n.user_id = %s order by n.at desc, n.id desc limit %s""", (*args, p.id, limit)).fetchall()
+        unread = _unread(c, p)
+    # D98 (P9): a Practice visit has no due date, so its notification has no due chip
     items = [{"id": r["id"], "kind": r["kind"], "title": r["title"], "body": r["body"], "at": r["at"].isoformat(),
-              "read": r["read_at"] is not None, "work_order_id": r["work_order_id"], "number": r["number"],
-              "due": due_state(r) if r["status"] else None} for r in rows]
+              "read": r["read_at"] is not None or bool(r["cleared"]), "work_order_id": r["work_order_id"], "number": r["number"],
+              "due": due_state(r) if r["status"] and not r["practice"] else None} for r in rows]
     return {"offline": False, "unread": unread, "items": items}
 
 
@@ -313,7 +341,7 @@ def notifications_read(body: ReadIn, request: Request):
         else:
             n = c.execute("update notifications set read_at = now() where user_id = %s and read_at is null and id = any(%s)",
                           (p.id, body.ids or [])).rowcount
-        unread = c.execute("select count(*) from notifications where user_id = %s and read_at is null", (p.id,)).fetchone()[0]
+        unread = _unread(c, p)
     return {"offline": False, "marked": n, "unread": unread}
 
 

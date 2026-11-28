@@ -5,7 +5,7 @@
  *  Help moved to the "?" in every top bar (the old "Tour" button is gone). Active item = sodium bar; tooltips on hover;
  *  everything reachable with Tab / Enter / Esc. Night / Daylight toggle at the bottom. */
 import { AnimatePresence, motion } from 'framer-motion'
-import { Activity, ChartNoAxesColumn, ChevronRight, ClipboardList, Inbox, ListChecks, Map as MapIcon, MapPinned, MapPinPlus, Moon, ScrollText, Settings2, ShieldCheck, SlidersHorizontal, Sun, X } from 'lucide-react'
+import { Activity, ChartNoAxesColumn, ChevronRight, ClipboardList, Inbox, ListChecks, Map as MapIcon, MapPinned, MapPinPlus, MessageSquareText, Moon, ScrollText, Settings2, ShieldCheck, SlidersHorizontal, Sun, X } from 'lucide-react'
 import { useMap } from '@vis.gl/react-google-maps'
 import { useEffect, useRef, useState } from 'react'
 import { useCan, useMe } from '@/api/auth'
@@ -25,6 +25,8 @@ const MAIN: Item[] = [
   { k: 'workorders', label: 'Work orders', short: 'Orders', Icon: ClipboardList, hint: 'Site visits by department, and the Revenue notice list' },
   { k: 'scorecard', label: 'Zones', short: 'Zones', Icon: ChartNoAxesColumn, hint: 'How each zone keeps up with its work orders' },
   { k: 'requests', label: 'Analysis requests', short: 'Requests', Icon: MapPinPlus, hint: 'Zonal offices ask Head office to analyse a street' },
+  // D98 (B2): the zonal office's owner answers (confirmed and disputed), as on its phone; each opens its work order
+  { k: 'owners', label: 'Owner answers', short: 'Owners', Icon: MessageSquareText, hint: 'What owners answered on “Ask the owner” links' },
 ]
 export const ADMIN: Item[] = [
   { k: 'settings', label: 'Settings', short: 'Settings', Icon: Settings2, hint: 'Zones, users, due dates, GIS — or your field staff’s wards' },
@@ -58,6 +60,7 @@ export function Rail() {
   const waiting = can.decide_requests ? reqs?.waiting ?? 0 : 0                    // D74: Head office: requests to decide
   const running = jobs?.jobs.length ?? 0
   const admin = ADMIN.filter(({ k }) => can[k as keyof typeof can])
+  const zonal = useMe().data?.user?.role === 'zonal'
   return (
     <nav className="gc-rail surface relative z-50 flex min-h-0 flex-col items-center gap-0.5 overflow-y-auto overflow-x-hidden py-3" style={{ borderRight: '1px solid var(--ns-line)' }} aria-label="Sections">
       <button onClick={() => go('explore')} className="mb-4 cursor-pointer" aria-label="GEO-CASCADIA home (Map)">
@@ -66,7 +69,7 @@ export function Rail() {
           <circle cx="16" cy="16" r="4" fill="var(--ns-sodium)" />
         </svg>
       </button>
-      {MAIN.filter(({ k }) => k === 'explore' || can[k as keyof typeof can]).map((it) => {
+      {MAIN.filter(({ k }) => k === 'explore' || (k === 'owners' ? zonal : can[k as keyof typeof can])).map((it) => {
         const badge = it.k === 'review' && pending ? (pending > 999 ? '999+' : String(pending)) : it.k === 'requests' && waiting ? String(waiting) : null
         return <RailButton key={it.k} it={it} on={page === it.k} badge={badge} onClick={() => go(it.k)} />
       })}

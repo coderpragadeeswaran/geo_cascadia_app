@@ -196,8 +196,9 @@ def public(request, r, on=None):
         "kind": r["kind"], "kind_label": KIND_LABEL.get(r["kind"], r["kind"]), "findings": list(r["findings"] or []),
         "object_type": r["object_type"], "object_id": r["object_id"], "street": r["street"], "lat": r["lat"], "lon": r["lon"],
         "title": r["title"], "priority": r["priority"], "priority_source": r["priority_source"],
-        "status": r["status"], "status_label": STATUS_LABEL[r["status"]], "overdue": overdue(r, on),
-        "due": deadlines.due_state(r, on),                    # D82: On track / Due soon / N days late (+ the ladder step)
+        # D98 (P9): a Practice visit has no due date to show: no due chip, never "overdue"
+        "status": r["status"], "status_label": STATUS_LABEL[r["status"]], "overdue": overdue(r, on) and not r.get("practice"),
+        "due": None if r.get("practice") else deadlines.due_state(r, on),   # D82: On track / Due soon / N days late
         "created_by": r["created_name"], "created_at": iso(r["created_at"]),
         "assigned_to": ({"id": r["assigned_to"], "name": r["assigned_name"], "title": r["assigned_title"],
                          "department": r.get("assigned_department")} if r["assigned_to"] else None),

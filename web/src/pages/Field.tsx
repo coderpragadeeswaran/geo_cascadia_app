@@ -55,14 +55,15 @@ import { reviewQuestions } from '@/lib/reviewQuestions'
 import { submitVisit, useVisitQueue } from '@/lib/useVisitQueue'
 import { newClientId, type QueuedVisit } from '@/lib/visitQueue'
 import { chipOf, metres, type ChipTone } from '@/lib/fieldJobs'
-import { BuildingVisit, LiveCamera, PracticeChip, ProofLine, TodayRoute, useLiveGps, useTodayRoute } from '@/components/FieldHelper'
+import { BuildingVisit, dropVisitDraft, LiveCamera, PracticeChip, ProofLine, TodayRoute, useLiveGps, useTodayRoute } from '@/components/FieldHelper'
 import { cn } from '@/lib/utils'
 import { useUi } from '@/store/ui'
 import { Clip } from '@/components/ui/clip'
-import { fDay, fDist, ft, ftn, fWhen, trServer, useFieldLang, useFieldT } from '@/lib/fieldT'
+import { fDay, fDist, fPick, ft, ftn, fWhen, trServer, useFieldLang, useFieldT } from '@/lib/fieldT'
 import { getLang, putLang } from '@/api/setup'
 import { useBack } from '@/lib/back'
 import { useLang } from '@/lib/i18n'
+import { PlaceName } from '@/lib/placeNames'
 
 const ANSWER: Record<string, string> = { approved: 'Yes', rejected: 'No', appealed: 'Not sure' }
 type Gps = { lat: number; lon: number; accuracy: number | null }
@@ -190,9 +191,13 @@ function HomeList({ onWo, onItem, queue, onDrop }: { onWo: (id: number) => void;
   const toVisit = todo.filter((w) => !byWo.has(w.id)).length
   const waitingQ = rows?.filter((r) => r.status === 'pending').length ?? 0
   const failed = queue.filter((q) => q.state === 'failed')
+  // D98 (P12): a job no longer to visit (delivered, closed, moved) keeps no answers on the phone
+  const doneIds = done.map((w) => w.id).join(',')
+  useEffect(() => { for (const id of doneIds ? doneIds.split(',') : []) dropVisitDraft(me?.id, Number(id)) }, [doneIds, me?.id])
   return (
     <>
-      <p className="t-small ink2">{me?.name}{me?.department_name ? ` · ${me.department_name}` : ''}</p>
+      {/* D98 (P14): in Tamil on the Tamil screens ("வடக்கு வரி வசூலர் 1 · வருவாய்") */}
+      <p className="t-small ink2" data-field-me>{fPick(me?.name, me?.ta?.name)}{me?.department_name ? ` · ${fPick(me.department_name, me.ta?.department)}` : ''}</p>
       <h1 className="t-title mt-1" style={{ fontSize: 24 }}>{wos.isPending ? ft('Loading your jobs…') : toVisit ? ftn(toVisit, '{n} job to visit', '{n} jobs to visit') : ft('Nothing to visit')}</h1>
       {wos.isError && <p className="t-small mt-3">{ft('Couldn’t load your jobs.')} <button className="link" onClick={() => wos.refetch()}>{ft('Try again')}</button></p>}
       {wos.data && <FieldToday rows={todo} />}
@@ -256,7 +261,9 @@ function JobCard({ w, chip, dist, onOpen, quiet, n }: { w: WorkOrder; chip: Chip
           style={{ background: 'var(--ns-sodium)', color: 'var(--ns-bg0)' }} aria-label={ft('Stop {n}', { n })}>{n}</span>}
       </span>
       <span className="min-w-0 flex-1">
-        <span className={cn('block leading-snug', quiet ? 'text-[16px] ink2' : 'text-[18px] font-[580]')}>{w.practice ? ft('Practice visit') : w.street ?? ft('This place')}</span>
+        {/* D98 (P11): the street in Tamil, large, English small below (Tamil screens) */}
+        {w.practice ? <span className={cn('block leading-snug', quiet ? 'text-[16px] ink2' : 'text-[18px] font-[580]')}>{ft('Practice visit')}</span>
+          : <PlaceName en={w.street} fallback={ft('This place')} className={cn('block leading-snug', quiet ? 'text-[16px] ink2' : 'text-[20px] font-[600]')} />}
         {!quiet && <span className="t-small ink2 mt-0.5 block line-clamp-2">{w.practice ? ft('Every real step, here. Not counted, not sent to the register.') : trServer(w.title)}</span>}
         <span className="mt-1.5 flex flex-wrap items-center gap-2">
           {w.practice ? <PracticeChip /> : <StatusChip c={chip} />}
@@ -391,7 +398,7 @@ function Look({ w }: { w: WoDetail }) {
       <p className="text-[24px] font-[640] leading-tight" style={{ fontStretch: '92%' }}>{w.question}</p>
       <div className="mt-3 flex items-start gap-2.5">
         <ObjIcon w={w} className="mt-0.5 size-5 shrink-0 ink2" />
-        <p className="t-body ink2">{w.street ?? ft('This place')} · {trServer(w.title)}</p>
+        <div className="t-body ink2"><PlaceName en={w.street} fallback={ft('This place')} className="text-[19px] font-[600] text-ink" /><span className="mt-0.5 block">{trServer(w.title)}</span></div>
       </div>
       {w.object_type !== 'dark_stretch'
         ? <div className="mt-3"><EvidenceViews plain kind={w.object_type} id={w.object_id} at={{ lat: w.lat, lng: w.lon }} target={target} maxPhoto={640} area={w.area} /></div>
@@ -513,7 +520,7 @@ function Waiting({ w, onBack }: { w: WoDetail; onBack: () => void }) {
   return (
     <div>
       <BackButton onClick={onBack} />
-      <h1 className="t-title mt-2" style={{ fontSize: 24 }}>{w.street ?? 'Job'}</h1>
+      <h1 className="t-title mt-2" style={{ fontSize: 24 }}><PlaceName en={w.street} fallback={ft('Job')} /></h1>
       <div className="sheet mt-4 flex items-start gap-3 px-4 py-4">
         <CloudUpload className="mt-0.5 size-6 shrink-0" style={{ color: 'var(--ns-sodium)' }} />
         <p className="t-body">{ft('Your answer is waiting to send. It goes by itself when the network is back.')}</p>
@@ -528,7 +535,7 @@ function Recorded({ w, onBack }: { w: WoDetail; onBack: () => void }) {
     <div>
       <BackButton onClick={onBack} />
       {w.practice && <div className="mt-2"><PracticeChip /></div>}
-      <h1 className="t-title mt-2" style={{ fontSize: 24 }}>{w.practice ? ft('Practice visit') : w.street ?? 'Job'}</h1>
+      <h1 className="t-title mt-2" style={{ fontSize: 24 }}>{w.practice ? ft('Practice visit') : <PlaceName en={w.street} fallback={ft('Job')} />}</h1>
       <p className="t-body ink2 mt-1">{trServer(w.question)}</p>
       <div className="sheet mt-4 px-4 py-4">
         {w.field_result ? (

@@ -144,7 +144,8 @@ function Group({ label, items, onGo, numbers }: { label: string; items: Notice[]
       <ul className="gc-stagger space-y-1.5">
         <AnimatePresence initial={false}>
           {items.map((n) => {
-            const k = KIND[n.kind] ?? KIND.assigned
+            // D98 (B2): an owner's confirmation is good news (the disputed answer keeps the warning)
+            const k = n.kind === 'owner_reply' && n.title.startsWith('Owner confirmed') ? { ...KIND.verified, word: KIND.owner_reply.word } : KIND[n.kind] ?? KIND.assigned
             return (
               <motion.li key={n.id} layout={!REDUCED} initial={false} exit={{ opacity: 0 }}>
                 <button onClick={() => onGo(n)} data-notice={n.kind}

@@ -19,7 +19,7 @@ export function usePhone() {
   return p
 }
 
-/** pages that need a laptop's screen: on a phone they show "Best on a laptop" with the reason */
+/** pages that need a laptop's screen: not on the phone (D98: opened there, the phone goes home); the reasons stay as notes */
 export const LAPTOP_ONLY: Partial<Record<Page, string>> = {
   review: 'Reviewing findings compares Street View photos, the map and the register side by side.',
   settings: 'Settings has wide tables of zones, users, due dates and the GIS link.',

@@ -16,6 +16,7 @@ import { EvidencePhoto, staticUrl, usePhotoSwap } from '@/components/EvidencePho
 import { REDUCED } from '@/components/DueChip'
 import { useHelp } from '@/components/HelpPanel'
 import { helpFor } from '@/lib/helpContent'
+import { inTamil, trServer } from '@/lib/fieldT'
 import { CT, type CKey } from '@/lib/copilotStrings'
 import { tr, type Lang } from '@/lib/i18n'
 import { showsBoxes, shownView } from '@/lib/photoSwap'
@@ -30,7 +31,7 @@ export function CardView({ card, msg }: { card: Card; msg: Msg }) {
   const t = (k: CKey, v?: Record<string, string | number>) => tr(CT, k, lang, v)
   switch (card.type) {
     case 'places': return <Places c={card} t={t} lang={lang} />
-    case 'orders': return <Orders c={card} t={t} />
+    case 'orders': return <Orders c={card} t={t} lang={lang} />
     case 'stat': return <Stat c={card} t={t} />
     case 'notes': return <Notes c={card} t={t} />
     case 'requests': return <Requests c={card} t={t} />
@@ -208,8 +209,10 @@ function Places({ c, t }: { c: Extract<Card, { type: 'places' }>; t: TFn; lang: 
   )
 }
 
-function Orders({ c, t }: { c: Extract<Card, { type: 'orders' }>; t: TFn }) {
+function Orders({ c, t, lang }: { c: Extract<Card, { type: 'orders' }>; t: TFn; lang: string }) {
   const field = useMe().data?.user?.role === 'field'
+  // D98 (P14): an answer in Tamil shows the finding's details in Tamil too ("வீடு, 2 தளங்கள் காணப்பட்டன")
+  const tt = (s: string | null | undefined) => (lang === 'ta' && s ? inTamil(() => trServer(s)) : s)
   const open = (id: number) => {
     useCopilot.getState().setOpen(false)
     if (field) window.dispatchEvent(new CustomEvent('gc:field-open', { detail: id }))
@@ -224,8 +227,8 @@ function Orders({ c, t }: { c: Extract<Card, { type: 'orders' }>; t: TFn }) {
           <li key={w.id}>
             <button className="flex w-full cursor-pointer items-center gap-3 rounded-[var(--ns-r-control)] px-1.5 py-2 text-left transition-colors hover:bg-line" onClick={() => open(w.id)}>
               <span className="min-w-0 flex-1">
-                <span className="block truncate text-[15px] font-[580] leading-tight">{w.street ?? w.title ?? '—'}</span>
-                <span className="t-small ink2 block truncate">{[w.number, w.title !== w.street ? w.title : null, w.who].filter(Boolean).join(' · ')}</span>
+                <span className="block truncate text-[15px] font-[580] leading-tight">{w.street ?? tt(w.title) ?? "—"}</span>
+                <span className="t-small ink2 block truncate">{[w.number, w.title !== w.street ? tt(w.title) : null, w.who].filter(Boolean).join(' · ')}</span>
               </span>
               {w.due_label && <span className="shrink-0 rounded-full px-2 py-0.5 text-[12.5px] font-[580]"
                 style={w.due_state === 'overdue' ? { background: TONE.rose, color: 'var(--ns-bg0)' } : { color: w.due_state === 'due_soon' ? TONE.sodium : TONE.teal, boxShadow: 'inset 0 0 0 1px currentColor' }}>{w.due_label}</span>}

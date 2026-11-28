@@ -135,7 +135,19 @@ class Principal:
                 "role_label": ROLE_LABEL.get(self.role, self.role), "corporation_id": self.corporation_id,
                 "corporation_name": self.corporation_name, "zone_id": self.zone_id, "zone_name": self.zone_name,
                 "department": self.department, "department_name": DEPARTMENT_NAME.get(self.department),
-                "city_name": self.city_name, "change_required": self.must_change, "demo": self.demo}
+                "city_name": self.city_name, "change_required": self.must_change, "demo": self.demo,
+                "ta": self.tamil()}
+
+    def tamil(self):
+        """D98 (P14): this user's own line in Tamil, for the field app's Tamil screens (name only when it is made of a
+        zone and a title, e.g. "North Bill Collector 1"; a person's own name is never changed)"""
+        from .tamilnames import office_words
+        try:
+            return office_words({"name": self.name, "title": self.title, "role_label": ROLE_LABEL.get(self.role, self.role),
+                                 "zone_name": self.zone_name, "department_name": DEPARTMENT_NAME.get(self.department),
+                                 "corporation_name": self.corporation_name})
+        except Exception:                               # noqa: BLE001 - never fails /me
+            return None
 
 
 OFFLINE = Principal(role="offline", name="Offline (read only)")
@@ -728,6 +740,7 @@ POLICY = {
     ("GET", "/visit-checks"): Rule(HZ, why="Field users don't review visits."),
     ("POST", "/visit-checks/{wid}"): Rule(HZ, why="Only Head office and zonal offices review visits."),
     ("GET", "/field/start"): Rule(frozenset({F}), why="Only Field staff have a day's route."),
+    ("POST", "/field/place-names"): Rule(HZF, why="Street names in Tamil are for signed-in staff."),   # D98 (P11)
     # D85: the citizen self-check link — offices make / cancel it on a work order (zone checked in the handler); the
     # owner's page is public and the token is its only key (ownercheck.py); officers of the order see the owner's photo
     ("POST", "/workorders/{wid}/owner-link"): WO_EDIT, ("POST", "/workorders/{wid}/owner-link/revoke"): WO_EDIT,

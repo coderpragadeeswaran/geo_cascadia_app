@@ -6,7 +6,10 @@
  *  - LiveCamera: the photo is taken inside the app with the camera (getUserMedia); no gallery picker.
  *  - useLiveGps + DistanceMeter: "You're 120 m away", live; the server checks the same rule again.
  *  - BuildingVisit: the building job, one step per screen: look -> this is it / can't find it -> floors -> use ->
- *    photo -> note + send. Works with the phone's send queue (lib/visitQueue.ts). */
+ *    photo -> note + send. Works with the phone's send queue (lib/visitQueue.ts).
+ *  - D98 (P12): the answers given (this is it / can't find it + why, floors, use, the note) are kept on this phone per job
+ *    until the visit is delivered: after Back, or a visit the server refused (e.g. too far), the job opens where it was;
+ *    only the photo is taken again. */
 import { useQueryClient } from '@tanstack/react-query'
 import { AnimatePresence, motion } from 'framer-motion'
 import {
@@ -28,6 +31,7 @@ import { cn } from '@/lib/utils'
 import { ft, ftn, fDist, trServer } from '@/lib/fieldT'
 import { useBack } from '@/lib/back'
 import { useConfig } from '@/api/queries'
+import { PlaceName } from '@/lib/placeNames'
 
 // ------------------------------------------------------------------------------------------------ live GPS
 export type LiveGps = { state: 'asking' } | { state: 'ok'; gps: Gps; at: number } | { state: 'off'; why: string }
@@ -219,27 +223,44 @@ const REASONS = ['Building is gone', 'Can’t reach it', 'Wrong place on the map
 type Found = 'yes' | 'no' | null
 type Sent = { key: string; weak: boolean }
 
+// ------------------------------------------------------------------------------------------------ D98 (P12): answers kept
+type Draft = { step: number; found: Found; reason: string | null; reasonText: string; floors: number; use: FieldUse | null; note: string; at: number }
+const draftKey = (userId: number | undefined, woId: number) => `gc-visit-draft:${userId ?? 0}:${woId}`
+function readDraft(k: string): Draft | null {
+  try { const d = JSON.parse(localStorage.getItem(k) ?? 'null'); return d && typeof d.step === 'number' ? d as Draft : null } catch { return null }
+}
+/** forget a job's kept answers (its visit was delivered, or it is no longer the officer's to visit) */
+export function dropVisitDraft(userId: number | undefined, woId: number) { try { localStorage.removeItem(draftKey(userId, woId)) } catch { /* private mode */ } }
+
 export function BuildingVisit({ w, onBack }: { w: WoDetail; onBack: () => void }) {
   const me = useMe().data?.user
   const g = useLiveGps()
   const near = nearness(g, w.front)
-  const [step, setStep] = useState(0)
+  const dk = draftKey(me?.id, w.id)
+  // D98 (P12): reopened after Back or a refused send: the answers given, and the step it was on (at most the photo,
+  // which is always taken again)
+  const [d0] = useState(() => readDraft(dk))
+  const [step, setStep] = useState(() => (d0 ? Math.min(d0.step, d0.found === 'no' ? 2 : 4) : 0))
   const [dir, setDir] = useState(1)
-  const [found, setFound] = useState<Found>(null)
-  const [reason, setReason] = useState<string | null>(null)
-  const [reasonText, setReasonText] = useState('')
-  const [floors, setFloors] = useState<number>(w.system?.floors ?? 1)
-  const [use, setUse] = useState<FieldUse | null>(null)
+  const [found, setFound] = useState<Found>(d0?.found ?? null)
+  const [reason, setReason] = useState<string | null>(d0?.reason ?? null)
+  const [reasonText, setReasonText] = useState(d0?.reasonText ?? '')
+  const [floors, setFloors] = useState<number>(d0?.floors ?? w.system?.floors ?? 1)
+  const [use, setUse] = useState<FieldUse | null>(d0?.use ?? null)
   const [photo, setPhoto] = useState<ResizedPhoto | null>(null)
   const [preview, setPreview] = useState<string | null>(null)
   const [camera, setCamera] = useState(false)
-  const [note, setNote] = useState('')
+  const [note, setNote] = useState(d0?.note ?? '')
   const [busy, setBusy] = useState(false)
   const [msg, setMsg] = useState<string | null>(null)
   const [sent, setSent] = useState<Sent | null>(null)
   const [clientId] = useState(newClientId)
   useEffect(() => () => { if (preview) URL.revokeObjectURL(preview) }, [preview])
   useEffect(() => { document.getElementById('field-scroll')?.scrollTo({ top: 0 }) }, [step, sent])
+  useEffect(() => {                                    // D98 (P12): kept on the phone as they are given (never the photo)
+    if (found == null && step === 0) return
+    try { localStorage.setItem(dk, JSON.stringify({ step, found, reason, reasonText, floors, use, note, at: Date.now() } satisfies Draft)) } catch { /* private mode */ }
+  }, [dk, step, found, reason, reasonText, floors, use, note])
   useBack(step > 0 && !sent, () => { setDir(-1); setMsg(null); setStep((s) => Math.max(0, s - 1)) }, { key: step, level: 20, always: true })   // D94
   // the screens in order; "Can't find it" skips floors and use
   const screens = found === 'no' ? ['look', 'found', 'photo', 'send'] as const : ['look', 'found', 'floors', 'use', 'photo', 'send'] as const
@@ -260,7 +281,7 @@ export function BuildingVisit({ w, onBack }: { w: WoDetail; onBack: () => void }
       setSent({ key: clientId, weak: !!g.gps.accuracy && g.gps.accuracy > (w.front?.radius_m ?? 50) })
     } catch { setMsg(ft('It couldn’t be saved on this phone. Try again.')) } finally { setBusy(false) }
   }
-  if (sent) return <VisitSent w={w} sent={sent} onBack={onBack} />
+  if (sent) return <VisitSent w={w} sent={sent} onBack={onBack} onDelivered={() => dropVisitDraft(me?.id, w.id)} />
   const slide = REDUCED ? {} : { initial: { opacity: 0, x: dir * 28 }, animate: { opacity: 1, x: 0 }, exit: { opacity: 0, x: dir * -28 }, transition: { duration: 0.22, ease: [0.2, 0.7, 0.2, 1] as const } }
   return (
     <div data-building-visit data-practice={w.practice ? '' : undefined}>
@@ -406,7 +427,9 @@ function LookStep({ w }: { w: WoDetail }) {
   return (
     <>
       <Q>{ft('Look for this building')}</Q>
-      <p className="t-body ink2 mt-1">{w.practice ? ft('Practice: the building in front of the spot where this was made.') : w.street ?? ft('This place')}</p>
+      {/* D98 (P11): the street in Tamil, large, English small below (Tamil screens) */}
+      <div className="t-body ink2 mt-1">{w.practice ? ft('Practice: the building in front of the spot where this was made.')
+        : <PlaceName en={w.street} fallback={ft('This place')} className="text-[20px] font-[620] text-ink" />}</div>
       {w.practice ? <PracticePhoto lat={w.lat} lon={w.lon} />
         : <div className="mt-3"><EvidenceViews plain kind="building" id={w.object_id} at={{ lat: w.lat, lng: w.lon }} target="building" maxPhoto={640} area={w.area} /></div>}
       {s?.sign && <p className="mt-3 rounded-[var(--ns-r-control)] px-3 py-2.5 text-[18px] font-[620]" style={{ background: 'var(--ns-bg2)' }}>“{s.sign}”</p>}
@@ -425,12 +448,12 @@ const Fact = ({ k, children }: { k: string; children: React.ReactNode }) => (
 )
 
 /** after Send: the answer is with the zonal office; the photo check's result arrives a little later */
-function VisitSent({ w, sent, onBack }: { w: WoDetail; sent: Sent; onBack: () => void }) {
+function VisitSent({ w, sent, onBack, onDelivered }: { w: WoDetail; sent: Sent; onBack: () => void; onDelivered: () => void }) {
   // D85 (Fix 2): "Sent ✓" at once. The phone's queue delivers the visit (Saving… → Saved), then the photo check runs on
   // the server in the background; its result comes as a notification (the bell) and on the place's history.
   const qc = useQueryClient()
   const q = useQueuedState(sent.key)
-  useEffect(() => { if (q.state === 'gone') void refreshWo(qc) }, [q.state, qc])
+  useEffect(() => { if (q.state === 'gone') { onDelivered(); void refreshWo(qc) } }, [q.state, qc])   // eslint-disable-line react-hooks/exhaustive-deps
   const line = q.state === 'gone' ? ft(w.practice ? 'Practice saved. Nothing goes to your zonal office.' : 'Saved with your zonal office.') : q.state === 'failed' ? ft('Not sent: {m}', { m: q.message ?? ft('it was refused.') })
     : q.tries > 0 ? ft('No signal right now — it goes by itself when the network is back.') : ft('Saving…')
   return (

@@ -647,8 +647,12 @@ def _name_match(want, have):
 def _wo_item(w, lang, role):
     due = w.get("due") or {}
     who = (w.get("assigned_to") or {}).get("name")
+    zone = w.get("zone_name")
+    if lang == "ta":                                          # D98 (P14): "North Bill Collector 1" -> "வடக்கு வரி வசூலர் 1"
+        from . import tamilnames
+        who, zone = (tamilnames.person(who) or who) if who else who, tamilnames.zone(zone) if zone else zone
     return {"id": w["id"], "number": None if role == "field" else w["number"], "title": w.get("title"), "street": w.get("street"),
-            "zone": w.get("zone_name"), "due_state": due.get("state"), "due_label": due.get("label"), "who": who,
+            "zone": zone, "due_state": due.get("state"), "due_label": due.get("label"), "who": who,
             "status": w.get("status_label"), "kind": w.get("object_type"), "area": w.get("area"), "object_id": w.get("object_id"),
             "lat": w.get("lat"), "lon": w.get("lon")}
 

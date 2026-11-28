@@ -127,14 +127,15 @@ const S = {
   'bldg.under_construction': { en: 'a building under construction', ta: 'கட்டுமானத்தில் உள்ள ஒரு கட்டடம்' },
   'bldg.other': { en: 'a building', ta: 'ஒரு கட்டடம்' },
   // the message an office sends with the link (WhatsApp / copy): Tamil first, then English. D86: it says why, from the
-  // order's real finding (ownercheck.compare): a difference, a building not in the register, or (nothing comparable) plain
+  // order's real finding (ownercheck.compare): a difference, a building not in the register, or (nothing comparable) plain.
+  // D98 (B3): the link on a line of its own, so WhatsApp makes the whole address one link
   'msg.place': { en: '{street}, Ward {n}', ta: '{street}, வார்டு {n}' },
-  'msg.diff': { en: '{corp} street survey recorded your property at {place} as: {seen}. Our property register shows: {reg}. Please confirm or correct within 15 days: {url}',
-    ta: '{corp} தெரு ஆய்வில், {place} இல் உள்ள உங்கள் சொத்து இவ்வாறு பதிவானது: {seen}. எங்கள் சொத்துவரிப் பதிவேட்டில் உள்ளது: {reg}. 15 நாட்களுக்குள் உறுதிசெய்யவும் அல்லது திருத்தவும்: {url}' },
-  'msg.new': { en: '{corp} street survey recorded {bldg} at {place} that we could not find in our property register. Please confirm the details: {url}',
-    ta: '{corp} தெரு ஆய்வில், {place} இல் {bldg} பதிவானது; அதை எங்கள் சொத்துவரிப் பதிவேட்டில் காண முடியவில்லை. விவரங்களை உறுதிசெய்யவும்: {url}' },
-  'msg.plain': { en: '{corp} street survey looked at your property at {place}. Some details may differ from our property register. Please confirm or correct within 15 days: {url}',
-    ta: '{corp} தெரு ஆய்வில், {place} இல் உள்ள உங்கள் சொத்தைப் பார்த்தோம். சில விவரங்கள் எங்கள் சொத்துவரிப் பதிவேட்டிலிருந்து வேறுபடலாம். 15 நாட்களுக்குள் உறுதிசெய்யவும் அல்லது திருத்தவும்: {url}' },
+  'msg.diff': { en: '{corp} street survey recorded your property at {place} as: {seen}. Our property register shows: {reg}. Please confirm or correct within 15 days:\n{url}',
+    ta: '{corp} தெரு ஆய்வில், {place} இல் உள்ள உங்கள் சொத்து இவ்வாறு பதிவானது: {seen}. எங்கள் சொத்துவரிப் பதிவேட்டில் உள்ளது: {reg}. 15 நாட்களுக்குள் உறுதிசெய்யவும் அல்லது திருத்தவும்:\n{url}' },
+  'msg.new': { en: '{corp} street survey recorded {bldg} at {place} that we could not find in our property register. Please confirm the details:\n{url}',
+    ta: '{corp} தெரு ஆய்வில், {place} இல் {bldg} பதிவானது; அதை எங்கள் சொத்துவரிப் பதிவேட்டில் காண முடியவில்லை. விவரங்களை உறுதிசெய்யவும்:\n{url}' },
+  'msg.plain': { en: '{corp} street survey looked at your property at {place}. Some details may differ from our property register. Please confirm or correct within 15 days:\n{url}',
+    ta: '{corp} தெரு ஆய்வில், {place} இல் உள்ள உங்கள் சொத்தைப் பார்த்தோம். சில விவரங்கள் எங்கள் சொத்துவரிப் பதிவேட்டிலிருந்து வேறுபடலாம். 15 நாட்களுக்குள் உறுதிசெய்யவும் அல்லது திருத்தவும்:\n{url}' },
   'msg.street': { en: 'your street', ta: 'உங்கள் தெரு' },
   'msg.corp': { en: 'The corporation', ta: 'மாநகராட்சி' },
 } as const

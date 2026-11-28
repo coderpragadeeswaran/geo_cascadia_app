@@ -329,11 +329,17 @@ def checks_decide(wid: int, body: DecideIn, request: Request):
     if r["status"] != "visited" or r.get("proof_review"):
         raise HTTPException(409, "This visit was already decided or has moved on. Open it again.")
     note = (body.note or "").strip() or None
+    # D98 (P10): the field officer who made the visit hears the decision (the reason too when it is sent back)
+    officer = r.get("visited_by") or r["assigned_to"]
+    when = f"{datetime.now(timezone.utc):%Y%m%d%H%M%S}"
     with _pool(request).connection() as c:
         if body.decision == "approve":
             c.execute("""update work_orders set proof_review = 'approved', proof_reviewed_by = %s, proof_reviewed_at = now(),
                          updated_at = now() where id = %s""", (p.id, wid))
             event(c, wid, p, "photo_approved", "visited", "visited", note=note)
+            if officer and not r.get("is_test"):
+                deadlines.notify(c, [officer], "photo_result", wid, "Visit approved by your zonal office",
+                                 f"{r['street'] or 'This place'}" + (f": {note}" if note else ""), f"approved:{wid}:{when}")
         else:
             # the old photo stays stored (field_photo) until the next visit replaces it
             c.execute("""update work_orders set status = 'assigned', field_result = null, field_note = null,
@@ -343,10 +349,10 @@ def checks_decide(wid: int, body: DecideIn, request: Request):
                          proof_checked_at = null, weak_gps = false, front_m = null, proof_review = null,
                          proof_reviewed_by = %s, proof_reviewed_at = now(), updated_at = now() where id = %s""", (p.id, wid))
             event(c, wid, p, "sent_back", "visited", "assigned", note=note, had_photo=bool(r["field_photo"]))
-            if r["assigned_to"]:
-                deadlines.notify(c, [r["assigned_to"]], "sent_back", wid, "Please visit again",
-                                 f"{r['street'] or 'This place'}: the photo didn't match the building." + (f" {note}" if note else ""),
-                                 f"sent_back:{wid}:{datetime.now(timezone.utc):%Y%m%d%H%M%S}")
+            if officer and not r.get("is_test"):
+                why = note or (r.get("proof_reason") or "the photo didn't match the building").rstrip(".")
+                deadlines.notify(c, [officer], "sent_back", wid, "Please visit again",
+                                 f"{r['street'] or 'This place'}: {why}", f"sent_back:{wid}:{when}")
         r2 = _row(c, wid)
     audit.note(request, decision=body.decision, has_note=bool(note), label=label_of(r2))
     return {"offline": False, **wo_public(request, r2)}

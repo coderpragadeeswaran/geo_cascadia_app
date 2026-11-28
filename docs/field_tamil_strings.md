@@ -467,4 +467,30 @@ pole = மின்கம்பம் · streetlight = தெருவிளக�
 | Photo doesn't match | புகைப்படம் பொருந்தவில்லை | |
 | Photo check: unsure | புகைப்படச் சரிபார்ப்பு: உறுதியில்லை | |
 
-366 strings.
+## D98: finding details, the zonal office's decision on a visit
+
+| English | தமிழ் | Correction |
+|---|---|---|
+| {n} floor seen | {n} தளம் காணப்பட்டது | |
+| {n} floors seen | {n} தளங்கள் காணப்பட்டன | |
+| mixed use | கலப்புப் பயன்பாடு | |
+| shop + home | கடை + வீடு | |
+| institution | நிறுவனம் | |
+| industrial | தொழிற்சாலை | |
+| under construction | கட்டுமானத்தில் | |
+| other use | பிற பயன்பாடு | |
+| a house | வீடு | |
+| a shop | கடை | |
+| mixed (shop + house) | கலப்பு (கடை + வீடு) | |
+| Visit approved by your zonal office | உங்கள் வருகையை மண்டல அலுவலகம் ஏற்றுக்கொண்டது | |
+| the photo didn’t match the building | புகைப்படம் கட்டடத்துடன் பொருந்தவில்லை | |
+| the photo didn't match the building | புகைப்படம் கட்டடத்துடன் பொருந்தவில்லை | |
+| The photo looks different from the street photo | புகைப்படம் தெருப் புகைப்படத்திலிருந்து வேறுபடுகிறது | |
+| The photo check couldn't run | புகைப்படச் சரிபார்ப்பு இயங்கவில்லை | |
+| The photo check didn't finish | புகைப்படச் சரிபார்ப்பு முடியவில்லை | |
+| The photo is only partly like the street photo | புகைப்படம் தெருப் புகைப்படத்தைப் பகுதியாக மட்டுமே ஒத்துள்ளது | |
+| The photo looks like the street photo | புகைப்படம் தெருப் புகைப்படத்தைப் போலவே உள்ளது | |
+| floors: you counted {a}, the system saw {b} | தளங்கள்: நீங்கள் எண்ணியது {a}, அமைப்பு கண்டது {b} | |
+| Owner confirmed the details | உரிமையாளர் விவரங்களை உறுதிசெய்தார் | |
+
+387 strings.

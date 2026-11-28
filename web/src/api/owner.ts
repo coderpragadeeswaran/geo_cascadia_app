@@ -35,6 +35,7 @@ export interface OwnerAnswer { answer: 'confirmed' | 'disputed'; what: OwnerWhat
 export interface OwnerPage {
   status: OwnerStatus; ref: string; expires_at: string; answer: OwnerAnswer | null
   place?: { area: string | null; corporation: string | null; zone: string | null; ward: number | null; street: string | null
+    corporation_ta?: string | null; zone_ta?: string | null      // D98 (B1)
     found: { use: string | null; floors: number | null; sign: string | null; kind: string }; compare?: OwnerCompare; photo: boolean }
 }
 /** the public calls never send the officer's session cookie */

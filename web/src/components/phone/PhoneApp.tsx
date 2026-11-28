@@ -7,18 +7,18 @@
  *                 Owner answers · Notifications · Map (list first)
  *
  *  Pages that need a laptop's screen (Review, Settings, the Admin pages, GIS, reports, Set up a city, the full map
- *  analysis) show "Best on a laptop" with the reason and a way back, never a squeezed desktop layout. Field staff keep
- *  their own phone app (pages/Field.tsx).
+ *  analysis) are not on the phone (D98: opened from a notification, a link or the assistant, the phone goes home). Field
+ *  staff keep their own phone app (pages/Field.tsx).
  *
  *  D94: Back stays inside the app (lib/back.ts): pages and the Today / Map sections are history entries, sheets and the
- *  Map's chips close / switch back; only Home lets Back leave. Menu (PhoneMenu.tsx) lists the phone's screens and the
- *  laptop features as "Best on a laptop" cards. Ask is the round button bottom right (as on the laptop). Zonal offices
- *  also have Search a property (their zone only) and the Practice visit. */
+ *  Map's chips close / switch back; only Home lets Back leave. Ask is the round button bottom right (as on the laptop).
+ *  Zonal offices also have Search a property (their zone only) and the Practice visit.
+ *  D98 (P7): no Menu and no "Best on a laptop" cards; Daylight / Night is back in the top bar. */
 import { useQueryClient } from '@tanstack/react-query'
 import { AnimatePresence, motion } from 'framer-motion'
 import {
-  ArrowLeft, Bell, CalendarClock, ChevronRight, Gauge, Inbox, Laptop, Map as MapIcon, Menu, MessageSquareText,
-  ScanEye, Search, Target, UserRoundCheck, X,
+  ArrowLeft, Bell, CalendarClock, ChevronRight, Gauge, Inbox, Laptop, Map as MapIcon, MessageSquareText,
+  MoonStar, ScanEye, Search, Sun, Target, UserRoundCheck, X,
 } from 'lucide-react'
 import { lazy, Suspense, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { useCan, useMe } from '@/api/auth'
@@ -36,7 +36,6 @@ import { ago } from '@/components/Notifications'
 import { StatusBadge, useAssignees, whoHasIt } from '@/components/WorkOrder'
 import { LAPTOP_ONLY } from '@/lib/usePhone'
 import { depthNow, useBack } from '@/lib/back'
-import { featureOfPage, LaptopCard, MenuButton } from './PhoneMenu'
 import { AiDot, AiNotice } from '@/components/AiStatus'
 import { cn } from '@/lib/utils'
 import { useUi, type Page } from '@/store/ui'
@@ -52,14 +51,17 @@ const TITLE: Partial<Record<Page, string>> = {
 export default function PhoneApp() {
   const page = useUi((s) => s.page)
   const section = useUi((s) => s.section)
+  const mode = useUi((s) => s.mode)
   const me = useMe().data?.user
   const zonal = me?.role === 'zonal'
   const home = page === 'explore' && !section
   const title = page === 'explore' ? (section === 'list' ? 'Map' : section === 'today' ? 'Today' : section === 'practice' ? 'Practice visit'
     : (zonal ? `${me?.zone_name ?? ''} zone` : me?.city_name ?? me?.corporation_name ?? 'Head office'))
-    : TITLE[page] ?? featureOfPage(page)?.name ?? 'GEO-CASCADIA'
+    : TITLE[page] ?? 'GEO-CASCADIA'
   const askOpen = useCopilot((s) => s.open)
   useEffect(() => { document.getElementById('phone-scroll')?.scrollTo({ top: 0 }) }, [page, section])
+  // D98 (P7): a laptop-only page is not on the phone: opened here (a notification, a link, the assistant), it goes home
+  useEffect(() => { if (LAPTOP_ONLY[page]) useUi.getState().go('explore') }, [page])
   // D94: opened straight on an inner screen (a notification, a shared address): home goes underneath it first, so Back
   // from this screen comes to home instead of leaving the app
   useEffect(() => {
@@ -80,11 +82,12 @@ export default function PhoneApp() {
           </svg>
         ) : <button className="btn tap-icon gc-press" onClick={back} aria-label="Back"><ArrowLeft className="size-5" /></button>}
         <h1 className="min-w-0 flex-1 truncate text-[17.5px] font-[640]" style={{ fontStretch: '88%' }} title={title}>{title}</h1>
-        {/* D94: Daylight / Night is in the Menu, so the header keeps room for the page title */}
+        {/* D98 (P7): Daylight / Night back in the top bar (as before D94) */}
+        <button className="btn tap-icon" aria-label={mode === 'night' ? 'Switch to Daylight' : 'Switch to Night'} data-phone-mode
+          onClick={() => useUi.getState().setMode(mode === 'night' ? 'daylight' : 'night')}>{mode === 'night' ? <Sun className="size-5" /> : <MoonStar className="size-5" />}</button>
         {/* Fix 2: on Home the big "Notifications" tile is the way in; the bell would be the same button twice on one screen */}
         <AiDot />
         {!home && <BellButton />}
-        <MenuButton />
         <AccountMenu compact className="h-11" />
       </header>
       {/* D94 (P5): room under the last row for the round Ask button, so it never covers a button */}
@@ -103,7 +106,7 @@ export default function PhoneApp() {
 }
 
 function Body({ page, section }: { page: Page; section: string | null }) {
-  if (LAPTOP_ONLY[page]) return <BestOnLaptop page={page} />
+  if (LAPTOP_ONLY[page]) return null                       // D98 (P7): on its way home (PhoneApp)
   if (page === 'explore' && section === 'today') return <TodayView />
   if (page === 'explore' && section === 'practice') return <Suspense fallback={<Skel className="h-40" />}><PracticeLazy /></Suspense>
   if (page === 'explore' && section !== 'list') return <Home />
@@ -150,9 +153,6 @@ function Home() {
       <ul className="gc-stagger mt-4 grid grid-cols-2 gap-3" aria-label="Home" data-phone-home>
         {tiles.map((t) => <li key={t.k} className={t.wide ? 'col-span-2' : ''}><Tile t={t} /></li>)}
       </ul>
-      {/* D94 (P3): the laptop features are in the menu as "Best on a laptop" cards */}
-      <button className="t-small ink2 mt-6 flex items-start gap-2 text-left" onClick={() => document.querySelector<HTMLButtonElement>('[data-phone-menu-button]')?.click()} data-phone-laptop-hint>
-        <Laptop className="mt-0.5 size-4 shrink-0" /><span>Review, Settings, reports and more are best on a laptop: see them in <Menu className="inline size-4 align-[-3px]" aria-hidden /> Menu.</span></button>
     </>
   )
 }
@@ -173,21 +173,6 @@ function Tile({ t }: { t: TileDef }) {
           <Num v={t.n} ms={600} /></span>
       )}
     </button>
-  )
-}
-
-// ------------------------------------------------------------------------------------------------ best on a laptop
-/** a laptop page opened on the phone (a notification, a link, the assistant): its "Best on a laptop" card, the reason,
- *  and the way back (D94: the same card as in the menu) */
-function BestOnLaptop({ page }: { page: Page }) {
-  const f = featureOfPage(page)
-  const back = () => (depthNow() > 0 ? history.back() : useUi.getState().go('explore'))
-  return (
-    <div data-best-on-laptop>
-      {f && <LaptopCard f={f} big />}
-      <p className="t-body ink2 mt-3">{LAPTOP_ONLY[page]} Open it on a laptop with the same account.</p>
-      <button className="btn btn-solid tap mt-5 w-full justify-center gc-press" onClick={back}><ArrowLeft className="size-5" /> Back</button>
-    </div>
   )
 }
 

@@ -3125,3 +3125,59 @@ opens the palette. **Limits.** With a side panel open the area name and the sear
 **What.** `QueryHelp.tsx`: the language switch, the Tamil strings and the Tamil meanings of the examples removed (D96's
 English text kept). **Numbers.** `topbar_d96.ts` (now English only) at 1366 × 768: the help 416 px tall, no scroll, 5
 examples, no Tamil character in it; "Dark stretches" ran (11). **Limits.** None; the rule-based search is unchanged.
+
+## D98 — 28 Nov 2026 · Phone round 2 (P7–P14) and the owner link (B1–B3) (branch gislink)
+
+**What / why.** The owner's second real-phone round: the phone's Menu and "Best on a laptop" cards were noise; the bell
+kept counting finished work and only changed after reopening the app; a Practice visit showed "Due tomorrow"; field
+officers never heard when a flagged visit was approved; streets were English only; a refused visit lost its answers;
+Tamil screens still showed English titles, zones and finding details; the owner page showed "North மண்டலம்"; the zonal
+office had no laptop list of owner answers; WhatsApp linked only the IP part of the owner link.
+
+**How.**
+- P7 `phone/PhoneApp.tsx`: `MenuButton`, `BestOnLaptop` and the home hint removed, `PhoneMenu.tsx` deleted; the
+  Sun / Moon button back in the header; a `LAPTOP_ONLY` page → `go('explore')`. `Welcome.tsx`: the menu sentence removed.
+- P8 `deadlines.py`: `_cleared_sql` (order closed / no_issue / cancelled, or not the field officer's / not the zonal
+  office's zone any more) → such notifications come back `read: true` and are left out of `unread` (`_unread`, also after
+  Mark read). Computed on read: no rows changed.
+- P9 `workorders.public` and `notifications_get`: `due` = null (and `overdue` false) for practice orders.
+- P10 `proofcheck.checks_decide`: notifies `visited_by` (else `assigned_to`): approve → `photo_result` "Visit approved by
+  your zonal office"; send back → `sent_back` "Please visit again" + the note or `proof_reason`.
+- P11 `backend/app/tamilnames.py` (new) + `POST /field/place-names` (staff only); migration 038 (`place_names_ta`,
+  `place_names_ta_osm`); `web/src/lib/placeNames.tsx` (new, batched, once per session) → `PlaceName` on the job card,
+  the Look step and the job headers.
+- P12 `FieldHelper.BuildingVisit`: draft in `localStorage` (`gc-visit-draft:<user>:<order>`), restored up to the photo
+  step; dropped when the queue delivers it or the job leaves "to visit".
+- P13 `api/deadlines.ts`: `refetchInterval` 15 s, refetch on focus and reconnect.
+- P14 `/auth/me` carries `ta` (`tamilnames.office_words`); `fieldT.fPick`, new strings and patterns (details in brackets,
+  "N floors seen", "used as …", the photo-check reasons); `fieldT.inTamil` for the Ask panel's order cards; the backend's
+  `_wo_item` puts the assigned person and zone in Tamil for Tamil answers.
+- B1 `ownercheck._place`: `zone_ta`, `corporation_ta`; `OwnerCheck.tsx` uses them in Tamil. B2 `public_answer`
+  (confirmed → zonal office, `owner_reply` "Owner confirmed the details"); `Rail.tsx` "Owner answers" (zonal); the bell
+  shows a confirmation with the check icon. B3 token = 32 of [A-Za-z0-9] (~190 bits), URL `/o/<token>` (`App.tsx` reads
+  it; the preview server answers index.html for it); `owner/strings.ts`: `{url}` on its own line.
+
+**Files.** `backend/app/tamilnames.py` (new), `deadlines.py`, `proofcheck.py`, `ownercheck.py`, `workorders.py`,
+`auth.py`, `copilot_tools.py`, `main.py`; `backend/migrations/038_tamil_place_names.sql`, `039_tidy_d98_name_check.sql`;
+`web/src/components/phone/PhoneApp.tsx`, `phone/PhoneMenu.tsx` (deleted), `Welcome.tsx`, `Notifications.tsx`,
+`AccountMenu.tsx`, `FieldHelper.tsx`, `Rail.tsx`, `copilot/Cards.tsx`, `pages/Field.tsx`, `pages/OwnerCheck.tsx`,
+`pages/owner/strings.ts`, `App.tsx`, `api/deadlines.ts`, `api/auth.ts`, `api/owner.ts`, `lib/fieldT.ts`,
+`lib/placeNames.tsx` (new), `lib/usePhone.ts`; `web/scripts/phone_d98.ts` (new).
+
+**Numbers (28 Nov, test DB).** north.field1: 19 unread rows, 8 about closed / moved work → bell 11; north.zonal 9 → 8
+(then 9 after the owner check). Practice notifications #685 / #629 and orders PR-N-0001/2/4: `due` null. OSM `name:ta`
+fetched for Coimbatore 144, Trichy 65, Madurai 322 names; e.g. Thadagam Road → தடாகம் சாலை, Avarampalayam Road →
+ஆவாரம்பாளையம் சாலை (OSM); 8th Street, Ganapathy → 8வது தெரு, கணபதி (transliteration); 25 job cards in Tamil. P12 at
+390 × 844: floors 2 + house given, left from the photo step → reopened at step 5 of 6, all three answers kept. P13: 2 bell
+requests in 32 s (zonal phone, field app, laptop). B2: a sample "confirmed" answer on WO-N-0111 (note "Sample data - D98
+check") reached North Zone AC's bell and list. B3: the link `…:5173/o/<32 letters/digits>` alone on its line in both
+halves of the message; `/o/<token>` served the app (200); the check's link on WO-N-0003 was cancelled again. B1:
+"வடக்கு மண்டலம் · கோயம்புத்தூர் மாநகராட்சி". Typecheck clean; audit chain intact (10,621 rows). Screens:
+`web/scripts/phone_d98.ts`.
+
+**Limits.** The transliteration is rule-based: vowel length and ந/ன/ண are guessed from the English spelling (e.g.
+சரவனம்பட்டி for Saravanampatti); OSM's name replaces it when OSM has one. OSM's own tag can be another official name
+(Sathy Main Road carries `name:ta` டாக்டர் நஞ்சப்பா சாலை) and is shown as OSM has it. P10 was not run live: deciding the
+only flagged sample visit (WO-N-0114, 8th Street, Ganapathy) would take it away from the owner's phone check. The
+WhatsApp message's Tamil half still names the corporation in English (B1 covers the owner page). Notification bodies keep
+the street in English.

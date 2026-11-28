@@ -49,9 +49,10 @@ const MAPS_VERSION = 'quarterly'
 
 const OwnerCheck = lazy(() => import('@/pages/OwnerCheck'))         // D85: the owner's self-check page (public)
 
-/** D85: #/owner/<token> is the owner's public page — no sign-in, no session, nothing else of the app; anything else is the app */
+/** D85: #/owner/<token> is the owner's public page — no sign-in, no session, nothing else of the app; anything else is the app.
+ *  D98 (B3): new links are a plain path, /o/<token> (letters and digits), so WhatsApp links the whole address */
 export default function App() {
-  const token = /^#\/owner\/([\w-]{20,80})$/.exec(location.hash)?.[1] ?? null
+  const token = /^#\/owner\/([\w-]{20,80})$/.exec(location.hash)?.[1] ?? /^\/o\/([A-Za-z0-9]{20,80})\/?$/.exec(location.pathname)?.[1] ?? null
   if (token) return <Suspense fallback={<Splash />}><OwnerCheck token={token} /></Suspense>
   return <MainApp />
 }

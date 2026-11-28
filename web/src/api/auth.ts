@@ -10,6 +10,8 @@ export interface User {
   corporation_id: string; corporation_name: string | null; zone_id: string | null; zone_name: string | null
   /** D72: Field only (revenue | electrical | town_planning); the corporation's city ("Coimbatore") */
   department?: string | null; department_name?: string | null; city_name?: string | null
+  /** D98 (P14): the same words in Tamil (name only when it is a zone + title name such as "North Bill Collector 1") */
+  ta?: { name: string | null; title: string | null; role: string | null; zone: string | null; department: string | null; corporation: string | null } | null
   /** geo-admin: signed in with a temporary password: the app asks for a new one before anything else */
   change_required?: boolean
   /** D74: a "Try the demo" session: read only on the server */
