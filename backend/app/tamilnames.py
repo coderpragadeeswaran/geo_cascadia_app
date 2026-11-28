@@ -19,6 +19,7 @@ import logging
 import re
 import threading
 import time
+from difflib import SequenceMatcher
 from typing import Dict, List, Optional
 
 from fastapi import APIRouter, Request
@@ -38,7 +39,7 @@ WORDS = {
     "market": "சந்தை", "bridge": "பாலம்", "flyover": "மேம்பாலம்", "park": "பூங்கா", "hospital": "மருத்துவமனை",
     "church": "தேவாலயம்", "mosque": "பள்ளிவாசல்", "junction": "சந்திப்பு", "bypass": "புறவழி",
     "service": "சர்வீஸ்", "ring": "ரிங்", "feet": "அடி", "dr": "டாக்டர்", "doctor": "டாக்டர்", "salai": "சாலை",
-    "theru": "தெரு", "veethi": "வீதி", "street's": "தெரு", "approx": "தோராயமாக", "and": "மற்றும்",
+    "theru": "தெரு", "veethi": "வீதி", "pradhana": "பிரதான", "pradhna": "பிரதான", "kurukku": "குறுக்கு", "street's": "தெரு", "approx": "தோராயமாக", "and": "மற்றும்",
     # places of the covered cities (spelt as their own Tamil names)
     "coimbatore": "கோயம்புத்தூர்", "kovai": "கோவை", "tiruppur": "திருப்பூர்", "trichy": "திருச்சி",
     "tiruchirappalli": "திருச்சிராப்பள்ளி", "madurai": "மதுரை", "salem": "சேலம்", "hosur": "ஓசூர்", "chennai": "சென்னை",
@@ -215,7 +216,7 @@ def _word(tok):
         return tok
     if low in _END:
         return _END[low]
-    if tok.isupper() and len(tok.strip(".")) <= 4:                    # TVS, RS, D (Mart)
+    if tok.isupper() and sum(ch.isalpha() for ch in tok) <= 4:        # TVS, T.V.S., RS, D (Mart)
         letters = [LETTER.get(ch, ch) for ch in tok if ch.isalpha()]
         return ".".join(letters) + ("." if len(letters) > 1 else "")
     if not low.isalpha():
@@ -234,7 +235,8 @@ def _word(tok):
     return (_spell(low, bool(tail)) if low else "") + tail
 
 
-_TOK = re.compile(r"[A-Za-z][A-Za-z'.]*|\d+(?:st|nd|rd|th)?|\s+|.", re.UNICODE)
+# R1: a dot ends a word ("Dr.Radhakrishnan" = "Dr." + "Radhakrishnan"); dotted initials ("T.V.S.") stay one word
+_TOK = re.compile(r"(?:[A-Z]\.){2,}|[A-Za-z][A-Za-z']*\.?|\d+(?:st|nd|rd|th)?|\s+|.", re.UNICODE)
 
 
 def transliterate(name):
@@ -244,6 +246,7 @@ def transliterate(name):
     s = re.sub(r"\(\s*approx\.?\s*\)", "(தோராயமாக)", name, flags=re.I)
     s = re.sub(r"\bmain\s+road\b", "பிரதான சாலை", s, flags=re.I)
     s = re.sub(r"\s+to\s+", " – ", s)
+    s = re.sub(r"\b(Dr)\.(?=[A-Za-z])", r"\1. ", s, flags=re.I)    # R1: "Dr.Radhakrishnan" -> "Dr. Radhakrishnan"
     out = []
     for t in _TOK.findall(s):
         if t[0].isdigit() and not t.isdigit():         # 4th -> 4வது
@@ -324,6 +327,40 @@ def office_words(u):
             "corporation": corporation(u.get("corporation_name"))}
 
 
+# ------------------------------------------------------------------------------------------------ R1: the same name?
+# OSM's `name:ta` is used only when it is the Tamil form of the same English name. Both Tamil names (OSM's and the
+# transliteration of the English one) are reduced to their consonant sounds, without the road-type words and with the
+# Tamil ordinal words as digits, and compared; at least SAME_AT alike = the same name. "Sathy Main Road" against OSM's
+# "டாக்டர் நஞ்சப்பா சாலை" (another official name) scores 0.22 and is not used; "Thadagam Road" / "தடாகம் சாலை" scores 1.
+SAME_AT = 0.7
+_GENERIC = ("சாலை", "தெரு", "பிரதான", "மெயின்", "ரோடு", "ரோட்", "வீதி", "சந்து", "குறுக்கு", "குருக்கு", "வது", "ஆம்")
+_ORDINAL = {"முதல்": "1", "இரண்டாம்": "2", "மூன்றாம்": "3", "நான்காம்": "4", "ஐந்தாம்": "5", "ஆறாம்": "6",
+            "ஏழாம்": "7", "எட்டாம்": "8", "ஒன்பதாம்": "9", "பத்தாம்": "10"}
+_SOUND = {ch: k for chars, k in (("கஙஹ", "k"), ("சஜஸஷஞ", "s"), ("டத", "t"), ("நனண", "n"), ("பஃ", "p"), ("ம", "m"),
+                                 ("ய", "y"), ("ரற", "r"), ("லளழ", "l"), ("வ", "v")) for ch in chars}
+
+
+def _sounds(ta):
+    for w, d in _ORDINAL.items():
+        ta = ta.replace(w, d)
+    for g in _GENERIC:
+        ta = ta.replace(g, " ")
+    out = "".join(_SOUND.get(ch, ch if ch.isdigit() else "") for ch in ta)
+    return re.sub(r"(.)\1+", r"\1", out)                    # a doubled letter is one sound here
+
+
+def same_name(en, ta):
+    """True when OSM's Tamil name `ta` is the Tamil form of the English name `en` (not another name for the road)"""
+    if not en or not ta:
+        return False
+    if re.search(r"[\u0B80-\u0BFF]", en):                  # the English tag is already Tamil
+        return True
+    a, b = _sounds(transliterate(en)), _sounds(ta)
+    if not a and not b:
+        return True
+    return SequenceMatcher(None, a, b).ratio() >= SAME_AT
+
+
 # ------------------------------------------------------------------------------------------------ street names (stored)
 _PARTS = re.compile(r"(\s*,\s*|\s+/\s+|\s+[-–]\s+|\s+to\s+|\s*\(approx\.?\)\s*)", re.I)
 _osm_lock = threading.Lock()
@@ -369,7 +406,10 @@ def _osm_fetch(pool, cities):
             with pool.connection() as c:
                 with c.transaction():
                     for k, v in votes.items():
-                        (en, ta), n = max(v.items(), key=lambda kv: kv[1])
+                        same = {pair: n for pair, n in v.items() if same_name(*pair)}     # R1: only the same name
+                        if not same:
+                            continue
+                        (en, ta), n = max(same.items(), key=lambda kv: kv[1])
                         c.execute("""insert into place_names_ta (key, name_en, name_ta, source, osm_ways) values (%s, %s, %s, 'osm', %s)
                                      on conflict (key) do update set name_ta = excluded.name_ta, source = 'osm',
                                          osm_ways = excluded.osm_ways, made_at = now()
@@ -393,8 +433,20 @@ def street_names(pool, names: List[str]) -> Dict[str, Optional[dict]]:
                 parts[_key(p)] = p.strip()
     keys = list({_key(n) for n in names} | set(parts))
     with pool.connection() as c:
-        have = {r[0]: (r[1], r[2]) for r in c.execute(
-            "select key, name_ta, source from place_names_ta where key = any(%s)", (keys,)).fetchall()}
+        have, other = {}, []
+        for k, en, ta, src in c.execute(
+                "select key, name_en, name_ta, source from place_names_ta where key = any(%s)", (keys,)).fetchall():
+            if src == "osm" and not same_name(en, ta):         # R1: OSM's tag is another name: not used
+                other.append((k, en))
+                continue
+            have[k] = (ta, src)
+        if other:
+            with c.transaction():
+                for k, en in other:
+                    ta = transliterate(en)
+                    c.execute("""update place_names_ta set name_ta = %s, source = 'transliteration', osm_ways = null, made_at = now()
+                                 where key = %s and source = 'osm'""", (ta, k))
+                    have[k] = (ta, "transliteration")
         new = [(k, en, transliterate(en)) for k, en in parts.items() if k not in have]
         if new:
             with c.transaction():

@@ -76,7 +76,7 @@ export function DistanceMeter({ g, near }: { g: LiveGps; near: Near }) {
         {g.state === 'asking' ? <Loader2 className="size-5 shrink-0 animate-spin ink2" /> : here ? <Check className="size-5 shrink-0" style={{ color: tone }} />
           : <LocateFixed className="size-5 shrink-0" style={{ color: tone }} />}
         <span className="flex-1 text-[18px] font-[620]">{text}</span>
-        {g.state === 'ok' && g.gps.accuracy != null && <span className="t-small ink3 inline-flex items-center gap-1"><Signal className="size-4" />±{Math.round(g.gps.accuracy)} m</span>}
+        {g.state === 'ok' && g.gps.accuracy != null && <span className="t-small ink3 inline-flex items-center gap-1"><Signal className="size-4" />{ft('±{n} m', { n: Math.round(g.gps.accuracy) })}</span>}
       </div>
       <div className="mt-2.5 h-2 overflow-hidden rounded-full" style={{ background: 'var(--ns-line-strong)' }} aria-hidden>
         <motion.div className="h-full rounded-full" style={{ background: tone }} initial={false}

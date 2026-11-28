@@ -1035,6 +1035,23 @@ Nova (the Ask answer is built-in while the AWS keys are expired), OpenStreetMap 
 
 ---
 
+## AI. Same-name Tamil streets, owner confirmation saves the visit, the job screen in Tamil (D99, 29 Nov, branch gislink)
+
+On the **real Android phone** (`https://10.171.166.146:5173`) unless the row says laptop.
+
+| # | Do | Expected | Result |
+|---|---|---|---|
+| AI1 | `north.field1`, field app in தமிழ்: My jobs | "Sathy Main Road" shows as சத்தி பிரதான சாலை (English below), not டாக்டர் நஞ்சப்பா சாலை; the other streets as before | |
+| AI2 | Laptop, `coimbatore.commissioner`: Settings › When an owner confirms → "Skip the field visit" | Saved | |
+| AI3 | Laptop, `north.zonal`: a North building order assigned to North Bill Collector 1 → Ask the owner; on the owner page answer "Yes, correct" | The order is Visited; on the phone the job is no longer in "jobs to visit"; the bell: "வருகை தேவையில்லை: உரிமையாளர் உறுதிசெய்தார்" | |
+| AI4 | Laptop, `north.zonal`: that order → Assign to North Bill Collector 1 | Back to Assigned; the phone gets "Assigned to you" and the job is in the route again | |
+| AI5 | Settings › back to "Keep the visit, lower priority"; confirm another order as owner | The job stays on the route (as before), priority one step lower | |
+| AI6 | Field app in தமிழ்: open a job, go through Look, floors, use, photo; then close and reopen the app | Everything in Tamil (only the shop-sign text, the small English street name and "Imagery © Google" stay as they are); the button keeps showing "EN" | |
+
+Cost of this section: about 3 Street View Static photos (≈ $0.02 list); no Nova.
+
+---
+
 ## H. Not visible in the app (check the docs only)
 
 | # | Do | Expected | Result |

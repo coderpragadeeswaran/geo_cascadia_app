@@ -3456,3 +3456,18 @@ Details, numbers, limits and files: explainer 08, D94 entry.
   zonal office too; the zonal office has "Owner answers" on the laptop's left rail (both answers, each opens its order).
   **(B3)** new owner links are `https://<address>:5173/o/<32 letters and digits>` on a line of their own in the message;
   old `#/owner/…` links keep working.
+
+### D99. Same-name Tamil streets, a confirmation that saves the visit, the job screen in Tamil (29 Nov 2026)
+- **R1:** OpenStreetMap's `name:ta` is used only when it is the Tamil form of the same English name: both Tamil names
+  (OSM's and the transliteration of the English one) are reduced to their consonant sounds without road-type words and
+  compared (`tamilnames.same_name`, ≥ 0.7 alike). Otherwise the stored transliteration of the English name is used
+  (Sathy Main Road → சத்தி பிரதான சாலை, not OSM's "டாக்டர் நஞ்சப்பா சாலை"). Translations of a name (Airport Road →
+  விமான நிலையச் சாலை) and partial names count as "not the same name".
+- **R2:** when Head office has chosen "Skip the field visit" (Settings › When an owner confirms; the default "Keep the
+  visit, lower priority" is unchanged — the owner's choice of 29 Nov), an owner's confirmation moves the order to
+  Visited (off the field officer's route), tells the field officer "No visit needed: the owner confirmed", and leaves
+  the zonal office its next step; the zonal office can still send it for a visit with Assign. Disputes unchanged.
+- **R3:** the field app keeps the language chosen on the phone: opening a job, a reload or an app update never switches
+  it (the phone's own choice wins; the server's saved one is used only on a phone without a choice). The job screen's
+  street photo labels, the photo date (Tamil month), the GPS accuracy unit and the owner's photo text are in Tamil on
+  the Tamil screens. Google's attribution "Imagery © Google" and the shop-sign text stay as they are.

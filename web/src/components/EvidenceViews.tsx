@@ -16,7 +16,7 @@ import { placeLabels } from '@/lib/labelLayout'
 import { CLS_LETTER, CLS_NOUN, isDrawnTarget, LETTER_KEY, SIGN_NOT_MATCHED, tagBoxes } from '@/lib/photoTags'
 import { measureText, useFontsReady } from '@/lib/textWidth'
 import { shownView, showsBoxes, swapOf } from '@/lib/photoSwap'
-import { ft } from '@/lib/fieldT'
+import { fieldTamil, fMonth, ft } from '@/lib/fieldT'
 
 /** D62: no building box fits this building's visible outline well enough (M3 overlap below 0.4) */
 export const CANT_TELL = 'Can’t tell which box is this building in this photo.'
@@ -188,6 +188,7 @@ export function EvidenceViews({ kind, id, at, target, maxPhoto = 300, plain = fa
   if (!v) return <p className="t-small ink3 rounded-[var(--ns-r-control)] p-4" style={{ boxShadow: 'inset 0 0 0 1px var(--ns-line)' }}>{plain ? ft('No photo of this place.') : 'No Street View evidence stored for this item.'}</p>
   const drawn = v.boxes.find((x) => isDrawnTarget(x))
   const name = target === 'building' && drawn?.cls === 'signboard' ? 'This building’s sign' : TARGET_NAME[target]
+  // R3: the field app in Tamil reads its photo labels in Tamil (ft is English everywhere else)
   // D66: a Sign photo whose sign box couldn't be matched says so in one plain line (no "Orange = …" in the key)
   const signLost = v.key === 'sign' && !drawn
   const toggle = (c: string) => setHidden((h) => { const n = new Set(h); if (n.has(c)) n.delete(c); else n.add(c); return n })
@@ -199,7 +200,7 @@ export function EvidenceViews({ kind, id, at, target, maxPhoto = 300, plain = fa
     const t = ok ? drawn : undefined
     return (
       <div style={{ maxWidth: maxPhoto }}>
-        <EvidencePhoto view={v} plain label={name} swap={{ served: v.served, current: v.current, date: v.date }}>
+        <EvidencePhoto view={v} plain label={ft(name)} swap={{ served: v.served, current: v.current, date: v.date }}>
           {t ? (
             <>
               <rect x={t.x1} y={t.y1} width={t.x2 - t.x1} height={t.y2 - t.y1} fill="none" stroke="#000" strokeOpacity=".5" strokeWidth="9" rx="4" />
@@ -208,7 +209,7 @@ export function EvidenceViews({ kind, id, at, target, maxPhoto = 300, plain = fa
           ) : <></>}
         </EvidencePhoto>
         <div className="mt-1.5 flex flex-wrap items-center gap-1"><PhotoDate date={sw.state === 'swapped' ? sw.current?.date : v.date} />
-          {t && <span className="t-small ink2">Orange outline = {name.toLowerCase()}</span>}</div>
+          {t && <span className="t-small ink2">{ft(`Orange outline = ${name.toLowerCase()}`)}</span>}</div>
       </div>
     )
   }
@@ -304,9 +305,9 @@ export function PhotoDate({ date }: { date?: string | null }) {
   if (!t) return null
   const old = (monthsAgo(date) ?? 0) > OLD_PHOTO_MONTHS
   return (
-    <span className="tag mr-1" title={old ? 'Taken more than 3 years ago: the street may have changed since' : ft('When Google took this photo')}
+    <span className="tag mr-1 max-w-full whitespace-normal" title={old ? ft('Taken more than 3 years ago: the street may have changed since') : ft('When Google took this photo')}
       style={old ? { color: 'var(--ns-sodium)', boxShadow: 'inset 0 0 0 1px var(--ns-sodium)' } : undefined}>
-      Photo from {t}{old ? ' · over 3 years old' : ''}
+      {ft(old ? 'Photo from {t} · over 3 years old' : 'Photo from {t}', { t: fieldTamil() ? fMonth(date) ?? t : t })}
     </span>
   )
 }

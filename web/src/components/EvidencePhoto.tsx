@@ -75,16 +75,16 @@ export function EvidencePhoto({ view, label, crosshair, className, children, swa
   const photo = (
     <figure ref={fig} className={cn('relative aspect-square w-full overflow-hidden rounded-[var(--ns-r-control)] bg-black', className)}>
       {src && (
-        <img key={src} src={src} alt={sw.state === 'swapped' ? 'Google’s current Street View photo of this spot (no boxes)' : label ?? 'Street View evidence'} className={cn('absolute inset-0 size-full object-cover transition-opacity duration-300', s === 'ok' ? 'opacity-100' : 'opacity-0')}
+        <img key={src} src={src} alt={sw.state === 'swapped' ? ft('Google’s current Street View photo of this spot (no boxes)') : label ?? ft('Street View evidence')} className={cn('absolute inset-0 size-full object-cover transition-opacity duration-300', s === 'ok' ? 'opacity-100' : 'opacity-0')}
           onLoad={() => setState({ src, s: 'ok' })} onError={() => setState({ src, s: 'error' })} referrerPolicy="strict-origin-when-cross-origin" />
       )}
-      {s === 'loading' && <div className="t-small absolute inset-0 flex animate-pulse items-center justify-center bg-white/5 text-white/60" role="status">Loading the Street View photo…</div>}
+      {s === 'loading' && <div className="t-small absolute inset-0 flex animate-pulse items-center justify-center bg-white/5 text-white/60" role="status">{ft('Loading the Street View photo…')}</div>}
       {s === 'capped' && <div className="t-small absolute inset-0 flex flex-col items-center justify-center gap-2 px-6 text-center text-white/80" data-demo-cap><ImageOff className="size-5" /> {DEMO_CAP_TEXT}</div>}
-      {s === 'nokey' && <div className="t-small absolute inset-0 flex flex-col items-center justify-center gap-2 px-6 text-center text-white/70"><ImageOff className="size-5" /> Street View photos can’t be shown on this server.</div>}
+      {s === 'nokey' && <div className="t-small absolute inset-0 flex flex-col items-center justify-center gap-2 px-6 text-center text-white/70"><ImageOff className="size-5" /> {ft('Street View photos can’t be shown on this server.')}</div>}
       {s === 'error' && <div className="t-small absolute inset-0 flex flex-col items-center justify-center gap-2 text-white/70"><ImageOff className="size-5" /> {ft('No Street View image for this view')}</div>}
-      {s === 'gone' && <div className="t-small absolute inset-0 flex flex-col items-center justify-center gap-2 px-6 text-center text-white/75"><ImageOff className="size-5" /> No Street View photo available here any more</div>}
+      {s === 'gone' && <div className="t-small absolute inset-0 flex flex-col items-center justify-center gap-2 px-6 text-center text-white/75"><ImageOff className="size-5" /> {ft('No Street View photo available here any more')}</div>}
       {s === 'ok' && sw.state === 'swapped' && (
-        <span className="t-small absolute left-2 top-2 rounded-[var(--ns-r-control)] px-1.5 py-0.5 text-[12.5px] text-white" style={{ background: 'rgb(0 0 0 / 0.72)' }}>Current photo · no boxes</span>
+        <span className="t-small absolute left-2 top-2 rounded-[var(--ns-r-control)] px-1.5 py-0.5 text-[12.5px] text-white" style={{ background: 'rgb(0 0 0 / 0.72)' }}>{ft('Current photo · no boxes')}</span>
       )}
       {s === 'ok' && showsBoxes(sw) && (
         <svg viewBox="0 0 640 640" className="pointer-events-none absolute inset-0 size-full" aria-hidden>
@@ -99,7 +99,7 @@ export function EvidencePhoto({ view, label, crosshair, className, children, swa
         </svg>
       )}
       <figcaption className="t-data absolute inset-x-0 bottom-0 flex items-end justify-between gap-2 px-2.5 pb-1.5 pt-6 text-[13px] text-white/85" style={{ background: 'linear-gradient(transparent, rgb(0 0 0 / 0.72))' }}>
-        <span>{s === 'capped' ? '' : sw.state === 'swapped' ? (plain ? 'Current photo' : `${Math.round(shown.heading)}°`) : sw.state === 'none' ? '' : label ?? ''}</span>{s !== 'capped' && <span className="shrink-0">Imagery © Google</span>}
+        <span>{s === 'capped' ? '' : sw.state === 'swapped' ? (plain ? ft('Current photo') : `${Math.round(shown.heading)}°`) : sw.state === 'none' ? '' : label ?? ''}</span>{s !== 'capped' && <span className="shrink-0">Imagery © Google</span>}
       </figcaption>
     </figure>
   )

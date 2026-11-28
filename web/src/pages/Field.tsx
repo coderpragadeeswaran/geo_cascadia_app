@@ -650,16 +650,26 @@ function Item({ row, onBack }: { row: ReviewRow; onBack: () => void }) {
 // ------------------------------------------------------------------------------------------------ D87: EN / தமிழ்
 const langKey = (uid: number | undefined) => `gc.fieldLang.${uid ?? 0}`
 
-/** the field app's language: this phone's last choice at once (Tamil when none), then the user's saved one from the
- *  server (users.ui_lang); the store is active only while the field app is on screen */
+/** the field app's language. R3: the language chosen on this phone is kept — opening a job, a reload or an app update
+ *  never switches it. This phone's own choice wins; the user's saved one on the server (users.ui_lang) is used only on a
+ *  phone that has no choice of its own yet (Tamil when neither has one). The switch saves to both. The store is active
+ *  only while the field app is on screen. */
+const langChosen = new Set<number>()                   // R3: users whose language is already set in this session
 function useFieldLanguage(uid: number | undefined) {
   useEffect(() => {
     const st = useFieldLang.getState()
+    st.activate(true)
+    if (uid && langChosen.has(uid)) return () => useFieldLang.getState().activate(false)   // already set: keep it
     let local: string | null = null
     try { local = localStorage.getItem(langKey(uid)) } catch { /* private mode */ }
     st.set(local === 'en' ? 'en' : 'ta')
-    st.activate(true)
-    if (uid) getLang().then((r) => { useFieldLang.getState().set(r.lang); try { localStorage.setItem(langKey(uid), r.lang) } catch { /* private */ } }).catch(() => undefined)
+    if (uid) {
+      langChosen.add(uid)
+      if (local !== 'en' && local !== 'ta') getLang().then((r) => {
+        if (useFieldLang.getState().lang !== r.lang && !localStorage.getItem(langKey(uid))) useFieldLang.getState().set(r.lang)
+        try { if (!localStorage.getItem(langKey(uid))) localStorage.setItem(langKey(uid), r.lang) } catch { /* private */ }
+      }).catch(() => undefined)
+    }
     return () => useFieldLang.getState().activate(false)
   }, [uid])
   const lang = useFieldLang((s) => s.lang)

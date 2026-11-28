@@ -3181,3 +3181,38 @@ halves of the message; `/o/<token>` served the app (200); the check's link on WO
 only flagged sample visit (WO-N-0114, 8th Street, Ganapathy) would take it away from the owner's phone check. The
 WhatsApp message's Tamil half still names the corporation in English (B1 covers the owner page). Notification bodies keep
 the street in English.
+
+## D99 — 29 Nov 2026 · R1–R3: same-name Tamil streets, owner confirmation saves the visit, the job screen in Tamil (branch gislink)
+
+**What / why.** The owner's check: "Sathy Main Road" showed as "டாக்டர் நஞ்சப்பா சாலை" (OSM's Tamil tag is another
+official name); an owner's confirmation left the job on the officer's route; opening a job showed English.
+
+**How.** R1 `tamilnames.same_name` (consonant-sound comparison, `SAME_AT = 0.7`): OSM names are kept only when the same
+name (fetch), and a stored OSM name that is not is replaced by the transliteration when it is next shown (lookup);
+transliteration fixes found on the way: "Dr.Radhakrishnan" splits at the dot, dotted initials ("T.V.S.") become Tamil
+letters, Pradhana / Kurukku known. R2 `ownercheck.public_answer` (skip_visit branch): `owner_reply` "No visit needed: the
+owner confirmed" to the assigned officer; `workorders.owner_skipped` → the zonal office's `assign` on such an order
+(back to Assigned, the owner's answer kept); the laptop's Assign list starts empty for it. R3 `Field.useFieldLanguage`:
+set once per user per session, the phone's stored choice first, the server only without one; `EvidenceViews` /
+`EvidencePhoto` texts through `ft` (`fieldTamil`, `fMonth`), the date tag wraps; `FieldHelper` "±N மீ"; `AskOwner`
+photo text.
+
+**Files.** `backend/app/tamilnames.py`, `ownercheck.py`, `workorders.py`; `web/src/pages/Field.tsx`, `pages/WorkOrders.tsx`,
+`components/EvidenceViews.tsx`, `EvidencePhoto.tsx`, `FieldHelper.tsx`, `AskOwner.tsx`, `lib/fieldT.ts`;
+`web/scripts/phone_r123.ts`, `probe_r3.ts`, `probe_r3_strings.ts` (new).
+
+**Numbers (29 Nov, test DB).** R1: of 570 stored OSM Tamil names 29 are not the same name (e.g. Sathy Main Road, Coimbatore
+- Anaikatti Road → "தடாகம் சாலை", Racecourse Road → "பந்தயச்சாலை", Airport Road); north.field1's 12 job streets: Sathy
+Main Road → சத்தி பிரதான சாலை, Ganapathy - Avarampalayam Road → கணபதி - ஆவாரம்பாளையம் சாலை (OSM part kept). R2 (Coimbatore
+set to "Skip the field visit" for the check, then back to "Keep the visit"): WO-N-0112 owner confirmed (OC-6VDWLX, note
+"Sample data - R2 check") → Visited, not in the officer's jobs, his bell "வருகை தேவையில்லை: உரிமையாளர் உறுதிசெய்தார்",
+zonal next `assign, notice_drafted, no_issue`; Assign → Assigned again, "Assigned to you". R3 at 390 × 844 and
+1366 × 768, server language stubbed to English and the phone set to Tamil: the button stays "EN" on My jobs, the open
+job and after a reload; the job screen's only English lines are the small English street name and "Imagery © Google";
+the floors / use / photo steps none. Typecheck clean; audit intact (10,690 rows).
+
+**Limits.** The same-name check compares sounds, so a translated name is treated as another name and the transliteration
+is shown. The real cause of the switch on the owner's phone could not be reproduced in a fresh browser; the fix makes
+the phone's own choice the only source during use. A "No visit needed" message stays in the officer's bell if the zonal
+office later sends the job for a visit. Coimbatore stays on "Keep the visit", so nothing changes there until Head office
+picks "Skip the field visit".

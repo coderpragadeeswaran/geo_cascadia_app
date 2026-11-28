@@ -419,6 +419,11 @@ def public_answer(token: str, request: Request,
                                  field_note = 'Confirmed by the owner through the self-check link (no field visit).',
                                  updated_at = now() where id = %s""", (w["id"],))
                     event(c, w["id"], actor, "owner_confirmed", w["status"], "visited", ref=o["ref"], effect="skip_visit")
+                    # R2: the job leaves the field officer's route (no longer Assigned); he is told no visit is needed.
+                    # The order is with the zonal office's next step; it can assign it again for a visit.
+                    if w["assigned_to"] and not w.get("is_test"):
+                        deadlines.notify(c, [w["assigned_to"]], "owner_reply", w["id"], "No visit needed: the owner confirmed",
+                                         f"{w['street'] or w['title']}", f"owner_skip:{o['id']}")
                 else:
                     c.execute("""update work_orders set priority = %s, priority_source = 'owner confirmed (lower)',
                                  updated_at = now() where id = %s""", (DOWN[w["priority"]], w["id"]))

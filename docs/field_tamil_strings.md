@@ -493,4 +493,28 @@ pole = மின்கம்பம் · streetlight = தெருவிளக�
 | floors: you counted {a}, the system saw {b} | தளங்கள்: நீங்கள் எண்ணியது {a}, அமைப்பு கண்டது {b} | |
 | Owner confirmed the details | உரிமையாளர் விவரங்களை உறுதிசெய்தார் | |
 
-387 strings.
+## R3: the job screen's street photo; R2: no visit needed
+
+| English | தமிழ் | Correction |
+|---|---|---|
+| This sign | இந்தப் பெயர்ப்பலகை | |
+| This building’s sign | இந்தக் கட்டடத்தின் பெயர்ப்பலகை | |
+| Orange outline = this building | ஆரஞ்சுக் கோடு = இந்தக் கட்டடம் | |
+| Orange outline = this pole | ஆரஞ்சுக் கோடு = இந்த மின்கம்பம் | |
+| Orange outline = this streetlight | ஆரஞ்சுக் கோடு = இந்தத் தெருவிளக்கு | |
+| Orange outline = this sign | ஆரஞ்சுக் கோடு = இந்தப் பெயர்ப்பலகை | |
+| Orange outline = this building’s sign | ஆரஞ்சுக் கோடு = இந்தக் கட்டடத்தின் பெயர்ப்பலகை | |
+| Photo from {t} | புகைப்படம்: {t} | |
+| Photo from {t} · over 3 years old | புகைப்படம்: {t} · 3 ஆண்டுகளுக்கு மேல் பழையது | |
+| Taken more than 3 years ago: the street may have changed since | 3 ஆண்டுகளுக்கு முன் எடுத்தது: தெரு அதன்பின் மாறியிருக்கலாம் | |
+| Loading the Street View photo… | Street View புகைப்படம் ஏற்றப்படுகிறது… | |
+| Street View photos can’t be shown on this server. | இந்த சர்வரில் Street View புகைப்படங்களைக் காட்ட முடியாது. | |
+| No Street View photo available here any more | இங்கே இப்போது Street View புகைப்படம் இல்லை | |
+| Current photo · no boxes | தற்போதைய புகைப்படம் · கட்டங்கள் இல்லை | |
+| Current photo | தற்போதைய புகைப்படம் | |
+| Google’s current Street View photo of this spot (no boxes) | இந்த இடத்தின் Google தற்போதைய Street View புகைப்படம் (கட்டங்கள் இல்லை) | |
+| Street View evidence | Street View புகைப்படம் | |
+| ±{n} m | ±{n} மீ | |
+| No visit needed: the owner confirmed | வருகை தேவையில்லை: உரிமையாளர் உறுதிசெய்தார் | |
+
+406 strings.

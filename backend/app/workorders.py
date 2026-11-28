@@ -1216,6 +1216,14 @@ def wo_get(wid: int, request: Request):
     return out
 
 
+OWNER_NOTE = "Confirmed by the owner through the self-check link (no field visit)."
+
+
+def owner_skipped(r):
+    """R2: the owner confirmed and Head office's rule skipped the field visit (no officer visited)"""
+    return r["status"] == "visited" and r.get("visited_by") is None and r.get("field_note") == OWNER_NOTE
+
+
 def next_actions(p, r, D):
     """the buttons the app offers this user on this order (the API checks each one again)"""
     st, dept = r["status"], D.get(r["department"]) or {}
@@ -1227,6 +1235,8 @@ def next_actions(p, r, D):
         out += ["route", "due"]
     if p.role == "zonal" and st in ("zone", "assigned"):
         out += ["assign", "due"]
+    if p.role == "zonal" and owner_skipped(r):                   # R2: send it back for a visit after all
+        out.append("assign")
     if p.role in ("head", "zonal") and confirm_public(r):           # D74: pick the ward (one click)
         out.append("confirm_ward")
     if st == "visited":
@@ -1279,9 +1289,13 @@ def wo_assign(wid: int, body: AssignIn, request: Request):
     p, r = need_wo(request, wid, field_ok=False)
     if p.role == "head":
         raise auth.forbidden("Head office sends a work order to a zone; the zonal office assigns its Field staff.")
-    if r["status"] not in ("zone", "assigned"):
+    again = owner_skipped(r)                                   # R2: the owner confirmed, the zonal office wants a visit
+    if r["status"] not in ("zone", "assigned") and not (again and body.user_id is not None):
         raise HTTPException(409, f"A work order that is {STATUS_LABEL[r['status']]} can't be assigned.")
     with _pool(request).connection() as c:
+        if again:                                              # back to "to visit": the owner's answer stays on the order
+            c.execute("""update work_orders set field_result = null, field_note = null, visited_at = null
+                         where id = %s""", (wid,))
         name = field_user(c, body.user_id, r["zone_id"], r["department"]) if body.user_id is not None else None
         to = "assigned" if body.user_id is not None else "zone"
         c.execute("""update work_orders set assigned_to = %s, assigned_by = %s, assigned_at = case when %s::int is null then null

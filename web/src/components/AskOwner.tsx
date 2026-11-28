@@ -166,7 +166,7 @@ export function OwnerSays({ w }: { w: WoDetail }) {
       <p className="text-[17px] font-[620]">{ft('Owner says: {w}', { w: (o.what_text ?? '').split(', ').map((x) => ft(x)).join(', ') })}</p>
       {(o.floors || o.use) && <p className="t-body ink2">{[o.floors ? ft('{n} floors', { n: o.floors }) : null, o.use ? ft('used as {u}', { u: ft(USE[o.use]) }) : null].filter(Boolean).join(' · ')}</p>}
       {o.note && <p className="t-body mt-1">“{o.note}”</p>}
-      {o.has_photo && (photo ? <img src={photo} alt="The owner's photo" className="mt-2 w-full rounded-[var(--ns-r-control)]" />
+      {o.has_photo && (photo ? <img src={photo} alt={ft('Owner’s photo')} className="mt-2 w-full rounded-[var(--ns-r-control)]" />
         : <button className="btn btn-line tap-md mt-2" onClick={async () => { try { setPhoto((await ownerPhoto(w.id)).url) } catch { /* stays a button */ } }}><ImageIcon className="size-5" /> {ft('Owner’s photo')}</button>)}
     </div>
   )

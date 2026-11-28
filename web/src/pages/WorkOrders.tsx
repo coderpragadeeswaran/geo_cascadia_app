@@ -413,8 +413,9 @@ function DetailBody({ w }: { w: WoDetail }) {
           )}
           {w.next.includes('assign') && (
             <label className="mb-2 flex flex-col gap-1"><span className="t-small ink3">Assign to {w.department_name} field staff of {w.zone_name} zone</span>
-              <select className={cn(field, 'w-full')} style={ring} value={w.assigned_to?.id ?? ''} disabled={busy === 'assign'} aria-label="Assign to"
-                onChange={(e) => run('assign', () => assignWo(w.id, e.target.value ? Number(e.target.value) : null))}>
+              {/* R2: an owner-confirmed order (no visit) is assigned again only to send it for a visit: nobody is pre-chosen */}
+              <select className={cn(field, 'w-full')} style={ring} value={w.status === 'visited' ? '' : w.assigned_to?.id ?? ''} disabled={busy === 'assign'} aria-label="Assign to"
+                onChange={(e) => { if (e.target.value || w.status !== 'visited') run('assign', () => assignWo(w.id, e.target.value ? Number(e.target.value) : null)) }}>
                 <option value="">Not assigned</option>
                 {w.assigned_to && !(who.data?.users ?? []).some((u) => u.id === w.assigned_to!.id) && <option value={w.assigned_to.id}>{w.assigned_to.name}</option>}
                 {(who.data?.users ?? []).map((u) => <option key={u.id} value={u.id}>{personLabel(u)}</option>)}

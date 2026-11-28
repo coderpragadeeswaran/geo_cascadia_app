@@ -429,11 +429,38 @@ export const TA: Record<string, string> = {
   'The photo looks like the street photo': 'புகைப்படம் தெருப் புகைப்படத்தைப் போலவே உள்ளது',
   'floors: you counted {a}, the system saw {b}': 'தளங்கள்: நீங்கள் எண்ணியது {a}, அமைப்பு கண்டது {b}',
   'Owner confirmed the details': 'உரிமையாளர் விவரங்களை உறுதிசெய்தார்',
+  // ------------------------------------------------ R3: the job screen's street photo; R2: no visit needed
+  'This sign': 'இந்தப் பெயர்ப்பலகை',
+  'This building’s sign': 'இந்தக் கட்டடத்தின் பெயர்ப்பலகை',
+  'Orange outline = this building': 'ஆரஞ்சுக் கோடு = இந்தக் கட்டடம்',
+  'Orange outline = this pole': 'ஆரஞ்சுக் கோடு = இந்த மின்கம்பம்',
+  'Orange outline = this streetlight': 'ஆரஞ்சுக் கோடு = இந்தத் தெருவிளக்கு',
+  'Orange outline = this sign': 'ஆரஞ்சுக் கோடு = இந்தப் பெயர்ப்பலகை',
+  'Orange outline = this building’s sign': 'ஆரஞ்சுக் கோடு = இந்தக் கட்டடத்தின் பெயர்ப்பலகை',
+  'Photo from {t}': 'புகைப்படம்: {t}',
+  'Photo from {t} · over 3 years old': 'புகைப்படம்: {t} · 3 ஆண்டுகளுக்கு மேல் பழையது',
+  'Taken more than 3 years ago: the street may have changed since': '3 ஆண்டுகளுக்கு முன் எடுத்தது: தெரு அதன்பின் மாறியிருக்கலாம்',
+  'Loading the Street View photo…': 'Street View புகைப்படம் ஏற்றப்படுகிறது…',
+  'Street View photos can’t be shown on this server.': 'இந்த சர்வரில் Street View புகைப்படங்களைக் காட்ட முடியாது.',
+  'No Street View photo available here any more': 'இங்கே இப்போது Street View புகைப்படம் இல்லை',
+  'Current photo · no boxes': 'தற்போதைய புகைப்படம் · கட்டங்கள் இல்லை',
+  'Current photo': 'தற்போதைய புகைப்படம்',
+  'Google’s current Street View photo of this spot (no boxes)': 'இந்த இடத்தின் Google தற்போதைய Street View புகைப்படம் (கட்டங்கள் இல்லை)',
+  'Street View evidence': 'Street View புகைப்படம்',
+  '±{n} m': '±{n} மீ',
+  'No visit needed: the owner confirmed': 'வருகை தேவையில்லை: உரிமையாளர் உறுதிசெய்தார்',
 }
 
 /** a field-app text in the chosen language */
 export function ft(en: string, v?: Record<string, string | number>) {
   return fill(on() ? TA[en] ?? en : en, v)
+}
+/** R3: the field app is showing Tamil now */
+export const fieldTamil = () => on()
+/** R3: a Street View capture month "2022-11" in the field app's language (Tamil month names) */
+export const fMonth = (d: string | null | undefined) => {
+  const m = /^(\d{4})-(\d{2})/.exec(d ?? '')
+  return m ? new Date(+m[1], +m[2] - 1, 1).toLocaleDateString(loc(), { month: 'short', year: 'numeric' }) : null
 }
 /** D98 (P14): a word the server already gave in Tamil (the user's title, zone, department…), on the Tamil screens */
 export const fPick = (en: string | null | undefined, ta: string | null | undefined) => (on() && ta ? ta : en ?? '')
