@@ -308,12 +308,13 @@ function DetailBody({ w }: { w: WoDetail }) {
   const [toZone, setToZone] = useState('')
   const [busy, setBusy] = useState<string | null>(null)
   const [err, setErr] = useState<string | null>(null)
+  const [errAt, setErrAt] = useState<string | null>(null)      // D2: which action the message belongs to
   const [due, setDue] = useState(w.due_date)
   const [photo, setPhoto] = useState<string | null>(null)
   useEffect(() => { setDue(w.due_date); setPhoto(null); setErr(null); setToZone('') }, [w.id, w.due_date])
   const run = async (key: string, f: () => Promise<unknown>) => {
     setBusy(key); setErr(null)
-    try { await f(); await refreshWo(qc) } catch (e) { setErr(e instanceof ApiError ? e.message : 'The server didn’t answer.') } finally { setBusy(null) }
+    try { await f(); await refreshWo(qc) } catch (e) { setErrAt(key); setErr(e instanceof ApiError ? e.message : 'The server didn’t answer.') } finally { setBusy(null) }
   }
   const openOnMap = () => {
     const ui = useUi.getState()
@@ -413,13 +414,17 @@ function DetailBody({ w }: { w: WoDetail }) {
           )}
           {w.next.includes('assign') && (
             <label className="mb-2 flex flex-col gap-1"><span className="t-small ink3">Assign to {w.department_name} field staff of {w.zone_name} zone</span>
-              {/* R2: an owner-confirmed order (no visit) is assigned again only to send it for a visit: nobody is pre-chosen */}
-              <select className={cn(field, 'w-full')} style={ring} value={w.status === 'visited' ? '' : w.assigned_to?.id ?? ''} disabled={busy === 'assign'} aria-label="Assign to"
-                onChange={(e) => { if (e.target.value || w.status !== 'visited') run('assign', () => assignWo(w.id, e.target.value ? Number(e.target.value) : null)) }}>
-                <option value="">Not assigned</option>
+              {/* R2: an owner-confirmed order (no visit) is assigned again only to send it for a visit: nobody is pre-chosen.
+                  D4: a placeholder when nobody has it; the person who has it is the current value ("Not assigned" clears it).
+                  D2: the reason of any refusal shows under the control (e.g. "Already assigned to …") */}
+              <select className={cn(field, 'w-full')} style={ring} value={w.status === 'visited' || !w.assigned_to ? '' : w.assigned_to.id} disabled={busy === 'assign'} aria-label="Assign to"
+                onChange={(e) => { const v = e.target.value; if (v) run('assign', () => assignWo(w.id, v === 'none' ? null : Number(v))) }}>
+                <option value="" disabled>Choose a field officer…</option>
+                {w.assigned_to && w.status === 'assigned' && <option value="none">Not assigned</option>}
                 {w.assigned_to && !(who.data?.users ?? []).some((u) => u.id === w.assigned_to!.id) && <option value={w.assigned_to.id}>{w.assigned_to.name}</option>}
                 {(who.data?.users ?? []).map((u) => <option key={u.id} value={u.id}>{personLabel(u)}</option>)}
-              </select></label>
+              </select>
+              {err && errAt === 'assign' && <span role="alert" className="t-small" style={{ color: 'var(--ns-no-record)' }} data-assign-error>{err}</span>}</label>
           )}
           {w.next.includes('due') && (
             <div className="mb-2 flex items-end gap-2">
@@ -439,7 +444,7 @@ function DetailBody({ w }: { w: WoDetail }) {
           {w.status === 'visited' && w.department === 'revenue' && w.field_result === 'confirmed' && <p className="t-small ink3 mt-2">Or draft it with the others on the Notice list.</p>}
         </section>
       )}
-      {err && <p role="alert" className="t-small mt-2" style={{ color: 'var(--ns-no-record)' }}>{err}</p>}
+      {err && errAt !== 'assign' && <p role="alert" className="t-small mt-2" style={{ color: 'var(--ns-no-record)' }}>{err}</p>}
       <section className="mt-5"><h3 className="t-micro mb-2">Timeline</h3><Timeline events={w.timeline} />
         <p className="t-small ink3">Every step is also in the audit log.</p></section>
     </div>

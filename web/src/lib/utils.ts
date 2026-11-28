@@ -61,4 +61,4 @@ export const OLD_PHOTO_MONTHS = 36
 /** D90 full check: a field officer in a picker — the name, and the title only when the name doesn't already say it
  *  ("North Bill Collector 1", not "North Bill Collector 1 · Bill Collector", which was cut off in the select) */
 export const personLabel = (u: { name: string; title?: string | null }) =>
-  u.title && !u.name.toLowerCase().includes(u.title.toLowerCase()) ? ` · ` : u.name
+  u.title && !u.name.toLowerCase().includes(u.title.toLowerCase()) ? `${u.name} · ${u.title}` : u.name

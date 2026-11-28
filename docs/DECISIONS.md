@@ -3471,3 +3471,16 @@ Details, numbers, limits and files: explainer 08, D94 entry.
   it (the phone's own choice wins; the server's saved one is used only on a phone without a choice). The job screen's
   street photo labels, the photo date (Tamil month), the GPS accuracy unit and the owner's photo text are in Tamil on
   the Tamil screens. Google's attribution "Imagery © Google" and the shop-sign text stay as they are.
+
+### D100. Questions' streets in Tamil, assigning the same person, the assign dropdown, plain timeline words (29 Nov 2026)
+- **D1:** the field app's "Questions from your zonal office" rows show the street like the job cards on Tamil screens:
+  the line with the Tamil street, the English street small below.
+- **D2:** the assign control shows who has the job now (laptop: that person is the dropdown's value; phone: "Now with
+  …" on the sheet and "Assigned now" on that person). Choosing the same person again says "Already assigned to
+  <name>." (phone: at once; the API refuses it with 409 and that sentence — no timeline entry; the request is logged as a
+  refused attempt like any other). Any assign refusal shows its reason next to the control. A real reassign is unchanged
+  (its timeline event and audit row as before).
+- **D4:** the dropdown's empty value is "Choose a field officer…"; "Not assigned" (clear) is offered only while someone
+  has it. The "·" came from `personLabel` (since D90 it returned " · " for anyone whose name doesn't contain the title);
+  it again gives "North Electrical 1 · Junior Engineer (Electrical)" — also where the Review and new-order pickers use it.
+- **D5:** "ward_confirmed" reads "Ward confirmed"; any action without a label reads as words, never as a code.

@@ -3216,3 +3216,28 @@ is shown. The real cause of the switch on the owner's phone could not be reprodu
 the phone's own choice the only source during use. A "No visit needed" message stays in the officer's bell if the zonal
 office later sends the job for a visit. Coimbatore stays on "Keep the visit", so nothing changes there until Head office
 picks "Skip the field visit".
+
+## D100 — 29 Nov 2026 · D1, D2, D4, D5 (branch gislink)
+
+**What / how.** D1 `Field.tsx` `QuestionTitle` (`useTamilName`: the Tamil street in the line, the English one below).
+D2 `workorders.wo_assign`: the same person on an Assigned order → 409 "Already assigned to <name>." (no event; the R2
+owner-confirmed re-assign is still allowed); `PhoneApp.PickOfficer`: "Now with …", "Assigned now", the same person →
+"Already assigned to …" without a request, refusals shown; `WorkOrders.tsx`: the refusal shows under the control
+(`errAt`). D4 `lib/utils.personLabel` fixed (`${name} · ${title}`), placeholder "Choose a field officer…" (disabled),
+"Not assigned" only while someone has it. D5 `EVENT_WORDS.ward_confirmed` = "Ward confirmed"; unknown actions →
+`action.replace('_', ' ').capitalize()`.
+
+**Files.** `backend/app/workorders.py`; `web/src/pages/Field.tsx`, `pages/WorkOrders.tsx`, `components/phone/PhoneApp.tsx`,
+`lib/utils.ts`; `web/scripts/check_d1_d5.ts` (new).
+
+**Numbers (29 Nov, test DB).** D1: north.field1's 3 questions show "8வது தெரு, கணபதி இல் கட்டடம்" / "8th Street,
+Ganapathy" (phone and laptop). D2: WO-N-0113, North Electrical 1 again → 409 "Already assigned to North Electrical 1.",
+timeline 3 → 3 events (one audit row "failed", status 409, as for any refused request); phone sheet "Now with North
+Electrical 1", the row "Assigned now", tapping it "Already assigned to North Electrical 1.". D4: WO-N-0113's dropdown shows
+"North Electrical 1 · Junior Engineer (Electrical)"; options "Choose a field officer…", "Not assigned", the officer. D5:
+WO-N-0011 "Created · Sent to zone · Due date changed · Escalated ×3 · Ward confirmed · Assigned"; no code word left on
+any North order's timeline (32 orders). Typecheck clean; audit intact (10,724 rows).
+
+**Limits.** North had no order without a person during the check, so the empty placeholder was seen only in the option
+list. On the laptop a native dropdown can't re-pick the value already chosen, so there the current person is simply shown;
+the "Already assigned" sentence comes from the phone and the API. A real reassign was not made live (the path is unchanged).

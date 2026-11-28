@@ -73,7 +73,9 @@ EVENT_WORDS = {"created": "Created", "sent_to_zone": "Sent to zone", "assigned":
                # D85: the citizen self-check link
                "owner_link_sent": "Owner asked (self-check link)", "owner_opened": "Owner opened the link",
                "owner_confirmed": "Owner confirmed", "owner_disputed": "Owner disputed",
-               "owner_link_revoked": "Owner link cancelled"}
+               "owner_link_revoked": "Owner link cancelled",
+               # D5: a person picked the ward of a border finding (D74)
+               "ward_confirmed": "Ward confirmed"}
 NOTICE_HEADER = "Draft — for officer review. Register: sample data (no real register provided)."
 SAMPLE_NOTE = "Sample data - no street analysis for this zone yet"
 # D94: orders made through the normal routes as sample data for the phone check (audit.SAMPLE_SET)
@@ -1196,7 +1198,9 @@ def wo_get(wid: int, request: Request):
             if d.get(f"{k}_id"):
                 d[k] = names.get(d[f"{k}_id"])
         timeline.append({"id": e["id"], "at": e["at"].isoformat(), "who": e["user_name"], "action": e["action"],
-                         "label": EVENT_WORDS.get(e["action"], e["action"]), "from": e["from_status"], "to": e["to_status"],
+                         # D5: never a raw code word on the timeline (an unknown one reads as words, as in timeline.py)
+                         "label": EVENT_WORDS.get(e["action"], e["action"].replace("_", " ").capitalize()),
+                         "from": e["from_status"], "to": e["to_status"],
                          "from_label": STATUS_LABEL.get(e["from_status"]), "to_label": STATUS_LABEL.get(e["to_status"]),
                          "details": d})
     out = {"offline": False, **public(request, r), "timeline": timeline, "plan": _shape(request, r),
@@ -1292,6 +1296,9 @@ def wo_assign(wid: int, body: AssignIn, request: Request):
     again = owner_skipped(r)                                   # R2: the owner confirmed, the zonal office wants a visit
     if r["status"] not in ("zone", "assigned") and not (again and body.user_id is not None):
         raise HTTPException(409, f"A work order that is {STATUS_LABEL[r['status']]} can't be assigned.")
+    if r["status"] == "assigned" and body.user_id is not None and body.user_id == r["assigned_to"]:
+        # D2: the same person again changes nothing: said plainly, no timeline or audit entry
+        raise HTTPException(409, f"Already assigned to {r['assigned_name'] or 'this person'}.")
     with _pool(request).connection() as c:
         if again:                                              # back to "to visit": the owner's answer stays on the order
             c.execute("""update work_orders set field_result = null, field_note = null, visited_at = null

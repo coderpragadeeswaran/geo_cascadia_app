@@ -269,7 +269,7 @@ export function OrderView({ id }: { id: number }) {
         ))}
       </ol>
       <p className="t-small ink3 mt-6 flex items-start gap-2"><Laptop className="mt-0.5 size-4 shrink-0" />Notices, due dates and the owner link are on the laptop.</p>
-      <PickOfficer open={pick} onClose={() => setPick(false)} w={{ id: w.id, zone_id: w.zone_id, department: w.department, street: w.street }} />
+      <PickOfficer open={pick} onClose={() => setPick(false)} w={{ id: w.id, zone_id: w.zone_id, department: w.department, street: w.street, status: w.status, assigned_to: w.assigned_to }} />
     </div>
   )
 }
@@ -278,19 +278,26 @@ const Row = ({ k, children }: { k: string; children: ReactNode }) => (
   <div className="flex items-baseline gap-3 px-4 py-2.5" style={{ borderColor: 'var(--ns-line)' }}><dt className="t-small ink3 w-[92px] shrink-0">{k}</dt><dd className="m-0 min-w-0 flex-1 text-[15px]">{children}</dd></div>)
 
 /** the zonal office picks one of its field officers of the order's department (bottom sheet) */
-export function PickOfficer({ open, onClose, w, onDone }: { open: boolean; onClose: () => void; w: { id: number; zone_id: string; department: string; street: string | null }; onDone?: (name: string) => void }) {
+export function PickOfficer({ open, onClose, w, onDone }: { open: boolean; onClose: () => void
+  w: { id: number; zone_id: string; department: string; street: string | null; status?: string; assigned_to?: { id: number; name: string } | null }; onDone?: (name: string) => void }) {
   const qc = useQueryClient()
   const who = useAssignees(null, open, { zone: w.zone_id, department: w.department })
   const [busy, setBusy] = useState<number | null>(null)
   const [err, setErr] = useState<string | null>(null)
+  const [info, setInfo] = useState<string | null>(null)
   const users = useMemo(() => who.data?.users ?? [], [who.data])
+  // D2: who has it now (shown on the sheet); choosing that person again says so instead of doing nothing
+  const now = w.status === 'assigned' ? w.assigned_to ?? null : null
+  useEffect(() => { if (!open) { setErr(null); setInfo(null) } }, [open])
   const go = async (u: { id: number; name: string }) => {
-    setBusy(u.id); setErr(null)
+    setErr(null); setInfo(null)
+    if (now && u.id === now.id) { setInfo(`Already assigned to ${now.name}.`); return }
+    setBusy(u.id)
     try { await assignWo(w.id, u.id); await refreshWo(qc); onDone?.(u.name); onClose() }
     catch (e) { setErr(e instanceof Error ? e.message : 'It didn’t save. Try again.') } finally { setBusy(null) }
   }
   return (
-    <BottomSheet open={open} onClose={onClose} title="Assign to" sub={w.street ?? undefined}>
+    <BottomSheet open={open} onClose={onClose} title="Assign to" sub={[w.street, now ? `Now with ${now.name}` : null].filter(Boolean).join(' · ') || undefined}>
       {who.isPending ? <div className="space-y-2">{[0, 1, 2].map((i) => <Skel key={i} className="h-14" />)}</div>
         : !users.length ? <p className="t-body ink2 py-3">No field officer of this department in your zone yet. Head office adds them in Settings.</p> : (
           <ul className="space-y-2">
@@ -299,12 +306,13 @@ export function PickOfficer({ open, onClose, w, onDone }: { open: boolean; onClo
                 <button className="sheet gc-press flex min-h-[60px] w-full items-center gap-3 px-4 text-left" disabled={busy != null} onClick={() => go(u)} data-phone-officer={u.id}>
                   <span className="flex size-10 shrink-0 items-center justify-center rounded-full text-[14px] font-[700]" style={{ background: 'var(--ns-bg2)' }}>{u.name.split(/\s+/).slice(0, 2).map((x) => x[0]).join('')}</span>
                   <span className="min-w-0 flex-1"><span className="block truncate text-[16px] font-[580]">{u.name}</span>{u.title && <span className="t-small ink3 block truncate">{u.title}</span>}</span>
-                  {busy === u.id ? <span className="t-small ink3">Saving…</span> : <ChevronRight className="size-5 ink3" />}
+                  {busy === u.id ? <span className="t-small ink3">Saving…</span> : now?.id === u.id ? <span className="t-small shrink-0 font-[600]" style={{ color: 'var(--ns-sodium)' }} data-phone-officer-now>Assigned now</span> : <ChevronRight className="size-5 ink3" />}
                 </button>
               </li>
             ))}
           </ul>
         )}
+      {info && <p role="status" className="t-small mt-3 font-[600]" data-phone-assign-info>{info}</p>}
       {err && <p role="alert" className="t-small mt-3" style={{ color: 'var(--ns-no-record)' }}>{err}</p>}
     </BottomSheet>
   )

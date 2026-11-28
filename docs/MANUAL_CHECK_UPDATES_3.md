@@ -1052,6 +1052,20 @@ Cost of this section: about 3 Street View Static photos (≈ $0.02 list); no Nov
 
 ---
 
+## AJ. Questions in Tamil, assigning the same person, the assign dropdown, timeline words (D100, 29 Nov, branch gislink)
+
+| # | Do | Expected | Result |
+|---|---|---|---|
+| AJ1 | Phone, `north.field1`, field app in தமிழ்: scroll to "Questions from your zonal office" | Each row: the line with the street in Tamil (e.g. 8வது தெரு, கணபதி இல் கட்டடம்), the English street small below | |
+| AJ2 | Phone, `north.zonal`: WO-N-0113 → Assign a field officer | The sheet says "Now with North Electrical 1"; his row says "Assigned now"; tapping it: "Already assigned to North Electrical 1." | |
+| AJ3 | Laptop, `north.zonal`: WO-N-0113 → Next step | The dropdown shows "North Electrical 1 · Junior Engineer (Electrical)" (no "·" alone); open it: "Choose a field officer…", "Not assigned", the officer | |
+| AJ4 | Laptop: an order with nobody yet → Next step | The dropdown shows "Choose a field officer…"; choosing a person assigns him (timeline "Assigned") | |
+| AJ5 | Laptop: WO-N-0011 → Timeline | "Ward confirmed · … Coimbatore Commissioner" — no "ward_confirmed" | |
+
+Cost of this section: $0 (no Street View photo needed, no Nova).
+
+---
+
 ## H. Not visible in the app (check the docs only)
 
 | # | Do | Expected | Result |

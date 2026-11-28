@@ -63,17 +63,28 @@ import { fDay, fDist, fPick, ft, ftn, fWhen, trServer, useFieldLang, useFieldT }
 import { getLang, putLang } from '@/api/setup'
 import { useBack } from '@/lib/back'
 import { useLang } from '@/lib/i18n'
-import { PlaceName } from '@/lib/placeNames'
+import { PlaceName, useTamilName } from '@/lib/placeNames'
 
 const ANSWER: Record<string, string> = { approved: 'Yes', rejected: 'No', appealed: 'Not sure' }
 type Gps = { lat: number; lon: number; accuracy: number | null }
 type Loc = { state: 'idle' | 'asking' } | { state: 'ok'; gps: Gps } | { state: 'off'; why: string }
 
-function title(r: ReviewRow) {
-  if (r.item_type === 'asset') return `${ft(r.asset_cls === 'streetlight' ? 'Streetlight' : 'Pole')} · ${r.street ?? '—'}`
-  if (r.object?.name && typeof r.object.name === 'string') return `${r.object.name} · ${r.street ?? '—'}`
+function title(r: ReviewRow, street = r.street) {
+  if (r.item_type === 'asset') return `${ft(r.asset_cls === 'streetlight' ? 'Streetlight' : 'Pole')} · ${street ?? '—'}`
+  if (r.object?.name && typeof r.object.name === 'string') return `${r.object.name} · ${street ?? '—'}`
   const use = r.object?.use as string | null | undefined
-  return ft('{use} on {street}', { use: use ? ft(useLabel(use)) : ft('Building'), street: r.street ?? '—' })
+  return ft('{use} on {street}', { use: use ? ft(useLabel(use)) : ft('Building'), street: street ?? '—' })
+}
+/** D1: a question's line as on the job cards: the street in Tamil (large) with the English street small below, on the
+ *  Tamil screens; otherwise as before */
+function QuestionTitle({ r }: { r: ReviewRow }) {
+  const ta = useTamilName(r.street)
+  return (
+    <>
+      <Clip inControl lines={2} text={title(r, ta ?? r.street)} className="text-[16.5px] leading-snug" />
+      {ta && <span lang="en" className="t-small ink3 block font-[450]" style={{ fontSize: 13.5 }} data-place-name-en>{r.street}</span>}
+    </>
+  )
 }
 const ObjIcon = ({ w, className }: { w: Pick<WorkOrder, 'object_type'>; className?: string }) =>
   w.object_type === 'building' ? <Building2 className={className} /> : <Lightbulb className={className} />
@@ -239,7 +250,7 @@ function HomeList({ onWo, onItem, queue, onDrop }: { onWo: (id: number) => void;
             <button onClick={() => r.id != null && onItem(r.id)} className="sheet flex min-h-[64px] w-full cursor-pointer items-center gap-3 px-4 py-3 text-left hover:bg-line">
               <span className="size-3 shrink-0 rounded-full" style={{ background: r.status === 'pending' ? 'var(--ns-sodium)' : 'var(--ns-line-strong)' }} aria-hidden />
               <span className="min-w-0 flex-1">
-                <Clip inControl lines={2} text={title(r)} className="text-[16.5px] leading-snug" />
+                <QuestionTitle r={r} />
                 <span className="t-small ink3 block">{r.status === 'pending' ? ft('Waiting for your answer') : ft('Answered: {a}', { a: ANSWER[r.status] ? ft(ANSWER[r.status]) : reviewLabel(r.status) })}</span>
               </span>
               <ChevronRight className="size-5 shrink-0 ink3" />
