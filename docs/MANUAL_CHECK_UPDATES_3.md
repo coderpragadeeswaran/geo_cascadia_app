@@ -972,6 +972,24 @@ EC2 $0.
 
 ---
 
+## AF. The copilot's AWS keys: start line, AI dot, notice, built-in line (D95, 28 Nov, branch gislink)
+
+| # | Do | Expected | Result |
+|---|---|---|---|
+| AF1 | Run `start_phase2.ps1` with the current (expired) keys | A red line "AWS keys EXPIRED / invalid: copilot will use built-in answers. Put fresh keys in aws_builder.env and restart." and the app starts | |
+| AF2 | Laptop, `coimbatore.commissioner`, map | Red "AI" dot in the top bar; one notice "Copilot AI is offline: AWS keys expired at HH:MM. Copilot is using built-in answers."; × closes it and it stays closed | |
+| AF3 | Hover the dot | "Copilot AI · AI offline: built-in answers", "AWS refused the keys (ExpiredToken).", "Checked HH:MM · every 10 min", **Recheck now** | |
+| AF4 | Ask "overdue work orders" (any role, also `north.field1`) | The answer, then a grey line "Built-in answer (AI offline)" (Tamil panel: "உள்ளமைந்த பதில் (AI இணைப்பில் இல்லை)") | |
+| AF5 | `north.zonal`, `north.field1`, an owner link | No AI dot, no notice | |
+| AF6 | Paste fresh Builder keys into `aws_builder.env` (no restart), wait ≤ 1 min or press Recheck now | The dot turns green: "Nova working · The AWS keys work"; the next answer has no grey line | |
+| AF7 | Run `start_phase2.ps1` again | Green "AWS keys OK (expiry time not in the file)" | |
+| AF8 | Phone, `coimbatore.commissioner` / `platform.admin` | The dot in the header (phone) / the Platform page's top bar | |
+
+Cost of this section: AWS STS GetCallerIdentity is free; Amazon Nova ≈ $0.0003 per question that reaches the model once
+the keys work (AF6); Google $0; EC2 $0.
+
+---
+
 ## H. Not visible in the app (check the docs only)
 
 | # | Do | Expected | Result |

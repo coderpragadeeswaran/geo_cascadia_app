@@ -791,12 +791,16 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
     app.include_router(citysetup_router)                              # D87: Set up a city (wizard), the field app's language
     from .copilot import router as copilot_router
     app.include_router(copilot_router)                                # D90: "Ask GEO-CASCADIA", the assistant
+    from .awskeys import router as ai_router
+    app.include_router(ai_router)                                     # D95: the AI (Nova) key status
     from .practice import router as practice_router
     app.include_router(practice_router)                               # D94: the Practice visit
 
     @app.on_event("startup")
     def _deadlines():
         deadlines.start(app)                                          # D82: the escalation check, now and hourly
+        from .awskeys import MONITOR
+        MONITOR.start()                                               # D95: the copilot's AWS keys, now and every 10 min
     return app
 
 

@@ -10,6 +10,7 @@ import { useState } from 'react'
 import { useMe } from '@/api/auth'
 import { useCorporations } from '@/api/geo'
 import { AccountMenu } from '@/components/AccountMenu'
+import { AiDot, AiNotice } from '@/components/AiStatus'
 import { Card } from '@/components/Detail'
 import { REDUCED } from '@/components/DueChip'
 import { CorporationWizard } from '@/pages/Setup'
@@ -28,8 +29,10 @@ export default function Platform() {
         <span style={{ fontWeight: 700, fontStretch: '75%', letterSpacing: '0.16em', fontSize: 15.5 }}>GEO·CASCADIA</span>
         <span className="t-micro ink2">Platform admin</span>
         <span className="flex-1" />
+        <AiDot />
         <AccountMenu className="pr-2.5" />
       </header>
+      <AiNotice />
       <div className="min-h-0 flex-1 overflow-y-auto px-6 pb-10 pt-8 sm:px-10">
         <AnimatePresence mode="wait">
           {wizard ? (

@@ -13,6 +13,7 @@ import { Rail } from '@/components/Rail'
 import { Welcome } from '@/components/Welcome'
 import { HelpButton, HelpPanel } from '@/components/HelpPanel'
 import { TodayButton } from '@/components/Briefing'
+import { AiDot, AiNotice } from '@/components/AiStatus'   // D95: the copilot's AI status (Head office)
 import { AskFabFixed, CopilotHost } from '@/components/copilot/Copilot'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { MapView } from '@/map/MapView'
@@ -163,6 +164,7 @@ function Shell({ mapsKey, mapIdCfg }: { mapsKey: string; mapIdCfg: string }) {
         <Welcome />
         <HelpPanel />
         <ApiLost />
+        <AiNotice />
         <PerfMeter />
       </main>
     </TooltipProvider>
@@ -249,6 +251,7 @@ function PageBar({ page }: { page: string }) {
       <span className="t-micro ink2">{PAGE_NAME[page] ?? 'Page'}</span>
       {where && <span className="t-small ink3 truncate">{where}</span>}
       <span className="flex-1" />
+      <AiDot />
       <TodayButton />
       <HelpButton />
       <NotificationBell />

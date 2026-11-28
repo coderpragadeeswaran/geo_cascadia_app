@@ -1,4 +1,5 @@
 /** Explore top bar on the map scrim (docs/DESIGN.md): wordmark · area · the ask bar · Analyse · status · worker · 3D · layers. */
+import { AiDot } from '@/components/AiStatus'   // D95
 import { useQueryClient } from '@tanstack/react-query'
 import { useMap } from '@vis.gl/react-google-maps'
 import { Check, ChevronDown, CloudOff, Crosshair } from 'lucide-react'
@@ -45,7 +46,7 @@ export function TopBar() {
 /** D72: the account menu at the far right; with a side panel open it keeps its badge and drops the name (fits 1366 px) */
 function Account() {
   const panel = usePanel()
-  return <><TodayButton /><HelpButton /><NotificationBell /><AccountMenu compact={!!panel} /></>
+  return <><AiDot /><TodayButton /><HelpButton /><NotificationBell /><AccountMenu compact={!!panel} /></>
 }
 
 function AreaSwitcher() {

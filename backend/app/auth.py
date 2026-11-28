@@ -718,6 +718,9 @@ POLICY = {
     # D84: proof of visit — the radius (Head office sets it; every office reads it), the flagged visits and their
     # decision (zonal office its zone, Head office its corporation: checked in the handler), the Field route's start
     ("GET", "/org/visit-proof"): Rule(HZ, why="Field users can't open Settings."),
+    # D95: the copilot's AI key status: Head office and the Platform admin only
+    ("GET", "/ai/status"): Rule(frozenset({H, P}), why="The AI status is for Head office and the Platform admin."),
+    ("POST", "/ai/status/recheck"): Rule(frozenset({H, P}), why="The AI status is for Head office and the Platform admin."),
     # D94: the Practice visit (a zonal office for its field officer, or a field officer for themself; checked in the handler)
     ("POST", "/practice"): Rule(frozenset({Z, F}), why="Practice visits are made by a zonal office or a field officer."),
     ("GET", "/practice"): Rule(frozenset({Z, F}), why="Practice visits are made by a zonal office or a field officer."),

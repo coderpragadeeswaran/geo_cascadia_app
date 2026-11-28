@@ -53,6 +53,7 @@ export const CT = {
   'ask.retry': { en: 'Try again', ta: 'மீண்டும் முயல்' },
   'ask.slow': { en: 'The answer took too long. Try again in a moment.', ta: 'பதில் தாமதமானது. சற்று நேரத்தில் மீண்டும் முயலுங்கள்.' },
   'ask.you': { en: 'You', ta: 'நீங்கள்' },
+  'ask.fallback': { en: 'Built-in answer (AI offline)', ta: 'உள்ளமைந்த பதில் (AI இணைப்பில் இல்லை)' },   // D95
   'ask.demo': { en: 'Demo: answers are real, changes are not saved.', ta: 'மாதிரி: பதில்கள் உண்மை, மாற்றங்கள் சேமிக்கப்படாது.' },
   // nudge
   'nudge.do': { en: 'Do it', ta: 'செய்' },

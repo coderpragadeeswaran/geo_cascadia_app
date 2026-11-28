@@ -37,6 +37,7 @@ import { StatusBadge, useAssignees, whoHasIt } from '@/components/WorkOrder'
 import { LAPTOP_ONLY } from '@/lib/usePhone'
 import { depthNow, useBack } from '@/lib/back'
 import { featureOfPage, LaptopCard, MenuButton } from './PhoneMenu'
+import { AiDot, AiNotice } from '@/components/AiStatus'
 import { cn } from '@/lib/utils'
 import { useUi, type Page } from '@/store/ui'
 
@@ -81,6 +82,7 @@ export default function PhoneApp() {
         <h1 className="min-w-0 flex-1 truncate text-[17.5px] font-[640]" style={{ fontStretch: '88%' }} title={title}>{title}</h1>
         {/* D94: Daylight / Night is in the Menu, so the header keeps room for the page title */}
         {/* Fix 2: on Home the big "Notifications" tile is the way in; the bell would be the same button twice on one screen */}
+        <AiDot />
         {!home && <BellButton />}
         <MenuButton />
         <AccountMenu compact className="h-11" />
@@ -94,6 +96,7 @@ export default function PhoneApp() {
           </motion.div>
         </AnimatePresence>
       </main>
+      <AiNotice />
       {!askOpen && <div className="pointer-events-none fixed z-[45]" style={{ right: 16, bottom: 'calc(16px + env(safe-area-inset-bottom))' }} data-phone-ask-fab><AskFab /></div>}
     </div>
   )

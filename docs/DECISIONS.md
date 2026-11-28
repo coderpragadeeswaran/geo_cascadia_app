@@ -3395,3 +3395,20 @@ Details, numbers, limits and files: explainer 08, D90 entry.
   intact (10,445 rows).
 
 Details, numbers, limits and files: explainer 08, D94 entry.
+
+### D95. Know at once when the copilot's AWS keys stop working (28 Nov 2026)
+- **Why:** the Builder role's keys (`aws_builder.env`) expire within hours; the copilot then fell back to its built-in
+  answers silently (on 28 Nov they had expired by 21:18 and nothing said so).
+- **Check:** STS GetCallerIdentity with the file's keys (free, needs no permission, not a Nova call):
+  `backend/app/awskeys.py`. `start_phase2.ps1` prints one line ("AWS keys OK" (+ expiry) / "AWS keys EXPIRED / invalid:
+  copilot will use built-in answers. Put fresh keys in aws_builder.env and restart.") and starts the app either way.
+- **While running:** a background check every 10 min, within a minute of the key file changing (fresh keys are picked up
+  without a restart), at once after a Nova call fails with an expired / invalid credentials error, and on "Recheck now".
+  Status ok / expiring (< 30 min, only when the file has an expiry line `AWS_CREDENTIAL_EXPIRATION=…`) / expired /
+  unknown (AWS not reachable). One log line only when it changes.
+- **App:** Head office and the Platform admin only (`GET /ai/status`, `POST /ai/status/recheck`): an "AI" dot in the top
+  bar (map, pages, phone, Platform page): green / amber / red / grey, hover = the reason, the check time, Recheck now;
+  red → one notice per expiry "Copilot AI is offline: AWS keys expired at HH:MM. Copilot is using built-in answers."
+  (HH:MM = when the check found it, unless the file gives the expiry time). Every role: an answer from the built-in rules
+  has a grey line under it "Built-in answer (AI offline)" (EN / தமிழ்). Zonal, field and owner screens: no dot, no notice.
+- No migration. `pipeline/`, `worker/` unchanged.

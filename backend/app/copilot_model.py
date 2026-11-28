@@ -91,6 +91,15 @@ def read_keys(path):
     return k
 
 
+def _suspect():
+    """D95: tell the key monitor (awskeys.py) that AWS just refused the keys"""
+    try:
+        from .awskeys import MONITOR
+        MONITOR.suspect()
+    except Exception:                                   # noqa: BLE001
+        pass
+
+
 def _code(e):
     return (getattr(e, "response", None) or {}).get("Error", {}).get("Code", type(e).__name__)
 
@@ -159,6 +168,7 @@ class Nova:
             except ClientError as e:
                 c = _code(e)
                 if any(x in c for x in EXPIRED):
+                    _suspect()                                # D95: the key status is checked at once
                     self._fail("The AI helper's AWS keys have expired. Paste fresh Builder keys into aws_builder.env.", 300)
                 if "Throttl" in c:
                     self._fail("The AI helper is busy. Try again in a minute.", 20)
@@ -181,6 +191,7 @@ class Nova:
         except ClientError as e:
             c = _code(e)
             if any(x in c for x in EXPIRED):
+                _suspect()                                    # D95: the key status is checked at once
                 self._fail("The AI helper's AWS keys have expired. Paste fresh Builder keys into aws_builder.env.", 300)
             if "Throttl" in c or "ServiceUnavailable" in c:
                 self._fail("The AI helper is busy. Try again in a minute.", 15)

@@ -625,7 +625,7 @@ def ask(body: AskIn, request: Request):
         except Unavailable as e:
             log.info("copilot: built-in answers (%s)", e)            # the technical reason: console only
             fallback = True
-            notice = T(lang, "Built-in answers (the AI helper is resting).", "உள்ளமைந்த பதில்கள் (AI உதவி ஓய்வில்).")
+            notice = T(lang, "Built-in answer (AI offline)", "உள்ளமைந்த பதில் (AI இணைப்பில் இல்லை)")   # D95
             turn = Turn(ctx)
             run_rules([x for x in picked if not (data_q and x[0] in ("page_help", "guide", "how_to"))])
     except _Done:

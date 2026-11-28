@@ -490,7 +490,6 @@ function MsgView({ m }: { m: Msg }) {
   }
   return (
     <li className="space-y-2" data-ask-answer>
-      {m.notice && <p className="t-small ink3 text-[12.5px]" data-ask-fallback>{m.notice}</p>}
       <div className="flex items-start gap-1">
         <div className="min-w-0 flex-1">{m.text && <Typed text={m.text} fresh={!!m.fresh} />}</div>
         <Speak m={m} onNoVoice={setNoVoice} />
@@ -498,6 +497,8 @@ function MsgView({ m }: { m: Msg }) {
       {noVoice && <p className="t-small text-[13px]" role="status" style={{ color: 'var(--ns-no-record)' }} data-ask-novoice>{t(m.lang === 'ta' ? 'ask.voice.ta.none' : 'ask.voice.en.none')}</p>}
       {(m.cards ?? []).map((c, i) => (c.type === 'chips' ? <p key={i} className="t-small ink2">{c.text}</p> : <CardView key={i} card={c} msg={m} />))}
       {/* D92: no next-step chips under an answer: only its own buttons (Show on map, Open list, Confirm, Undo, …) */}
+      {/* D95: an answer from the built-in rules (Nova not reachable / keys expired), one short grey line under it */}
+      {(m.fallback || !!m.notice) && <p className="t-small text-[12.5px]" style={{ color: 'var(--ns-ink3)' }} data-ask-fallback>{t('ask.fallback')}</p>}
       {m.failed && retryText && <button className="btn btn-line gc-press h-8 text-[14px]" onClick={() => useCopilot.getState().send(retryText!)}>{t('ask.retry')}</button>}
     </li>
   )

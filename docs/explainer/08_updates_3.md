@@ -3066,3 +3066,39 @@ scorecard (the app has no "cancelled" status). Practice: the "building" is the s
 analysed building), so Look shows Google's nearest Street View there and the system's use / floors are "—"; its photo
 check costs up to 3 Street View images (server key) and Look 1 (browser key; the phone address had a 403 for Street View
 on 26 Nov). The flagged sample visit's photo is a labelled test image, its GPS the building's front point (sample data).
+
+## D95 — 28 Nov 2026 · The copilot's AWS keys: checked, shown, picked up again (branch gislink)
+
+**What.** One identity check of the copilot's AWS keys at start (a line in `start_phase2.ps1`), a background recheck
+(10 min, key-file change, a failed Nova call, "Recheck now"), an "AI" status dot + one red notice for Head office and the
+Platform admin, and a grey "Built-in answer (AI offline)" line under fallback answers for every role.
+
+**Why.** The keys expire within hours and the copilot quietly switched to built-in answers; the owner wants to know the
+moment it happens.
+
+**How.** `backend/app/awskeys.py`: `identity_check()` (STS `GetCallerIdentity` on `sts.ap-south-1`, 4 s connect / 6 s
+read, the error codes of `copilot_model.EXPIRED` = expired), `startup_line()`, `Monitor` (one status, `check(why)`,
+`suspect()`, a daemon thread: file time every 60 s, full check every 600 s; one log line on a change; fresh keys clear
+Nova's 5-minute pause), routes `GET /ai/status`, `POST /ai/status/recheck` (POLICY Head office + Platform admin, not
+audited: a status read). `copilot_model._suspect()` on an expired / invalid credentials error; `copilot.py` fallback note
+"Built-in answer (AI offline)". Web: `components/AiStatus.tsx` (`AiDot` popover on hover / tap, `AiNotice` once per
+expiry, closed with × — kept in the browser), mounted in `TopBar`, `App.tsx` page bar + shell, `PhoneApp`, `Platform`;
+`Copilot.tsx` grey line under the answer (`ask.fallback`, EN / தமிழ்).
+
+**Files.** `backend/app/awskeys.py` (new), `copilot_model.py`, `copilot.py`, `main.py`, `auth.py`; `web/src/components/AiStatus.tsx`
+(new), `TopBar.tsx`, `App.tsx`, `phone/PhoneApp.tsx`, `pages/Platform.tsx`, `copilot/Copilot.tsx`, `lib/copilotStrings.ts`,
+`web/scripts/ai_status_d95.ts` (new); `docs/copilot_tamil_strings.md` (392); `C:\full project\start_phase2.ps1` (outside
+git: step 6).
+
+**Numbers.** 28 Nov: the real keys answered `ExpiredToken` → start line "AWS keys EXPIRED / invalid …", dot red, notice
+"… expired at 21:18 …". Head office and platform.admin get `/ai/status`; north.zonal and north.field1 403. "overdue work
+orders" → built-in answer with the grey line; the failed Nova call rechecked at once (15:48:12 → 15:49:01 UTC). A second API
+on :8001 with a deliberately broken key file (temporary, deleted after): "AWS refused the keys (InvalidClientTokenId)",
+one WARNING line at the change and none on unchanged rechecks; emptying the file was picked up in 40 s without a restart.
+Screens (`ai_status_d95.ts`, `docs/screenshots/d95/`, local): laptop red + tooltip + notice, notice closed stays closed
+after a reload, Ask grey line, phone dot + notice, zonal no dot; green and amber drawn from a status faked in the browser.
+
+**Limits.** No working keys existed during the check, so the real green state (and the switch red → green on fresh keys)
+was not seen live; the code path is the same file-change check that picked up the emptied file. The Builder file has no
+expiry time, so "expiring soon" shows only if an `AWS_CREDENTIAL_EXPIRATION` line is added, and "expired at" is the time
+the check found it. AWS not reachable = grey ("unknown"), which says nothing about the keys.
