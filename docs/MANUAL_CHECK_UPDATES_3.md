@@ -924,6 +924,54 @@ EC2 $0.
 
 ---
 
+## AE. The phone fixed: welcome, Back, Best on a laptop, sign-in in Tamil, Ask, keyboard, zonal search, sample data, Practice visit (D94, 28 Nov, branch gislink)
+
+On the **real Android phone**, installed app, at `https://10.171.166.146:5173` (same Wi-Fi as the laptop), after
+`start_phase2.ps1`. Users as the row says. The phone welcome is still "not done" for coimbatore.commissioner, north.zonal
+and north.field1: do AE1–AE3 first, on the first sign-in.
+
+| # | Do | Expected | Result |
+|---|---|---|---|
+| AE1 | Sign in as `north.zonal`, wait 3 s | Welcome · 1 of 3 "Your zone today" over the tiles → Next: 2 of 3 "Assign work" on the Assign work tile → Next: 3 of 3 "Ask, any time", the card at the top, the round Ask button lit; the text fits the screen; Got it | |
+| AE2 | Sign out, sign in again as `north.zonal` | No welcome (done on the phone); on the laptop the laptop welcome is not affected | |
+| AE3 | Sign in as `coimbatore.commissioner`, then `north.field1` | Commissioner: "Your city today" → "Approvals and zones" (both tiles lit) → "Ask, any time". Field: "Today's jobs" → "Open a job and visit" → "?" (in Tamil when the app is in Tamil) | |
+| AE4 | `north.zonal`: Assign work → tap Kattabomman Street Extention (WO-N-0111) → the "Assign to" sheet opens → press the phone's **Back** | The sheet closes, the list stays; Back again → Home; Back on Home → the app closes (only here) | |
+| AE5 | Today → Back; Map → "Differs" chip → Back → Back; Menu (≡) → Back | Today → Home; Differs → back on "Not in register" → Home; the menu closes | |
+| AE6 | Swipe back from the left edge instead of the Back button on any screen | Same as Back: one screen back, never out of the app except on Home | |
+| AE7 | `north.field1`: open a job → I'm here → This is the building → Next → Back, Back, Back | Floors → "Is this the building?" → "Look for this building" → My jobs; the camera, when open, closes first | |
+| AE8 | Open a notification of a work order from the bell, then Back | The order → Home (not out of the app) | |
+| AE9 | `coimbatore.commissioner`: ≡ Menu | "On this phone" (Home, Today, Approvals, Zones, Search a property, Notifications, Map), "Switch to Daylight", then **Best on a laptop** cards: Review queue, Analyse a street, City setup, Settings, Reports, GIS link, Audit log, Trust, System, Jobs — each with one line | |
+| AE10 | `north.zonal`: ≡ Menu | Laptop cards: Review queue, Request analysis, Settings, Reports, Audit log | |
+| AE11 | Open `https://10.171.166.146:5173/#/review` on the phone (signed in) | The "Review queue · Best on a laptop" card, one line why, **Back** (to Home) | |
+| AE12 | Sign out; on the sign-in page tap **தமிழ்** (inside the form) | Title "உள்நுழைக", labels பயனர் பெயர் / கடவுச்சொல், button உள்நுழைக | |
+| AE13 | Close the app completely, open it again | The sign-in page is still in Tamil; a wrong password says "பயனர் பெயரும் கடவுச்சொல்லும் பொருந்தவில்லை." | |
+| AE14 | As `north.field1` switch the field app to English, sign out | The sign-in page is in English (the last choice on this phone) | |
+| AE15 | Home of Commissioner, `north.zonal`, `north.field1` | Ask is the round orange button bottom right (no Ask tile); scrolled to the end, the last tile / line is above it; it is not on a field job's step screens (their bottom bar is free) | |
+| AE16 | Ask → tap the input box (keyboard opens) → type a question | "Ask GEO-CASCADIA" header stays at the top; only the chat shrinks; the input sits just above the keyboard | |
+| AE17 | `north.zonal`: Search a property → "Sakthi" | 11 found · "North zone only"; tap one → its timeline | |
+| AE18 | Search "Sanganur" | 0 found (Sanganur Road is a Central area); as `central.zonal` on a laptop, "Sanganur Road" shows only Central buildings (30 results) | |
+| AE19 | `north.zonal`: Assign work | 3 sample orders waiting: WO-N-0111, WO-N-0112 (Revenue), WO-N-0113 (Electrical, possible dark stretch), "Sample data - made to test the phone screens" on each | |
+| AE20 | Flagged visits | WO-N-0114, 8th Street, Ganapathy, "Doesn't match", North Bill Collector 1, 28 Nov 20:02 (a labelled test photo vs the street photo) | |
+| AE21 | Owner answers | WO-N-0001 Something is wrong (floors, "It has 3 floors, the top one is new.", photo) and WO-N-0032 Confirmed | |
+| AE22 | `coimbatore.commissioner`: Approvals | AR-0015 Shivamayam Street, North zone · Ward 10, "Sample data - made to test the phone screens (Approvals)."; Escalated work: 12 (North, West, Central, South) | |
+| AE23 | `north.field1`: My jobs | 3 jobs to visit (WO-N-0006, WO-N-0010, WO-N-0032) | |
+| AE24 | Laptop, `coimbatore.commissioner`, Ask: "Ward 29 shops not in register" → "only Sakthi Main Road" → "send them to North zone" | 6 → 2 → confirm card "Create 2 work orders · Revenue · due in 7 days", "All go to the North zone office (you chose it)"; press **Cancel** (a created order has no Undo: it would be closed from Orders) | |
+| AE25 | Orders, search WO-N-0105 … WO-N-0110 | All six "No issue found", note "Made by mistake through the assistant on 28 Nov 2026 (demo clean-up) …" | |
+| AE26 | `north.zonal` on the phone: Practice visit → choose North Bill Collector 1 → **Make a practice visit here** | "PR-N-000x is on North Bill Collector 1's phone, at the top of My jobs, labelled Practice." | |
+| AE27 | `north.field1` (standing where AE26 was made): My jobs | A "Practice visit" card with PRACTICE at the top; not counted in "N jobs to visit" or Today | |
+| AE28 | Open it: Navigate, Look (nearest Street View), I'm here, This is the building, floors, use, live camera, Send — once 100 m away, once within 50 m | 100 m: Send stays off ("You're 100 m away"); within 50 m: Sent ✓ "Practice saved. Nothing goes to your zonal office."; then a message "Practice: photo checked: …" | |
+| AE29 | `north.field1`: My jobs → **Practice a visit here** (anywhere, e.g. at the venue) | A new practice opens at once at this spot; the previous open practice is closed | |
+| AE30 | `north.zonal`: Orders, Flagged visits, Today; Zones | No practice visit anywhere; numbers unchanged by it | |
+| AE31 | `north.field1` at the venue: open a REAL job (e.g. WO-N-0006) and try to send | Send stays off: "You're … km away" (the rule is not relaxed for real orders) | |
+| AE32 | Laptop: Admin → Audit → **Check integrity** | Intact (10,445 rows on 28 Nov 20:xx, more after these checks) | |
+
+Cost of this section: Google Street View — a practice Look photo 1 Static image (browser key) and its photo check up to 3
+(server key), ≈ $0.007 each, so ≈ $0.03 per practice visit; the sample visit's check 1–3 images; the phone has no Google
+map (Dynamic Maps $0). Amazon Nova ≈ $0.0003–0.0004 per assistant question that reaches the model (AE16, AE24 ≈ $0.002).
+EC2 $0.
+
+---
+
 ## H. Not visible in the app (check the docs only)
 
 | # | Do | Expected | Result |

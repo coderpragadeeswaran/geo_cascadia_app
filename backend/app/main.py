@@ -791,6 +791,8 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
     app.include_router(citysetup_router)                              # D87: Set up a city (wizard), the field app's language
     from .copilot import router as copilot_router
     app.include_router(copilot_router)                                # D90: "Ask GEO-CASCADIA", the assistant
+    from .practice import router as practice_router
+    app.include_router(practice_router)                               # D94: the Practice visit
 
     @app.on_event("startup")
     def _deadlines():

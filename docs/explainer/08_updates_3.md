@@ -2977,3 +2977,92 @@ is clear (the dimmed frame still shows the boundary). The 3 work-order questions
 open work order" (correct) instead of the confirm card the bank expects. Hosur City Municipal Corporation now exists in
 the test database (created by the check). `pytest.d93.*` users were added by the click-through (switched off by migration 036). Desktop QGIS itself was
 not opened (links checked in a browser).
+
+## D94 — 28 Nov 2026 · The phone fixed from the manual check on a real Android phone, sample data, a Practice visit (branch gislink)
+
+**What.** P1 each role's 3-step welcome on the phone; P2 the phone's Back / swipe-back stays inside the app; P3 laptop
+features as "Best on a laptop" cards in a phone Menu; P4 the sign-in page in Tamil, remembered on the device; P5 Ask as
+the round button on the phone; P6 the Ask header stays when the keyboard opens; R3 Search a property for the zonal office
+(its zone only). Sample data for every phone tab through the app's own routes; the 14:26 demo orders closed; a Practice
+visit that runs the real field steps anywhere.
+
+**Why.** Owner's check on an installed Android app (28 Nov): no welcome on the phone (it was "done" from the laptop, and
+its steps pointed at the laptop's rail); Back left the app from every screen (Today, Map and every sheet had no history
+entry; field jobs and steps are component state); laptop features were hidden or opened a full-page notice; the
+sign-in form was English only; Ask was a tile; the keyboard pushed the Ask header off screen (Android keeps the page
+size and scrolls); the zonal phone had no Search. The GPS rule (Send within ~50 m of the building) blocks any visit away
+from Coimbatore, including a demo at the venue: nothing in the code offered a demo / practice visit (searched:
+"practice", "practise", demo visit — only the read-only demo session, which writes nothing).
+
+**How.**
+- P1 `Welcome.tsx` `PHONE_STEPS` (head: `[data-phone-home]` → Approvals + Zones tiles → `[data-ask-button]`; zonal:
+  home → Assign work → Ask), chosen with `usePhone()`; `user_prefs.welcome_phone_done_at` (`briefing.py` prefs
+  `welcome_phone_done`; a demo session keeps it in `gc.demo.<role>.welcome_phone`); the card at the top when the
+  spotlight's centre is in the lower half of a phone.
+- P2 `lib/back.ts`: `useBack(active, onBack, {key, level, always})` registers a handler; while any is registered one
+  `gcGuard` history entry sits on top; `popstate` on the guard runs the highest level / newest handler, then re-guards if
+  something is still open; closing by a button drops the guard (`history.back()`, ignored). `store/ui.ts` `go`: the
+  explore sections get `#/explore/<section>`; each entry carries `gcDepth`; Home on a phone = `history.go(-depth)`; a page
+  opened on a guard replaces it (`takeGuard`). `PhoneApp` puts home under a deep link at start; its header arrow =
+  `history.back()`. Users: `BottomSheet` (level 30), `PhoneMenu`, the Map chips (tab), Ask (40) + its history / settings
+  (45), `HelpPanel`, the bell panel, Field job / question (10, always), `Steps` and `BuildingVisit` steps (20, key = step),
+  `LiveCamera` (50).
+- P3 `PhoneMenu.tsx` `LAPTOP_FEATURES` (shown by `can` flags), `LaptopCard`, `MenuButton` (phone screens, Daylight /
+  Night, laptop cards); `BestOnLaptop` = the same card + Back; the home's laptop line opens the menu.
+- P4 `Login.tsx`: dictionary `D` through `makeT`, `SignInLang`, `serverText` (the three sign-in sentences of
+  `orgapi.login`); Field's `LangSwitch` also calls `useLang.setLang` (device `gc.lang`).
+- P5 `AskFab` fixed bottom right in `PhoneApp` and `Field` (not while Ask is open, not on a job's screens); the Ask tiles
+  removed; `#phone-scroll` bottom padding 96 px.
+- P6 `index.html` viewport `interactive-widget=resizes-content`; `lib/viewport.ts` `useVisibleViewport`; the Ask sheet's
+  container = the visual viewport's top / height, the sheet = all of it while a keyboard is open (else 88 %, ≤ 760 px).
+- R3 `timeline._zone_filter` (placements of the area, cached per request) in the review-event and building / asset
+  matches of `GET /timeline`; `_access` refuses a zonal office a finding placed in another zone (unless one of its own
+  orders is on it). Phone: a "Search a property" tile + "North zone only" under the box.
+- Sample marker: `audit.SAMPLE_HEADER` / `is_sample_request` / `AddressKey.sample_marker()`; `workorders.insert_order`
+  writes `demo_set = audit.SAMPLE_SET`, `sample=True` on the "created" event and `sample_data: true` on the audit row;
+  `sample_note()` gives "Sample data - made to test the phone screens" (the D83 scorecard orders keep their sentence).
+- Practice: `practice.py` (`POST /practice` zonal for its field officer / field for itself; `GET /practice`), migration
+  037 `work_orders.practice`; `wo_list(practice=1)` adds the field officer's own practice rows (counts never);
+  `proofcheck.check` notifies only the officer ("Practice: photo checked: …"), `/visit-checks` and `public().flagged`
+  leave practice out; `what_to_check`, `KIND_LABEL`. Web: `PracticeView` (zonal, live GPS + officer), `PracticeHere`
+  (field), `JobCard` / `BuildingVisit` / `VisitSent` / `Recorded` labels, `PracticePhoto` (Street View Static by location,
+  browser key, never stored), 19 new field strings in Tamil.
+- Audit: `practice.create` (+ its three labels), `POST /practice` / `GET /practice` in `auth.POLICY` (zonal, field).
+
+**Files.** backend: `practice.py` (new), `audit.py`, `auth.py`, `briefing.py`, `main.py`, `proofcheck.py`, `timeline.py`,
+`workorders.py`, migration `037_phone_fixes_practice.sql`; web: `lib/back.ts`, `lib/viewport.ts`,
+`components/phone/PhoneMenu.tsx` (new), `components/phone/PhoneApp.tsx`, `PhoneViews.tsx`, `components/Welcome.tsx`,
+`Login.tsx`, `AccountMenu.tsx`, `HelpPanel.tsx`, `Notifications.tsx`, `FieldHelper.tsx`, `copilot/Copilot.tsx`,
+`pages/Field.tsx`, `store/ui.ts`, `api/briefing.ts`, `api/workorders.ts`, `lib/fieldT.ts`, `index.html`,
+`scripts/phone_d94.ts` (new); `docs/field_tamil_strings.md` (366 strings).
+
+**Numbers.** Phone check `web/scripts/phone_d94.ts` at 390 × 844 (touch, `page.goBack()` = the phone's Back), 39
+findings, all as expected, screenshots `docs/screenshots/d94/` (30, local: the screenshot folders are git-ignored): welcome 3 / 3 for north.zonal, Head office (demo),
+step 1 for north.field1 (Tamil); Back: menu closes, officer sheet → list → home, Today → home, Map "Differs" → "Not in
+register" → home, Ask closes, a field step 3 → 2 → 1 → My jobs, home → leaves the app; menu: zonal 9 phone screens + 5
+laptop cards (review, request, settings, reports, audit), Head office 10 laptop cards; Ask button 56 × 56 at y 772, the
+home's last line ends at y 748; keyboard (window 390 × 544): Ask header at y 96, input bottom at 526; sign-in in Tamil,
+kept after reopening, wrong password "பயனர் பெயரும் கடவுச்சொல்லும் பொருந்தவில்லை.". Zonal search (API): north.zonal
+"Sakthi" 11 (all North), "Sanganur" 0; central.zonal "Sanganur Road" 30, none of the area's 17 North buildings; a North
+building of that area → 403 for central.zonal. Practice (API, test spot 13.0067, 80.2206 in Chennai): PR-N-0001 for
+north.field1 — 299 m away refused ("Walk within 50 m"), 20 m sent, photo check vs the nearest Street View "doesn't match"
+0.32, notification to north.field1 only (none to north.zonal); not in North's Orders or Flagged visits, North's briefing
+counted 0 visits; a REAL order (WO-N-0110) from there refused at 415,518 m; PR-N-0002 made by north.zonal,
+closed by PR-N-0003 (one open per officer), PR-N-0003 closed after the check. Sample data: WO-N-0111 / 0112 Revenue and
+WO-N-0113 Electrical (Ward 20, "Nobody in North zone covers Ward 20 …"), WO-N-0114 → photo check 0.47 "doesn't match" →
+North's Flagged visits (1), AR-0015 → Head office Approvals. Clean-up: WO-N-0105 … 0110 → No issue found (North Zone AC,
+note). Assistant (Head office demo): "Ward 29 shops not in register" → 6 (Nova Lite) → "only Sakthi Main Road" → 2 →
+"send them to North zone" → confirm card "Create 2 work orders · Revenue · due in 7 days / All go to the North zone
+office (you chose it) / 2 go straight to the field officer who covers that ward" → Cancel (nothing created). Audit
+"Check integrity": intact, 10,445 rows. Typecheck clean.
+
+**Limits.** Checked in desktop Chromium at phone size, not on a real phone: the keyboard was simulated by shrinking the
+window (what `resizes-content` does); Android's own Back / swipe-back and the installed app's start were not pressed on a
+device. The round Ask button floats over a scrolling list (the list ends clear of it). The welcome was shown but never
+finished for the real accounts (their phone welcome is still "not done"). The commissioner's checks ran as the read-only
+Head office demo session: the password stored for coimbatore.commissioner in `data/org/demo_users.local.json` no longer
+signs in (2 failed tries today). Closing the six orders as "No issue found" counts them as closed on time in North's
+scorecard (the app has no "cancelled" status). Practice: the "building" is the spot where the practice was made (no
+analysed building), so Look shows Google's nearest Street View there and the system's use / floors are "—"; its photo
+check costs up to 3 Street View images (server key) and Look 1 (browser key; the phone address had a 403 for Street View
+on 26 Nov). The flagged sample visit's photo is a labelled test image, its GPS the building's front point (sample data).

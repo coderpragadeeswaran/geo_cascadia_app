@@ -94,7 +94,7 @@ function DemoBadge({ compact, className, busy, onExit, name }: { compact: boolea
         style={{ color: 'var(--ns-bg0)', background: 'var(--ns-sodium)', letterSpacing: '0.12em' }}>Read only</span>
       {!compact && <span className="hidden min-w-0 xl:block"><Clip text={name} className="t-small ink2 max-w-[190px]" /></span>}
       {/* D75: a touch target on the phone (the Field app's header passes compact) */}
-      <button className={cn('btn btn-line px-3', compact ? 'tap-md' : 'h-9')} disabled={busy} onClick={onExit} aria-label="Exit read-only view"><LogOut /> Exit</button>
+      <button className={cn('btn btn-line px-3', compact ? 'tap-md max-[430px]:px-2.5' : 'h-9')} disabled={busy} onClick={onExit} aria-label="Exit read-only view"><LogOut />{/* D94: an icon on a narrow phone, so the page title keeps its room */}<span className={compact ? 'max-[430px]:hidden' : undefined}>Exit</span></button>
     </div>
   )
 }

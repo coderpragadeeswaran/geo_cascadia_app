@@ -444,4 +444,27 @@ pole = மின்கம்பம் · streetlight = தெருவிளக�
 | Field visit recorded | கள வருகை பதிவானது | |
 | Sent back: visit again | திருப்பி அனுப்பப்பட்டது: மீண்டும் செல்லுங்கள் | |
 
-348 strings.
+## D94: the Practice visit
+
+| English | தமிழ் | Correction |
+|---|---|---|
+| Practice | பயிற்சி | |
+| Practice visit | பயிற்சி வருகை | |
+| Every real step, here. Not counted, not sent to the register. | எல்லா உண்மையான படிகளும், இங்கேயே. கணக்கில் சேராது, பதிவேட்டுக்கு அனுப்பப்படாது. | |
+| Practice only: nothing was sent to your zonal office. | பயிற்சி மட்டும்: மண்டல அலுவலகத்துக்கு எதுவும் அனுப்பப்படவில்லை. | |
+| Practice a visit here | இங்கே ஒரு வருகையைப் பயிற்சி செய்யுங்கள் | |
+| The real steps at this spot. Not a job: nothing is counted or sent to the register. | இந்த இடத்தில் உண்மையான படிகள். இது பணி அல்ல: எதுவும் கணக்கில் சேராது, பதிவேட்டுக்குப் போகாது. | |
+| Practice: the building in front of the spot where this was made. | பயிற்சி: இது உருவாக்கப்பட்ட இடத்துக்கு எதிரே உள்ள கட்டடம். | |
+| No street photo here. Look at the building in front of you. | இங்கே தெருப் புகைப்படம் இல்லை. உங்கள் எதிரே உள்ள கட்டடத்தைப் பாருங்கள். | |
+| Street View near the practice spot | பயிற்சி இடத்துக்கு அருகிலுள்ள Street View | |
+| Nearest Street View · © Google | அருகிலுள்ள Street View · © Google | |
+| Practice saved. Nothing goes to your zonal office. | பயிற்சி சேமிக்கப்பட்டது. மண்டல அலுவலகத்துக்கு எதுவும் போகாது. | |
+| It didn’t save. Try again. | சேமிக்கப்படவில்லை. மீண்டும் முயலுங்கள். | |
+| Practice only: do every step at this spot. Nothing is sent to the register or counted. | பயிற்சி மட்டும்: இந்த இடத்தில் எல்லாப் படிகளையும் செய்யுங்கள். பதிவேட்டுக்கு எதுவும் போகாது, கணக்கிலும் சேராது. | |
+| Practice: photo checked: Verified ✓ | பயிற்சி: புகைப்படம் சரிபார்க்கப்பட்டது: உறுதி ✓ | |
+| Practice: photo checked: unsure | பயிற்சி: புகைப்படம் சரிபார்க்கப்பட்டது: உறுதியில்லை | |
+| Practice: photo checked: doesn’t match | பயிற்சி: புகைப்படம் சரிபார்க்கப்பட்டது: பொருந்தவில்லை | |
+| Photo doesn't match | புகைப்படம் பொருந்தவில்லை | |
+| Photo check: unsure | புகைப்படச் சரிபார்ப்பு: உறுதியில்லை | |
+
+366 strings.

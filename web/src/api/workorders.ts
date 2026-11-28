@@ -57,6 +57,8 @@ export interface WorkOrder {
   proof?: Proof | null
   /** D84 (Fix 3): "Sample data - no street analysis for this zone yet" (the zone scorecard's orders) */
   sample_note?: string | null
+  /** D94: a Practice visit (made at the phone's location; never a real work order, never counted) */
+  practice?: boolean
 }
 export interface TimelineEvent { id: number; at: string; who: string | null; action: string; label: string; from: WoStatus | null; to: WoStatus | null
   from_label: string | null; to_label: string | null; details: Record<string, unknown> }
@@ -87,7 +89,9 @@ export interface WoFilters { status?: string; department?: string; zone?: string
   ward?: string; needs_person?: boolean; confirm?: boolean
   /** D83: the "Today" card's lists: visits recorded since (ISO time), flagged visits, escalated orders */
   visited_since?: string; flagged?: boolean; escalated?: boolean
-  object_type?: string; object_id?: string; page?: number; page_size?: number }
+  object_type?: string; object_id?: string; page?: number; page_size?: number
+  /** D94: Field only: also the officer's own Practice visits */
+  practice?: boolean }
 export interface MapOrder { id: number; number: string; department: string; department_name: string; kind_label: string; object_type: WoObject
   object_id: string; street: string | null; lat: number; lon: number; title: string; priority: string; status: WoStatus; status_label: string
   overdue: boolean; due_date: string; assigned_to: WorkOrder['assigned_to'] }
@@ -215,3 +219,11 @@ export const decideVisitCheck = (id: number, decision: 'approve' | 'send_back', 
 export const useFieldStart = (enabled = true) =>
   useQuery({ queryKey: ['field-start'], queryFn: () => api<{ lat: number | null; lon: number | null; label: string | null }>('/field/start'),
     enabled, staleTime: 3_600_000 })
+
+// ------------------------------------------------------------------------------------------------ D94 the Practice visit
+/** a zonal office's (its zone) or a field officer's (its own) latest Practice visits */
+export const usePractice = (enabled = true) =>
+  useQuery({ queryKey: ['wo', 'practice'], queryFn: () => api<{ rows: WorkOrder[] }>('/practice'), enabled, staleTime: 15_000 })
+/** a Practice visit at the phone's location: the zonal office for one of its field officers, a field officer for themself */
+export const createPractice = (b: { lat: number; lon: number; accuracy_m?: number | null; assigned_to?: number | null }) =>
+  api<WorkOrder>('/practice', json('POST', b))

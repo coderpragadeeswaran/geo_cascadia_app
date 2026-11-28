@@ -3,8 +3,8 @@
 import { useQueryClient } from '@tanstack/react-query'
 import { motion } from 'framer-motion'
 import {
-  AlarmClock, Building2, Check, CheckCircle2, ChevronRight, Gauge, History, Inbox, MapPin, MessageSquareText, ScanEye,
-  Search, Siren, UserRoundCheck, X,
+  AlarmClock, Building2, Check, CheckCircle2, ChevronRight, Gauge, History, Inbox, LocateFixed, MapPin, MessageSquareText, ScanEye,
+  Search, Siren, Target, UserRoundCheck, X,
 } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useMe } from '@/api/auth'
@@ -14,7 +14,10 @@ import { useAreaGeo, useAreas, useAssets, useBuildings } from '@/api/queries'
 import { decideRequest, useRequests, type AnalysisRequest } from '@/api/requests'
 import { useOwnerAnswers } from '@/api/setup'
 import type { Building, GapProps } from '@/api/types'
-import { useVisitChecks, useWoForObject, useWoList, whenText, type WorkOrder } from '@/api/workorders'
+import { createPractice, refreshWo, usePractice, useVisitChecks, useWoForObject, useWoList, whenText, type WorkOrder } from '@/api/workorders'
+import { PracticeChip, useLiveGps } from '@/components/FieldHelper'
+import { StatusBadge, useAssignees } from '@/components/WorkOrder'
+import { useBack } from '@/lib/back'
 import { DueChip, Num, REDUCED, Skel, Sparkline } from '@/components/DueChip'
 import { GeoMini, type MiniPoint } from '@/components/GeoMini'
 import { TimelineView } from '@/components/TimelineView'
@@ -183,6 +186,9 @@ function AvgCard({ d }: { d: NonNullable<ReturnType<typeof useScorecard>['data']
 
 // ------------------------------------------------------------------------------------------------ search a property → timeline
 function PropertySearch({ section }: { section: string | null }) {
+  const me = useMe().data?.user
+  const zonal = me?.role === 'zonal'                       // D94 (R3): a zonal office searches its own zone only
+  const zoneName = me?.zone_name
   const ref = tlParse(section)
   const [q, setQ] = useState('')
   const [deb, setDeb] = useState('')
@@ -202,7 +208,8 @@ function PropertySearch({ section }: { section: string | null }) {
           className="h-14 w-full rounded-[var(--ns-r-control)] bg-transparent pl-11 pr-3 text-[17px] outline-none focus:shadow-[inset_0_0_0_2px_var(--ns-sodium)]"
           style={{ boxShadow: 'inset 0 0 0 1.5px var(--ns-line-strong)' }} aria-label="Search a property" data-phone-search />
       </label>
-      <p className="t-small ink3 mt-2">{deb ? (s.isFetching ? 'Searching…' : `${s.data?.items.length ?? 0} found`) : 'Recently active properties'}</p>
+      <p className="t-small ink3 mt-2">{deb ? (s.isFetching ? 'Searching…' : `${s.data?.items.length ?? 0} found`) : 'Recently active properties'}
+        {zonal ? ` · ${zoneName ? `${zoneName} zone` : 'your zone'} only` : ''}</p>
       {s.isPending ? <div className="mt-2 space-y-2"><Skel className="h-16" /><Skel className="h-16" /></div> : s.isError ? <Retry text="Search didn’t work." retry={() => s.refetch()} /> : (
         !s.data.items.length ? <Empty Icon={Search} title="Nothing found" text="Try part of the street name, or a work order number like WO-N-0003." /> : (
           <ul className="gc-stagger mt-2 space-y-2">
@@ -423,6 +430,7 @@ function FindingsList() {
   const label = useLabel
   const [chip, setChip] = useState<Chip>('no_record')
   const [sel, setSel] = useState<Building | null>(null)
+  useBack(chip !== 'no_record', () => { setChip('no_record'); setSel(null) })     // D94: tab → previous tab
   const rows = useMemo(() => (b.data ?? []).filter((x) => x.match_status === chip).sort((x, y) => (x.street ?? '').localeCompare(y.street ?? '')), [b.data, chip])
   const counts = useMemo(() => ({ no_record: (b.data ?? []).filter((x) => x.match_status === 'no_record').length, discrepancy: (b.data ?? []).filter((x) => x.match_status === 'discrepancy').length }), [b.data])
   const pts: MiniPoint[] = rows.slice(0, 300).map((x) => ({ lat: x.lat, lon: x.lon, tone: x.id === sel?.id ? 'sodium' : chip, shape: 'dot', legend: chip === 'no_record' ? 'Not in the register' : 'Differs from the register' }))
@@ -493,3 +501,67 @@ function FindingSheet({ b, area, onClose }: { b: Building | null; area: string |
 
 const Fact = ({ k, children }: { k: string; children: React.ReactNode }) => (
   <div className="rounded-[var(--ns-r-control)] px-3 py-2" style={{ background: 'var(--ns-bg2)' }}><dt className="t-micro">{k}</dt><dd className="m-0 mt-0.5 text-[15px] font-[560]">{children}</dd></div>)
+
+// ------------------------------------------------------------------------------------------------ D94 the Practice visit (zonal)
+/** the zonal office makes a Practice visit for one of its field officers, here, at the phone's own location: on the
+ *  officer's phone it runs every real step (route, look, floors, use, live camera, GPS within the radius, photo check),
+ *  labelled "Practice", and is never counted anywhere */
+export function PracticeView() {
+  const qc = useQueryClient()
+  const me = useMe().data?.user
+  const g = useLiveGps()
+  const who = useAssignees(null, !!me?.zone_id, { zone: me?.zone_id })
+  const list = usePractice()
+  const [pick, setPick] = useState<number | null>(null)
+  const [busy, setBusy] = useState(false)
+  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null)
+  const users = who.data?.users ?? []
+  useEffect(() => { if (pick == null && users.length === 1) setPick(users[0].id) }, [users, pick])
+  const make = async () => {
+    if (g.state !== 'ok' || pick == null) return
+    setBusy(true); setMsg(null)
+    try {
+      const w = await createPractice({ lat: g.gps.lat, lon: g.gps.lon, accuracy_m: g.gps.accuracy, assigned_to: pick })
+      setMsg({ ok: true, text: `${w.number} is on ${w.assigned_to?.name ?? 'the officer'}’s phone, at the top of My jobs, labelled Practice.` })
+      await refreshWo(qc)
+    } catch (e) { setMsg({ ok: false, text: e instanceof ApiError ? e.message : 'It didn’t save. Try again.' }) } finally { setBusy(false) }
+  }
+  return (
+    <div data-phone-practice>
+      <p className="t-body">A practice job for a field officer, <b className="font-[620]">right where you stand</b>. On their phone it runs every real step: route, look for the building, floors, use, live camera, the GPS check and the photo check.</p>
+      <p className="t-small ink2 mt-2">Labelled “Practice” everywhere. Never a real work order: not in Orders, the scorecard, Today or any count.</p>
+      <h2 className="t-micro mt-5">Who practises</h2>
+      {who.isPending ? <Skel className="mt-2 h-14" /> : !users.length ? <p className="t-body ink2 mt-2">No field officer in your zone yet.</p> : (
+        <ul className="mt-2 space-y-2" role="radiogroup" aria-label="Who practises">
+          {users.map((u) => (
+            <li key={u.id}>
+              <button role="radio" aria-checked={pick === u.id} onClick={() => setPick(u.id)} data-practice-officer={u.id}
+                className={cn('sheet gc-press flex min-h-[56px] w-full items-center gap-3 px-4 text-left', pick === u.id && 'ring-2 ring-[var(--ns-sodium)]')}>
+                <span className="min-w-0 flex-1"><span className="block truncate text-[16px] font-[580]">{u.name}</span>{u.title && <span className="t-small ink3 block truncate">{u.title}</span>}</span>
+                {pick === u.id && <Check className="size-5" style={{ color: 'var(--ns-sodium)' }} />}
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+      <h2 className="t-micro mt-5">Where</h2>
+      <p className="t-body mt-1 flex items-center gap-2" data-practice-gps={g.state}><LocateFixed className="size-5 shrink-0 ink2" />
+        {g.state === 'ok' ? `Here, your phone’s location${g.gps.accuracy != null ? ` (±${Math.round(g.gps.accuracy)} m)` : ''}` : g.state === 'asking' ? 'Finding where you are…' : g.why}</p>
+      <button className="btn btn-solid tap mt-4 w-full justify-center gc-press" disabled={busy || g.state !== 'ok' || pick == null} onClick={make} data-practice-make>
+        <Target className="size-5" /> {busy ? 'Saving…' : 'Make a practice visit here'}</button>
+      {msg && <p role={msg.ok ? 'status' : 'alert'} className="t-body mt-3" style={{ color: msg.ok ? 'var(--ns-discrepancy)' : 'var(--ns-no-record)' }}>{msg.text}</p>}
+      <h2 className="t-micro mt-7">Recent practice visits</h2>
+      {list.isPending ? <Skel className="mt-2 h-16" /> : !(list.data?.rows.length) ? <p className="t-small ink2 mt-2">None yet.</p> : (
+        <ul className="mt-2 space-y-2" data-practice-list>
+          {list.data.rows.map((w) => (
+            <li key={w.id} className="sheet px-4 py-3">
+              <span className="flex flex-wrap items-center gap-2"><PracticeChip /><span className="t-data text-[14px]">{w.number}</span><StatusBadge s={w.status} label={w.status_label} noDue /></span>
+              <span className="mt-1 block text-[15.5px] font-[580]">{w.assigned_to?.name ?? '—'} · {w.street ?? 'Practice spot'}</span>
+              <span className="t-small ink3 block">{w.proof ? w.proof.label : w.status === 'assigned' ? `Made ${whenText(w.created_at)}` : w.status_label}</span>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  )
+}

@@ -238,7 +238,13 @@ def check(app, wid, photo, officer_floors):
                   street_photos=res.get("photos_fetched") or 0)
             r2 = _row(c, wid)
             when = f"{r2['visited_at']:%Y%m%d%H%M%S}"
-            if not r2["is_test"]:
+            if r2.get("practice"):
+                # D94: a Practice visit: only the officer hears the result; the zonal office is never asked to check it
+                deadlines.notify(c, [r2["visited_by"]], "photo_result", wid,
+                                 {"verified": "Practice: photo checked: Verified ✓", "unsure": "Practice: photo checked: unsure",
+                                  "mismatch": "Practice: photo checked: doesn’t match"}.get(verdict, "Practice: photo checked"),
+                                 r2["street"] or r2["title"], f"photo_result:{wid}:{when}")
+            elif not r2["is_test"]:
                 # D85 (Fix 2): the field officer always hears the result; the zonal office only when it is not a match
                 deadlines.notify(c, [r2["visited_by"]], "photo_result", wid,
                                  "Photo checked: Verified ✓" if verdict == "verified" else "Photo checked: your zonal office will look at it",
@@ -273,7 +279,8 @@ def public(r):
             "floors_system": r.get("proof_floors_system"), "weak_gps": bool(r.get("weak_gps")),
             "front_m": round(r["front_m"]) if r.get("front_m") is not None else None,
             "review": rv, "reviewed_by": r.get("proof_reviewed_name"),
-            "flagged": st in ("unsure", "mismatch") and rv is None and r["status"] == "visited"}
+            # D94: a Practice visit is never waiting for the zonal office
+            "flagged": st in ("unsure", "mismatch") and rv is None and r["status"] == "visited" and not r.get("practice")}
 
 
 # ------------------------------------------------------------------------------------------------ 3 · review
@@ -290,9 +297,10 @@ def checks_list(request: Request, limit: int = Query(50, ge=1, le=200)):
     where, args = scope_sql(p)
     with _pool(request).connection() as c:
         cur = c.cursor(row_factory=dict_row)
-        rows = cur.execute(f"{SELECT} where {where} and {FLAG_SQL} order by w.visited_at limit %(lim)s",
+        # D94: a Practice visit is never a visit to check (its result goes only to the officer)
+        rows = cur.execute(f"{SELECT} where {where} and {FLAG_SQL} and not w.practice order by w.visited_at limit %(lim)s",
                            {**args, "lim": limit}).fetchall()
-        done = cur.execute(f"""{SELECT} where {where} and w.proof_reviewed_at is not null
+        done = cur.execute(f"""{SELECT} where {where} and w.proof_reviewed_at is not null and not w.practice
                                order by w.proof_reviewed_at desc limit 8""", args).fetchall()
     return {"offline": False, "rows": [shape(request, r) for r in rows], "decided": [shape(request, r) for r in done],
             "total": len(rows)}

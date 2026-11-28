@@ -16,7 +16,13 @@
  *  D84 (components/FieldHelper.tsx): My jobs opens with "Today" — the jobs in an efficient order (nearest-neighbour +
  *  2-opt from the phone, else the zone office / centre of the wards), a small plan with numbered stops and "Start
  *  route". A BUILDING job is the Field helper's step-by-step visit with proof of visit (GPS gate, live camera only, the
- *  local photo check); poles, streetlights and dark stretches keep the steps above, with the live camera too. */
+ *  local photo check); poles, streetlights and dark stretches keep the steps above, with the live camera too.
+ *
+ *  D94: the phone's Back goes one screen back inside the app (a job → My jobs, a step → the step before, the camera →
+ *  the step; lib/back.ts) and leaves the app only from My jobs. Ask is the round button bottom right. A Practice visit
+ *  (made here at the phone's location, or by the zonal office) sits at the top of My jobs labelled "Practice" and runs
+ *  the real steps; it is not counted in the jobs, Today or the route. The EN / தமிழ் switch is also the device's
+ *  language for the sign-in page. */
 import { useQueryClient } from '@tanstack/react-query'
 import {
   ArrowLeft, ArrowRight, Building2, Camera, Check, ChevronRight, CloudUpload, HelpCircle, Home, Lightbulb,
@@ -27,12 +33,12 @@ import { useMe } from '@/api/auth'
 import { ApiError } from '@/api/client'
 import { useObjectDetail, useReviewRows } from '@/api/queries'
 import type { ReviewRow } from '@/api/types'
-import { deptColor, refreshWo, useWo, useWoList, type WoDetail, type WoResult, type WorkOrder } from '@/api/workorders'
+import { createPractice, deptColor, refreshWo, useWo, useWoList, type WoDetail, type WoResult, type WorkOrder } from '@/api/workorders'
 import { AccountMenu } from '@/components/AccountMenu'
 import { NotificationBell } from '@/components/Notifications'
 import { HelpButton, HelpPanel } from '@/components/HelpPanel'
-import { AskTile, CopilotHost } from '@/components/copilot/Copilot'
-import { useFieldRoute } from '@/components/copilot/store'
+import { AskFab, CopilotHost } from '@/components/copilot/Copilot'
+import { useCopilot, useFieldRoute } from '@/components/copilot/store'
 import { Welcome } from '@/components/Welcome'
 import { FieldToday } from '@/components/FieldToday'
 import { TimelineView } from '@/components/TimelineView'
@@ -49,12 +55,14 @@ import { reviewQuestions } from '@/lib/reviewQuestions'
 import { submitVisit, useVisitQueue } from '@/lib/useVisitQueue'
 import { newClientId, type QueuedVisit } from '@/lib/visitQueue'
 import { chipOf, metres, type ChipTone } from '@/lib/fieldJobs'
-import { BuildingVisit, LiveCamera, ProofLine, TodayRoute, useTodayRoute } from '@/components/FieldHelper'
+import { BuildingVisit, LiveCamera, PracticeChip, ProofLine, TodayRoute, useLiveGps, useTodayRoute } from '@/components/FieldHelper'
 import { cn } from '@/lib/utils'
 import { useUi } from '@/store/ui'
 import { Clip } from '@/components/ui/clip'
 import { fDay, fDist, ft, ftn, fWhen, trServer, useFieldLang, useFieldT } from '@/lib/fieldT'
 import { getLang, putLang } from '@/api/setup'
+import { useBack } from '@/lib/back'
+import { useLang } from '@/lib/i18n'
 
 const ANSWER: Record<string, string> = { approved: 'Yes', rejected: 'No', appealed: 'Not sure' }
 type Gps = { lat: number; lon: number; accuracy: number | null }
@@ -90,6 +98,10 @@ export default function Field() {
   useEffect(() => { if (openWo != null) logOpen({ kind: 'work_order', id: String(openWo) }) }, [openWo])   // D71
   useEffect(() => { if (open != null) logOpen({ kind: 'review_item', id: String(open) }) }, [open])        // D70
   useEffect(() => { window.scrollTo?.(0, 0); document.getElementById('field-scroll')?.scrollTo({ top: 0 }) }, [openWo, open])
+  // D94 (P2): the phone's Back closes the open job / question (back to My jobs) instead of leaving the app
+  useBack(openWo != null, () => setOpenWo(null), { key: openWo, always: true })
+  useBack(open != null, () => setOpen(null), { key: open, always: true })
+  const askOpen = useCopilot((s) => s.open)
   // D90: the assistant opens a job ("Open visit steps", a walkthrough) or goes back to the list (null)
   useEffect(() => {
     const f = (e: Event) => { const id = (e as CustomEvent<number | null>).detail; setOpen(null); setOpenWo(id ?? null) }
@@ -118,6 +130,9 @@ export default function Field() {
           : open != null ? <ReviewItem id={open} onBack={() => setOpen(null)} />
             : <HomeList onWo={setOpenWo} onItem={setOpen} queue={queue.items} onDrop={queue.drop} />}
       </main>
+      {/* D94 (P5): Ask, round, bottom right, on My jobs (a job's own screens keep their bottom buttons free) */}
+      {openWo == null && open == null && !askOpen && (
+        <div className="pointer-events-none fixed z-[45]" style={{ right: 16, bottom: 'calc(16px + env(safe-area-inset-bottom))' }} data-field-ask-fab><AskFab /></div>)}
       <HelpPanel />
       <CopilotHost />
       <Welcome />
@@ -156,13 +171,14 @@ function StatusChip({ c }: { c: Chip }) {
 
 function HomeList({ onWo, onItem, queue, onDrop }: { onWo: (id: number) => void; onItem: (id: number) => void; queue: QueuedVisit[]; onDrop: (k: string) => void }) {
   const me = useMe().data?.user
-  const wos = useWoList({ page_size: 200 })
+  const wos = useWoList({ page_size: 200, practice: true })       // D94: also my Practice visits (shown apart, never counted)
   const { data: rows, isPending, isError, refetch } = useReviewRows(null)
   const [loc, setLoc] = useState<Loc>({ state: 'idle' })
   useEffect(() => { if (loc.state === 'idle') { setLoc({ state: 'asking' }); askLocation().then(setLoc) } }, [loc.state])
   const you = loc.state === 'ok' ? loc.gps : null
   const byWo = new Map(queue.map((q) => [q.woId, q]))
-  const all = wos.data?.rows ?? []
+  const all = (wos.data?.rows ?? []).filter((w) => !w.practice)
+  const practice = (wos.data?.rows ?? []).filter((w) => w.practice && w.status === 'assigned')
   const open = all.filter((w) => w.status === 'assigned')
   // D84: today's route — the jobs to visit (not waiting on the phone) in an efficient order
   const route = useTodayRoute(open.filter((w) => !byWo.has(w.id)), you, loc.state === 'off')
@@ -180,7 +196,8 @@ function HomeList({ onWo, onItem, queue, onDrop }: { onWo: (id: number) => void;
       <h1 className="t-title mt-1" style={{ fontSize: 24 }}>{wos.isPending ? ft('Loading your jobs…') : toVisit ? ftn(toVisit, '{n} job to visit', '{n} jobs to visit') : ft('Nothing to visit')}</h1>
       {wos.isError && <p className="t-small mt-3">{ft('Couldn’t load your jobs.')} <button className="link" onClick={() => wos.refetch()}>{ft('Try again')}</button></p>}
       {wos.data && <FieldToday rows={todo} />}
-      <div className="mt-3"><AskTile compact /></div>{/* D90: the assistant */}
+      {/* D94: a Practice visit waiting (made here, or by the zonal office): first, labelled, not one of the jobs */}
+      {practice.map((w) => <div key={w.id} className="mt-3"><JobCard w={w} chip={chipOf(w, byWo.get(w.id))} onOpen={() => onWo(w.id)} /></div>)}
       {failed.map((q) => (
         <div key={q.key} role="alert" className="sheet mt-3 flex items-start gap-3 px-4 py-3" style={{ boxShadow: 'inset 0 0 0 1.5px var(--ns-no-record)' }}>
           <XCircle className="mt-0.5 size-5 shrink-0" style={{ color: 'var(--ns-no-record)' }} />
@@ -207,6 +224,7 @@ function HomeList({ onWo, onItem, queue, onDrop }: { onWo: (id: number) => void;
           </ul>
         </>
       )}
+      <PracticeHere onMade={onWo} />
       <h2 className="t-micro mt-8">{ft('Questions from your zonal office')}</h2>
       <p className="t-small ink2 mt-1">{isPending ? ft('Loading…') : waitingQ ? ftn(waitingQ, '{n} question waiting for your answer', '{n} questions waiting for your answer') : ft('No questions waiting')}</p>
       {isError && <p className="t-small mt-2">{ft('Couldn’t load them.')} <button className="link" onClick={() => refetch()}>{ft('Try again')}</button></p>}
@@ -238,12 +256,12 @@ function JobCard({ w, chip, dist, onOpen, quiet, n }: { w: WorkOrder; chip: Chip
           style={{ background: 'var(--ns-sodium)', color: 'var(--ns-bg0)' }} aria-label={ft('Stop {n}', { n })}>{n}</span>}
       </span>
       <span className="min-w-0 flex-1">
-        <span className={cn('block leading-snug', quiet ? 'text-[16px] ink2' : 'text-[18px] font-[580]')}>{w.street ?? ft('This place')}</span>
-        {!quiet && <span className="t-small ink2 mt-0.5 block line-clamp-2">{trServer(w.title)}</span>}
+        <span className={cn('block leading-snug', quiet ? 'text-[16px] ink2' : 'text-[18px] font-[580]')}>{w.practice ? ft('Practice visit') : w.street ?? ft('This place')}</span>
+        {!quiet && <span className="t-small ink2 mt-0.5 block line-clamp-2">{w.practice ? ft('Every real step, here. Not counted, not sent to the register.') : trServer(w.title)}</span>}
         <span className="mt-1.5 flex flex-wrap items-center gap-2">
-          <StatusChip c={chip} />
+          {w.practice ? <PracticeChip /> : <StatusChip c={chip} />}
           {dist != null && <span className="t-small ink2 inline-flex items-center gap-1"><Navigation className="size-3.5" />{fDist(dist)}</span>}
-          {!quiet && chip.tone !== 'wait' && <span className="t-small ink3">{ft('due {d}', { d: fDay(w.due_date) })}</span>}
+          {!quiet && chip.tone !== 'wait' && !w.practice && <span className="t-small ink3">{ft('due {d}', { d: fDay(w.due_date) })}</span>}
           {quiet && (w.proof?.status === 'verified' || w.proof?.review === 'approved') && <span className="t-small" style={{ color: 'var(--ns-discrepancy)' }}>{ft('Verified ✓')}</span>}
           {quiet && !w.proof && w.onsite_label && <span className="t-small ink3">{trServer(w.onsite_label)}</span>}
         </span>
@@ -303,6 +321,7 @@ function Steps({ w, onBack }: { w: WoDetail; onBack: () => void }) {
   const [clientId] = useState(newClientId)
   useEffect(() => () => { if (preview) URL.revokeObjectURL(preview) }, [preview])
   useEffect(() => { document.getElementById('field-scroll')?.scrollTo({ top: 0 }) }, [step, done])
+  useBack(step > 0 && !done, () => setStep((s) => Math.max(0, s - 1)), { key: step, level: 20, always: true })   // D94
   const answer = async (r: WoResult) => {
     setResult(r)
     setLoc({ state: 'asking' })
@@ -508,20 +527,21 @@ function Recorded({ w, onBack }: { w: WoDetail; onBack: () => void }) {
   return (
     <div>
       <BackButton onClick={onBack} />
-      <h1 className="t-title mt-2" style={{ fontSize: 24 }}>{w.street ?? 'Job'}</h1>
+      {w.practice && <div className="mt-2"><PracticeChip /></div>}
+      <h1 className="t-title mt-2" style={{ fontSize: 24 }}>{w.practice ? ft('Practice visit') : w.street ?? 'Job'}</h1>
       <p className="t-body ink2 mt-1">{trServer(w.question)}</p>
       <div className="sheet mt-4 px-4 py-4">
         {w.field_result ? (
           <>
             <p className="text-[18px]">{ft('Your answer:')} <b className="font-[640]">{answerLabel(w.field_result)}</b></p>
             {w.field_details_text && <p className="t-body ink2 mt-1">{trServer(w.field_details_text)}</p>}
-            {w.proof ? <ProofLine p={w.proof} /> : <OnsiteLine w={w} />}
+            {w.proof ? <ProofLine p={w.proof} practice={w.practice} /> : <OnsiteLine w={w} />}
             <p className="t-small ink3 mt-1">{fWhen(w.visited_at)}</p>
           </>
         ) : <p className="text-[18px]">{trServer(w.status_label)}</p>}
-        <p className="t-body ink2 mt-3">{ft('Your zonal office takes it from here.')}</p>
+        <p className="t-body ink2 mt-3">{ft(w.practice ? 'Practice only: nothing was sent to your zonal office.' : 'Your zonal office takes it from here.')}</p>
       </div>
-      <History w={w} />
+      {!w.practice && <History w={w} />}
     </div>
   )
 }
@@ -646,11 +666,44 @@ function LangSwitch() {
   const flip = () => {
     const l = lang === 'ta' ? 'en' : 'ta'
     useFieldLang.getState().set(l)
+    useLang.getState().setLang(l)                       // D94 (P4): the device's language, so sign-in opens in it
     try { localStorage.setItem(langKey(me?.id), l) } catch { /* private mode */ }
     if (!me?.demo) putLang(l).catch(() => undefined)
   }
   return (
     <button className="btn btn-line tap-md shrink-0 px-2.5 text-[15px] font-[600] gc-press" onClick={flip} data-field-lang={lang}
       aria-label={lang === 'ta' ? 'Switch to English' : 'தமிழுக்கு மாற்று'}>{lang === 'ta' ? 'EN' : 'தமிழ்'}</button>
+  )
+}
+
+// ------------------------------------------------------------------------------------------------ D94: Practice visit here
+/** a field officer makes a Practice visit for themself, here, at the phone's location, and opens it: every real step
+ *  (route, look, floors, use, live camera, GPS within the radius, photo check), labelled Practice, never counted */
+function PracticeHere({ onMade }: { onMade: (id: number) => void }) {
+  const qc = useQueryClient()
+  const [on, setOn] = useState(false)
+  const g = useLiveGps(on)
+  const [busy, setBusy] = useState(false)
+  const [msg, setMsg] = useState<string | null>(null)
+  useEffect(() => {
+    if (!on || busy || g.state === 'asking') return
+    if (g.state === 'off') { setMsg(g.why); setOn(false); return }
+    setBusy(true)
+    createPractice({ lat: g.gps.lat, lon: g.gps.lon, accuracy_m: g.gps.accuracy })
+      .then(async (w) => { await refreshWo(qc); onMade(w.id) })
+      .catch((e) => setMsg(e instanceof ApiError ? e.message : ft('It didn’t save. Try again.')))
+      .finally(() => { setBusy(false); setOn(false) })
+  }, [on, g.state])                // eslint-disable-line react-hooks/exhaustive-deps
+  return (
+    <section className="mt-8" data-practice-here>
+      <h2 className="t-micro">{ft('Practice')}</h2>
+      <button className="sheet gc-press mt-2 flex min-h-[72px] w-full items-center gap-3 px-4 py-3 text-left" disabled={busy || on} onClick={() => { setMsg(null); setOn(true) }} data-practice-start>
+        <span className="flex size-11 shrink-0 items-center justify-center rounded-full" style={{ background: 'var(--ns-sodium-soft)' }}>
+          {busy || on ? <Loader2 className="size-5 animate-spin" style={{ color: 'var(--ns-sodium)' }} /> : <LocateFixed className="size-5" style={{ color: 'var(--ns-sodium)' }} />}</span>
+        <span className="min-w-0 flex-1"><span className="block text-[17px] font-[600]">{ft('Practice a visit here')}</span>
+          <span className="t-small ink2 block">{ft('The real steps at this spot. Not a job: nothing is counted or sent to the register.')}</span></span>
+      </button>
+      {msg && <p role="alert" className="t-small mt-2" style={{ color: 'var(--ns-no-record)' }}>{msg}</p>}
+    </section>
   )
 }

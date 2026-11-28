@@ -5,6 +5,8 @@ import { create } from 'zustand'
 import type { AnyProps, Band, MatchStatus, QueryResponse } from '@/api/types'
 import { applyMode } from '@/design/mode'
 import type { Mode } from '@/design/tokens'
+import { depthNow, takeGuard } from '@/lib/back'
+import { isPhone } from '@/lib/usePhone'
 
 export type LayerKey =
   | 'buildings' | 'assets' | 'uncertainty' | 'gaps' | 'unmapped' | 'missing' | 'cameraBuildings'
@@ -259,8 +261,20 @@ export const useUi = create<UiState>((set, get) => ({
   setDrive: (drive) => set({ drive, ...(drive ? { analyse: false, dive: null, selected: null } : {}) }),
   setPaletteOpen: (paletteOpen) => set({ paletteOpen }),
   go: (page, section = null) => {
-    const h = page === 'explore' ? '' : `#/${page}${section ? `/${section}` : ''}`
-    if (location.hash !== h) history.pushState(null, '', h || location.pathname + location.search)
+    // D94: the phone's explore sections (Today, the Map list) have addresses of their own (#/explore/today), so Back
+    // returns to them; every page entry remembers how far above home it is (lib/back.ts)
+    const h = page === 'explore' && !section ? '' : `#/${page}${section ? `/${section}` : ''}`
+    const url = h || location.pathname + location.search
+    if (page === 'explore' && !section && isPhone()) {
+      // the phone's home: go BACK to the home entry rather than adding one, so Back on home leaves the app
+      const d = depthNow()
+      if (d > 0) history.go(-d)
+      else if (location.hash) history.replaceState({ gcDepth: 0 }, '', url)
+    } else if (location.hash !== h) {
+      const depth = depthNow()
+      if (takeGuard()) history.replaceState({ gcDepth: depth }, '', url)      // a sheet's guard: this page takes its place
+      else history.pushState({ gcDepth: depth + 1 }, '', url)
+    }
     set({ page, section, dive: null, ...(page === 'explore' ? {} : { hovered: null }) })
   },
   sendToReview: (reviewFocus) => {

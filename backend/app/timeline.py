@@ -183,9 +183,9 @@ def _wo_events(c, kind, area, oid, field_user=None):
         if a == "created":
             title = f"Work order {w['number']} created"
             det = [{"k": "What", "v": w["title"]}] + ([{"k": "Due", "v": f"{d['due_date']}"}] if d.get("due_date") else [])
-            if w.get("demo_set"):                              # D84: the scorecard orders (no street analysis there)
-                from .workorders import SAMPLE_NOTE
-                det.append({"k": "Source", "v": SAMPLE_NOTE})
+            if w.get("demo_set"):                              # D84: the scorecard orders; D94: the phone check's samples
+                from .workorders import sample_note
+                det.append({"k": "Source", "v": sample_note(w["demo_set"])})
         elif a == "sent_to_zone" and d.get("zone"):
             title = f"Sent to {d['zone']} zone · {w['number']}"
         elif a == "assigned" and d.get("assigned_to_id"):
@@ -255,8 +255,35 @@ def _wo_events(c, kind, area, oid, field_user=None):
     return out, orders
 
 
+def _placed_zone(c, area, kind, oid):
+    """D94: the zone of one finding's own ward (placements), or None when it was not placed"""
+    r = c.execute("select zone_id from placements where area_slug = %s and object_type = %s and object_id = %s",
+                  (area, "asset" if kind == "asset" else kind, oid)).fetchone()
+    return r[0] if r else None
+
+
+def _zone_filter(request, p):
+    """D94: a zonal office sees only the properties of its own zone. An analysed area can reach into a neighbouring
+    zone (e.g. Sanganur Road: 35 buildings in Central, 17 in North), so each finding is checked by its own ward's zone
+    (placements); one not placed falls back to its area's zone. Head office: everything of its areas (None)."""
+    if p.role != "zonal":
+        return None
+    from .workorders import _pool
+    cache = {}
+
+    def ok(area, kind, oid):
+        if area not in cache:
+            with _pool(request).connection() as c:
+                cache[area] = {(t, i): z for t, i, z in c.execute(
+                    "select object_type, object_id, zone_id from placements where area_slug = %s", (area,)).fetchall()}
+        z = cache[area].get(("asset" if kind == "asset" else kind, oid))
+        return z == p.zone_id if z else auth.can_area(request, p, area)
+    return ok
+
+
 def _access(request, p, kind, area, oid):
-    """Head office: its corporation; Zonal office: its zone; Field: an object of a work order assigned to it"""
+    """Head office: its corporation; Zonal office: its zone (D94: the finding's own ward's zone); Field: an object of a
+    work order assigned to it"""
     if p.role == "field":
         from .workorders import _pool
         with _pool(request).connection() as c:
@@ -268,7 +295,13 @@ def _access(request, p, kind, area, oid):
     if p.role not in ("head", "zonal"):
         raise auth.forbidden(auth.outside(p))
     if auth.can_area(request, p, area):
-        return
+        if p.role != "zonal":
+            return
+        from .workorders import _pool
+        with _pool(request).connection() as c:
+            z = _placed_zone(c, area, kind, oid)
+        if z is None or z == p.zone_id:
+            return
     # D83: an object known only through a work order this user may see (e.g. the scorecard demo orders, which belong
     # to no analysed area): its timeline shows that order's history
     from .workorders import _pool, scope_sql
@@ -361,8 +394,11 @@ def timeline_search(request: Request, q: Optional[str] = Query(None, max_length=
     for r in rows:
         add(r["area_slug"], r["object_type"], r["object_id"], r["title"], r["street"], r["last_at"], r["number"])
     bundles = {}
+    zone_ok = _zone_filter(request, p)                           # D94: zonal: only its own zone's properties
     for r in rev:
         if not auth.can_area(request, p, r["area_slug"]):
+            continue
+        if zone_ok and not zone_ok(r["area_slug"], r["object_type"], r["object_id"]):
             continue
         b = bundles.get(r["area_slug"]) or bundles.setdefault(r["area_slug"], _bundle(request, r["area_slug"]))
         rec = _find(b, r["object_type"], r["object_id"])
@@ -381,6 +417,8 @@ def timeline_search(request: Request, q: Optional[str] = Query(None, max_length=
                 for rec in recs:
                     name = (((rec.get("attributes") or {}).get("name") or {}).get("value") or "") if kind == "building" else ""
                     if t == rec["id"].lower() or t in (rec.get("street") or "").lower() or (name and t in name.lower()):
+                        if zone_ok and not zone_ok(slug, kind, rec["id"]):
+                            continue
                         add(slug, kind, rec["id"], _title(kind, rec), rec.get("street"), None)
                     if len(out) >= limit:
                         break

@@ -21,6 +21,8 @@ import { CT, type CKey } from '@/lib/copilotStrings'
 import { useFieldLang } from '@/lib/fieldT'
 import { tr, type Lang } from '@/lib/i18n'
 import { usePhone } from '@/lib/usePhone'
+import { useBack } from '@/lib/back'
+import { useVisibleViewport } from '@/lib/viewport'
 import { cn } from '@/lib/utils'
 import { useUi } from '@/store/ui'
 import { CardView, helpText } from './Cards'
@@ -165,6 +167,12 @@ function Panel({ phone }: { phone: boolean }) {
   const hello = useGreeting()
   const scroller = useRef<HTMLDivElement>(null)
   const input = useRef<HTMLTextAreaElement>(null)
+  // D94 (P2): the phone's Back closes Chat history / Settings first, then the panel
+  useBack(true, () => useCopilot.getState().setOpen(false), { level: 40 })
+  useBack(history, () => useCopilot.getState().setHistory(false), { level: 45 })
+  useBack(settings, () => setSettings(false), { level: 45 })
+  // D94 (P6): on a phone the sheet follows what is visible above the keyboard: the header stays, the chat shrinks
+  const vis = useVisibleViewport(phone)
   // a new question or answer: bring the newest question to the top, so the answer is read from its first line
   useEffect(() => {
     const el = scroller.current
@@ -213,7 +221,7 @@ function Panel({ phone }: { phone: boolean }) {
           </ol>
         )}
       </div>
-      <footer className="shrink-0 px-3 pb-3 pt-2" style={{ borderTop: '1px solid var(--ns-line)', paddingBottom: phone ? 'calc(12px + env(safe-area-inset-bottom))' : undefined }}>
+      <footer className="shrink-0 px-3 pb-3 pt-2" style={{ borderTop: '1px solid var(--ns-line)', paddingBottom: phone && !vis?.keyboard ? 'calc(12px + env(safe-area-inset-bottom))' : undefined }}>
         {/* D92: suggestions only on the empty start screen */}
         {start && <Chips />}
         <Composer inputRef={input} placeholder={t(role === 'field' ? 'ask.placeholder.field' : 'ask.placeholder')} lang={lang} />
@@ -226,10 +234,12 @@ function Panel({ phone }: { phone: boolean }) {
   )
   if (phone) {
     return (
-      <motion.div className="fixed inset-0 z-[62]" initial={{ opacity: 0 }} animate={{ opacity: 1, pointerEvents: 'auto' }} exit={{ opacity: 0, pointerEvents: 'none' }}>
+      <motion.div className="fixed inset-x-0 z-[62]" initial={{ opacity: 0 }} animate={{ opacity: 1, pointerEvents: 'auto' }} exit={{ opacity: 0, pointerEvents: 'none' }}
+        style={vis ? { top: vis.top, height: vis.height } : { top: 0, bottom: 0 }} data-ask-keyboard={vis?.keyboard ? 'open' : 'closed'}>
         <div className="absolute inset-0" style={{ background: 'color-mix(in srgb, var(--ns-bg0) 55%, transparent)' }} onClick={() => useCopilot.getState().setOpen(false)} aria-hidden />
         <motion.section role="dialog" aria-modal="true" aria-labelledby="ask-title" data-ask-panel
-          className="absolute inset-x-0 bottom-0 flex flex-col overflow-hidden rounded-t-[18px]" style={{ height: 'min(88dvh, 760px)', background: 'var(--ns-bg1)', boxShadow: '0 -14px 44px rgba(0,0,0,.4)' }}
+          className="absolute inset-x-0 bottom-0 flex flex-col overflow-hidden rounded-t-[18px]"
+          style={{ height: vis ? (vis.keyboard ? Math.max(240, vis.height - 8) : Math.min(vis.height * 0.88, 760)) : 'min(88dvh, 760px)', background: 'var(--ns-bg1)', boxShadow: '0 -14px 44px rgba(0,0,0,.4)' }}
           initial={REDUCED ? false : { y: 90 }} animate={{ y: 0 }} exit={REDUCED ? { opacity: 0 } : { y: 140 }} transition={spring}
           drag={REDUCED ? false : 'y'} dragConstraints={{ top: 0, bottom: 0 }} dragElastic={{ top: 0, bottom: 0.5 }} dragListener={false}>
           <DragHandle />

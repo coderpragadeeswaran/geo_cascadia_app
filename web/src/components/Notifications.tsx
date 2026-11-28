@@ -12,6 +12,7 @@ import { cn } from '@/lib/utils'
 import { ft, trServer } from '@/lib/fieldT'
 import { useUi } from '@/store/ui'
 import { DueChip, REDUCED, Skel } from './DueChip'
+import { useBack } from '@/lib/back'
 
 const KIND: Record<Notice['kind'], { Icon: typeof Bell; tone: string; word: string }> = {
   assigned: { Icon: UserRoundPlus, tone: 'var(--ns-sodium)', word: 'Assigned' },
@@ -42,6 +43,7 @@ export function NotificationBell({ onOpen, big = false, className }: { onOpen?: 
   const qc = useQueryClient()
   const q = useNotices(!!can.notifications)
   const [open, setOpen] = useState(false)
+  useBack(open, () => setOpen(false), { level: 30 })                          // D94: the phone's Back closes it
   const btn = useRef<HTMLButtonElement>(null)
   const unread = q.data?.unread ?? 0
   const [bump, setBump] = useState(0)

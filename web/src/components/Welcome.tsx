@@ -5,7 +5,11 @@
  *    Field:        today's jobs  -> open a job and visit -> "?"
  *  Shows once per user: "done" is saved on the server (user_prefs.welcome_done_at), so it does not repeat on another
  *  device (a demo session keeps it in this browser). Skip at every step; Esc skips, ← → and Enter step through.
- *  "Replay welcome" in the help panel starts it again. */
+ *  "Replay welcome" in the help panel starts it again.
+ *  D94 (P1): on a phone the Head office and zonal office get the PHONE's three steps (the home tiles, their own tile,
+ *  the round Ask button), with text that fits a phone; field staff keep theirs. "Done" on the phone is saved apart from
+ *  the laptop's (user_prefs.welcome_phone_done_at): finishing one never hides the other. On a phone the card sits at
+ *  the top when the spotlight is in the lower half, so it never covers what it points at. */
 import { AnimatePresence, motion } from 'framer-motion'
 import { useEffect, useRef, useState } from 'react'
 import { create } from 'zustand'
@@ -16,6 +20,7 @@ import { useUi } from '@/store/ui'
 import { ft } from '@/lib/fieldT'
 import { CT } from '@/lib/copilotStrings'
 import { fill, tr, type Lang } from '@/lib/i18n'
+import { usePhone } from '@/lib/usePhone'
 
 /** target: CSS selectors; the first one on screen is used, or with `union` the box around all of them */
 interface Step { title: string; body: string; target: string[]; union?: boolean; enter?: () => void }
@@ -32,6 +37,21 @@ export const useWelcome = create<{ step: number | null; guide: Guide | null; sta
 }))
 
 const toMap = () => { const ui = useUi.getState(); if (ui.page !== 'explore') ui.go('explore') }
+const toHome = () => { const ui = useUi.getState(); if (ui.page !== 'explore' || ui.section) ui.go('explore') }     // D94: the phone's home
+const ASK_STEP = (where: string): Step => ({ title: 'Ask, any time', body: `Tap Ask to ask about ${where} in English or Tamil. The menu at the top lists every screen, and what is best on a laptop.`, target: ['[data-ask-button]'] })
+/** D94: the phone's own welcome (Head office, zonal office); field staff use STEPS.field on any screen */
+const PHONE_STEPS: Record<'head' | 'zonal', (zone: string | null, city: string | null) => Step[]> = {
+  head: (_z, city) => [
+    { title: 'Your city today', body: `Each tile is one part of your day in ${city ?? 'your city'}: what changed, approvals, zones, a property’s story. Tap one to open it.`, target: ['[data-phone-home]'], enter: toHome },
+    { title: 'Approvals and zones', body: 'Approvals: analysis requests and late work that reached you. Zones: how each zone keeps up, one card each.', target: ['[data-phone-tile="approvals"]', '[data-phone-tile="zones"]'], union: true, enter: toHome },
+    { ...ASK_STEP('your city'), enter: toHome },
+  ],
+  zonal: (zone) => [
+    { title: 'Your zone today', body: `Each tile is one part of your day in ${zone ? `${zone} zone` : 'your zone'}: work to assign, visits to check, owner answers. Tap one to open it.`, target: ['[data-phone-home]'], enter: toHome },
+    { title: 'Assign work', body: 'New work from Head office waits here. Tap one, then pick a field officer of the same department.', target: ['[data-phone-tile="assign"]'], enter: toHome },
+    { ...ASK_STEP('your zone'), enter: toHome },
+  ],
+}
 const STEPS: Record<'head' | 'zonal' | 'field', (zone: string | null, city: string | null) => Step[]> = {
   head: (_z, city) => [
     { title: 'Your city map', body: `This is ${city ?? 'your city'}: every building, pole and streetlight the system checked. Tap any of them to see the photo and why it was flagged.`, target: ['[data-map-stage]'], enter: toMap },
@@ -80,15 +100,18 @@ export function Welcome() {
   const guide = useWelcome((s) => s.guide)
   const next = useRef<HTMLButtonElement>(null)
   const role = me?.role === 'head' || me?.role === 'zonal' || me?.role === 'field' ? me.role : null
-  const steps = guide ? guide.steps : role ? STEPS[role](me?.zone_name ?? null, me?.city_name ?? null) : []
+  const phoneNow = usePhone()
+  const steps = guide ? guide.steps : !role ? []
+    : phoneNow && role !== 'field' ? PHONE_STEPS[role](me?.zone_name ?? null, me?.city_name ?? null)
+      : STEPS[role](me?.zone_name ?? null, me?.city_name ?? null)
   // a walkthrough's text is already in its language; the welcome's goes through the field app's translation
   const tx = (s: string, v?: Record<string, string | number>) => (guide ? fill(s, v) : ft(s, v))
   const gl = guide?.lang ?? 'en'
   const s = step == null ? null : steps[step] ?? null
   const rect = useRect(s?.target, s?.union)
 
-  // the first sign-in: open once, after the map has settled
-  const auto = !!role && prefs.data && !prefs.data.welcome_done
+  // the first sign-in: open once, after the map has settled (D94: the phone's welcome has its own "done")
+  const auto = !!role && prefs.data && !(phoneNow ? prefs.data.welcome_phone_done : prefs.data.welcome_done)
   useEffect(() => {
     if (!auto) return
     const t = setTimeout(() => { if (useWelcome.getState().step == null) useWelcome.getState().start() }, role === 'field' ? 900 : 2200)
@@ -105,7 +128,10 @@ export function Welcome() {
   const finish = () => {
     const wasGuide = !!useWelcome.getState().guide
     useWelcome.getState().close()
-    if (!wasGuide && prefs.data && !prefs.data.welcome_done) save({ welcome_done: true })
+    if (!wasGuide && prefs.data) {
+      if (phoneNow && !prefs.data.welcome_phone_done) save({ welcome_phone_done: true })
+      else if (!phoneNow && !prefs.data.welcome_done) save({ welcome_done: true })
+    }
   }
   const go = (d: number) => {
     const n = (useWelcome.getState().step ?? 0) + d
@@ -139,6 +165,8 @@ export function Welcome() {
     else if (hole.y + hole.h + 220 < vh) pos = { left: Math.min(Math.max(16, hole.x + hole.w - cardW), vw - cardW - 16), top: hole.y + hole.h + 14 }
     else pos = { left: Math.max(16, hole.x - cardW - 16), top: Math.min(Math.max(16, hole.y), vh - 260) }
   } else if (hole && big && !phone) pos = { left: hole.x + 24, bottom: 32 }
+  // D94: on a phone the card goes to the top when what it points at is in the lower half (e.g. the Ask button)
+  else if (hole && phone && !big && hole.y + hole.h / 2 > vh / 2) pos = { left: (vw - cardW) / 2, top: 'calc(16px + env(safe-area-inset-top))' }
   const spring = REDUCED ? { duration: 0 } : { type: 'spring' as const, stiffness: 300, damping: 32 }
   return (
     <AnimatePresence>

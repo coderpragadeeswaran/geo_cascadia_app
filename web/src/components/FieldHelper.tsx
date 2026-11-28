@@ -26,6 +26,8 @@ import { queueVisit, useQueuedState } from '@/lib/useVisitQueue'
 import { newClientId } from '@/lib/visitQueue'
 import { cn } from '@/lib/utils'
 import { ft, ftn, fDist, trServer } from '@/lib/fieldT'
+import { useBack } from '@/lib/back'
+import { useConfig } from '@/api/queries'
 
 // ------------------------------------------------------------------------------------------------ live GPS
 export type LiveGps = { state: 'asking' } | { state: 'ok'; gps: Gps; at: number } | { state: 'off'; why: string }
@@ -86,6 +88,7 @@ export function DistanceMeter({ g, near }: { g: LiveGps; near: Near }) {
 // ------------------------------------------------------------------------------------------------ the live camera
 /** the camera, inside the app: a full-screen viewfinder and one big shutter. No gallery. */
 export function LiveCamera({ onShot, onClose }: { onShot: (p: ResizedPhoto) => void; onClose: () => void }) {
+  useBack(true, onClose, { level: 50, always: true })                 // D94: the phone's Back closes the camera
   const video = useRef<HTMLVideoElement>(null)
   const [err, setErr] = useState<string | null>(null)
   const [ready, setReady] = useState(false)
@@ -237,6 +240,7 @@ export function BuildingVisit({ w, onBack }: { w: WoDetail; onBack: () => void }
   const [clientId] = useState(newClientId)
   useEffect(() => () => { if (preview) URL.revokeObjectURL(preview) }, [preview])
   useEffect(() => { document.getElementById('field-scroll')?.scrollTo({ top: 0 }) }, [step, sent])
+  useBack(step > 0 && !sent, () => { setDir(-1); setMsg(null); setStep((s) => Math.max(0, s - 1)) }, { key: step, level: 20, always: true })   // D94
   // the screens in order; "Can't find it" skips floors and use
   const screens = found === 'no' ? ['look', 'found', 'photo', 'send'] as const : ['look', 'found', 'floors', 'use', 'photo', 'send'] as const
   const screen = screens[Math.min(step, screens.length - 1)]
@@ -259,8 +263,11 @@ export function BuildingVisit({ w, onBack }: { w: WoDetail; onBack: () => void }
   if (sent) return <VisitSent w={w} sent={sent} onBack={onBack} />
   const slide = REDUCED ? {} : { initial: { opacity: 0, x: dir * 28 }, animate: { opacity: 1, x: 0 }, exit: { opacity: 0, x: dir * -28 }, transition: { duration: 0.22, ease: [0.2, 0.7, 0.2, 1] as const } }
   return (
-    <div data-building-visit>
-      <button className="btn tap-md -ml-2" onClick={onBack}><ArrowLeft className="size-5" /> {ft('My jobs')}</button>
+    <div data-building-visit data-practice={w.practice ? '' : undefined}>
+      <div className="flex items-center gap-2">
+        <button className="btn tap-md -ml-2" onClick={onBack}><ArrowLeft className="size-5" /> {ft('My jobs')}</button>
+        {w.practice && <><span className="flex-1" /><PracticeChip /></>}
+      </div>
       <div className="mt-2 flex items-center justify-center gap-2" aria-label={ft('Step {n} of {m}', { n: step + 1, m: screens.length })} role="progressbar" aria-valuemin={1} aria-valuemax={screens.length} aria-valuenow={step + 1}>
         {screens.map((s, i) => (
           <motion.span key={s} className="h-2.5 rounded-full" initial={false}
@@ -399,8 +406,9 @@ function LookStep({ w }: { w: WoDetail }) {
   return (
     <>
       <Q>{ft('Look for this building')}</Q>
-      <p className="t-body ink2 mt-1">{w.street ?? ft('This place')}</p>
-      <div className="mt-3"><EvidenceViews plain kind="building" id={w.object_id} at={{ lat: w.lat, lng: w.lon }} target="building" maxPhoto={640} area={w.area} /></div>
+      <p className="t-body ink2 mt-1">{w.practice ? ft('Practice: the building in front of the spot where this was made.') : w.street ?? ft('This place')}</p>
+      {w.practice ? <PracticePhoto lat={w.lat} lon={w.lon} />
+        : <div className="mt-3"><EvidenceViews plain kind="building" id={w.object_id} at={{ lat: w.lat, lng: w.lon }} target="building" maxPhoto={640} area={w.area} /></div>}
       {s?.sign && <p className="mt-3 rounded-[var(--ns-r-control)] px-3 py-2.5 text-[18px] font-[620]" style={{ background: 'var(--ns-bg2)' }}>“{s.sign}”</p>}
       <OwnerSays w={w} />
       <div className="mt-3 grid grid-cols-2 gap-2">
@@ -423,13 +431,14 @@ function VisitSent({ w, sent, onBack }: { w: WoDetail; sent: Sent; onBack: () =>
   const qc = useQueryClient()
   const q = useQueuedState(sent.key)
   useEffect(() => { if (q.state === 'gone') void refreshWo(qc) }, [q.state, qc])
-  const line = q.state === 'gone' ? ft('Saved with your zonal office.') : q.state === 'failed' ? ft('Not sent: {m}', { m: q.message ?? ft('it was refused.') })
+  const line = q.state === 'gone' ? ft(w.practice ? 'Practice saved. Nothing goes to your zonal office.' : 'Saved with your zonal office.') : q.state === 'failed' ? ft('Not sent: {m}', { m: q.message ?? ft('it was refused.') })
     : q.tries > 0 ? ft('No signal right now — it goes by itself when the network is back.') : ft('Saving…')
   return (
     <div className="flex flex-col items-center pt-10 text-center" data-sent={q.state === 'failed' ? 'failed' : 'sent'}>
       <span className="gc-pop flex size-20 items-center justify-center rounded-full"
         style={{ background: q.state === 'failed' ? 'color-mix(in srgb, var(--ns-no-record) 22%, transparent)' : 'color-mix(in srgb, var(--ns-discrepancy) 22%, transparent)' }}>
         {q.state === 'failed' ? <X className="size-10" style={{ color: 'var(--ns-no-record)' }} /> : <Check className="size-10" style={{ color: 'var(--ns-discrepancy)' }} />}</span>
+      {w.practice && <div className="mt-4"><PracticeChip /></div>}
       <h1 className="t-title mt-5" style={{ fontSize: 26 }}>{ft(q.state === 'failed' ? 'Not sent' : 'Sent ✓')}</h1>
       <p className="t-body ink2 mt-2 inline-flex max-w-[420px] items-center gap-2" data-save-state={q.state}>
         {q.state === 'waiting' && q.tries === 0 && <Loader2 className="size-4 animate-spin" />}{w.street ?? ft('This place')}: {line}</p>
@@ -442,15 +451,37 @@ function VisitSent({ w, sent, onBack }: { w: WoDetail; sent: Sent; onBack: () =>
 }
 
 /** "Verified ✓" / "Checking the photo…" / "Your zonal office will check the photo" (+ weak GPS) */
-export function ProofLine({ p, big }: { p: NonNullable<WorkOrder['proof']>; big?: boolean }) {
+export function ProofLine({ p, big, practice }: { p: NonNullable<WorkOrder['proof']>; big?: boolean; practice?: boolean }) {
   const tone = p.status === 'verified' || p.review === 'approved' ? 'var(--ns-discrepancy)' : p.status === 'checking' ? 'var(--ns-ink2)'
     : p.status === 'not_checked' ? 'var(--ns-ink2)' : 'var(--ns-sodium)'
   const text = p.review === 'approved' || p.status === 'verified' ? trServer(p.label) : p.status === 'checking' ? ft('Photo check running — you’ll get a message')
-    : p.status === 'not_checked' ? ft('Visit saved') : ft('Your zonal office will check the photo')
+    : p.status === 'not_checked' ? ft('Visit saved') : practice ? `${trServer(p.label)} · ${ft('Practice')}` : ft('Your zonal office will check the photo')
   return (
     <p className={cn('mt-3 inline-flex flex-wrap items-center justify-center gap-2 font-[620]', big ? 'text-[18px]' : 'text-[16px]')} style={{ color: tone }} data-proof={p.status}>
       {p.status === 'checking' ? null : p.status === 'verified' || p.review === 'approved' ? <ShieldCheck className="size-5" /> : null}
       {text}{p.weak_gps && <span className="t-small ink3 font-[500]">{ft('· weak GPS')}</span>}
     </p>
+  )
+}
+
+// ------------------------------------------------------------------------------------------------ D94: Practice
+/** "PRACTICE": on every Practice visit screen and card */
+export const PracticeChip = () => (
+  <span className="inline-flex h-7 shrink-0 items-center rounded-full px-2.5 text-[13px] font-[700] uppercase tracking-[0.06em]"
+    style={{ background: 'color-mix(in srgb, var(--ns-sodium) 22%, transparent)', color: 'var(--ns-sodium)', boxShadow: 'inset 0 0 0 1.5px var(--ns-sodium)' }} data-practice-chip>{ft('Practice')}</span>
+)
+
+/** a Practice visit's street photo: Google's Street View nearest to the spot (live, by the browser, never stored; no
+ *  analysed building exists there), or a plain line when Google has none */
+function PracticePhoto({ lat, lon }: { lat: number; lon: number }) {
+  const key = useConfig().data?.maps_js_key
+  const [bad, setBad] = useState(false)
+  const src = key ? `https://maps.googleapis.com/maps/api/streetview?size=640x480&location=${lat},${lon}&radius=60&source=outdoor&fov=90&return_error_code=true&key=${encodeURIComponent(key)}` : null
+  if (!src || bad) return <p className="sheet t-body ink2 mt-3 px-4 py-4" data-practice-photo="none">{ft('No street photo here. Look at the building in front of you.')}</p>
+  return (
+    <figure className="mt-3 overflow-hidden rounded-[var(--ns-r-control)] bg-black" data-practice-photo="ok">
+      <img src={src} alt={ft('Street View near the practice spot')} className="w-full" onError={() => setBad(true)} referrerPolicy="strict-origin-when-cross-origin" />
+      <figcaption className="t-small px-3 py-1.5" style={{ background: 'var(--ns-bg1)', color: 'var(--ns-ink3)' }}>{ft('Nearest Street View · © Google')}</figcaption>
+    </figure>
   )
 }

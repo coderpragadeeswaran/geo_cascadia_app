@@ -8,12 +8,17 @@
  *
  *  Pages that need a laptop's screen (Review, Settings, the Admin pages, GIS, reports, Set up a city, the full map
  *  analysis) show "Best on a laptop" with the reason and a way back, never a squeezed desktop layout. Field staff keep
- *  their own phone app (pages/Field.tsx). */
+ *  their own phone app (pages/Field.tsx).
+ *
+ *  D94: Back stays inside the app (lib/back.ts): pages and the Today / Map sections are history entries, sheets and the
+ *  Map's chips close / switch back; only Home lets Back leave. Menu (PhoneMenu.tsx) lists the phone's screens and the
+ *  laptop features as "Best on a laptop" cards. Ask is the round button bottom right (as on the laptop). Zonal offices
+ *  also have Search a property (their zone only) and the Practice visit. */
 import { useQueryClient } from '@tanstack/react-query'
 import { AnimatePresence, motion } from 'framer-motion'
 import {
-  ArrowLeft, Bell, CalendarClock, ChevronRight, Gauge, Inbox, Laptop, Map as MapIcon, MessageSquareText,
-  MoonStar, ScanEye, Search, Sun, UserRoundCheck, X,
+  ArrowLeft, Bell, CalendarClock, ChevronRight, Gauge, Inbox, Laptop, Map as MapIcon, Menu, MessageSquareText,
+  ScanEye, Search, Target, UserRoundCheck, X,
 } from 'lucide-react'
 import { lazy, Suspense, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { useCan, useMe } from '@/api/auth'
@@ -22,17 +27,21 @@ import { useRequests } from '@/api/requests'
 import { useOwnerAnswers } from '@/api/setup'
 import { useVisitChecks, useWo, useWoList, whenText, assignWo, refreshWo } from '@/api/workorders'
 import { AccountMenu } from '@/components/AccountMenu'
-import { AskTile } from '@/components/copilot/Copilot'
+import { AskFab } from '@/components/copilot/Copilot'
+import { useCopilot } from '@/components/copilot/store'
 import { OwnerChip } from '@/components/AskOwner'
 import { TodayLines } from '@/components/Briefing'
 import { DueChip, Num, REDUCED, Skel } from '@/components/DueChip'
 import { ago } from '@/components/Notifications'
 import { StatusBadge, useAssignees, whoHasIt } from '@/components/WorkOrder'
 import { LAPTOP_ONLY } from '@/lib/usePhone'
+import { depthNow, useBack } from '@/lib/back'
+import { featureOfPage, LaptopCard, MenuButton } from './PhoneMenu'
 import { cn } from '@/lib/utils'
 import { useUi, type Page } from '@/store/ui'
 
 const Views = lazy(() => import('./PhoneViews'))
+const PracticeLazy = lazy(() => import('./PhoneViews').then((m) => ({ default: m.PracticeView })))
 
 const TITLE: Partial<Record<Page, string>> = {
   inbox: 'Notifications', requests: 'Approvals', scorecard: 'Zones', timeline: 'Search a property', workorders: 'Work',
@@ -42,15 +51,25 @@ const TITLE: Partial<Record<Page, string>> = {
 export default function PhoneApp() {
   const page = useUi((s) => s.page)
   const section = useUi((s) => s.section)
-  const mode = useUi((s) => s.mode)
   const me = useMe().data?.user
   const zonal = me?.role === 'zonal'
   const home = page === 'explore' && !section
-  const title = page === 'explore' ? (section === 'list' ? 'Map' : section === 'today' ? 'Today' : (zonal ? `${me?.zone_name ?? ''} zone` : me?.city_name ?? me?.corporation_name ?? 'Head office'))
-    : TITLE[page] ?? (LAPTOP_ONLY[page] ? 'Best on a laptop' : 'GEO-CASCADIA')
+  const title = page === 'explore' ? (section === 'list' ? 'Map' : section === 'today' ? 'Today' : section === 'practice' ? 'Practice visit'
+    : (zonal ? `${me?.zone_name ?? ''} zone` : me?.city_name ?? me?.corporation_name ?? 'Head office'))
+    : TITLE[page] ?? featureOfPage(page)?.name ?? 'GEO-CASCADIA'
+  const askOpen = useCopilot((s) => s.open)
   useEffect(() => { document.getElementById('phone-scroll')?.scrollTo({ top: 0 }) }, [page, section])
-  // explore's sections (Today, Map list) have no address of their own: back is home; other pages use the browser's history
-  const back = () => (page === 'explore' || history.length <= 1 ? useUi.getState().go('explore') : history.back())
+  // D94: opened straight on an inner screen (a notification, a shared address): home goes underneath it first, so Back
+  // from this screen comes to home instead of leaving the app
+  useEffect(() => {
+    if ((page !== 'explore' || section) && depthNow() === 0) {
+      const here = location.href
+      history.replaceState({ gcDepth: 0 }, '', location.pathname + location.search)
+      history.pushState({ gcDepth: 1 }, '', here)
+    }
+  }, [])                     // eslint-disable-line react-hooks/exhaustive-deps
+  // the header's arrow = the phone's Back (one screen back inside the app; home when nothing is behind)
+  const back = () => (depthNow() > 0 ? history.back() : useUi.getState().go('explore'))
   return (
     <div className="flex h-full flex-col" style={{ background: 'var(--ns-bg0)' }} data-phone-app>
       <header className="flex h-[58px] shrink-0 items-center gap-1 px-2" style={{ background: 'var(--ns-bg1)', borderBottom: '1px solid var(--ns-line)', paddingTop: 'env(safe-area-inset-top)' }}>
@@ -60,13 +79,14 @@ export default function PhoneApp() {
           </svg>
         ) : <button className="btn tap-icon gc-press" onClick={back} aria-label="Back"><ArrowLeft className="size-5" /></button>}
         <h1 className="min-w-0 flex-1 truncate text-[17.5px] font-[640]" style={{ fontStretch: '88%' }} title={title}>{title}</h1>
-        <button className="btn tap-icon" aria-label={mode === 'night' ? 'Switch to Daylight' : 'Switch to Night'}
-          onClick={() => useUi.getState().setMode(mode === 'night' ? 'daylight' : 'night')}>{mode === 'night' ? <Sun className="size-5" /> : <MoonStar className="size-5" />}</button>
+        {/* D94: Daylight / Night is in the Menu, so the header keeps room for the page title */}
         {/* Fix 2: on Home the big "Notifications" tile is the way in; the bell would be the same button twice on one screen */}
         {!home && <BellButton />}
+        <MenuButton />
         <AccountMenu compact className="h-11" />
       </header>
-      <main id="phone-scroll" className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 pb-16 pt-4" style={{ paddingBottom: 'calc(64px + env(safe-area-inset-bottom))' }}>
+      {/* D94 (P5): room under the last row for the round Ask button, so it never covers a button */}
+      <main id="phone-scroll" className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 pb-16 pt-4" style={{ paddingBottom: 'calc(96px + env(safe-area-inset-bottom))' }}>
         <AnimatePresence mode="wait" initial={false}>
           <motion.div key={`${page}:${section ?? ''}`} initial={REDUCED ? false : { opacity: 0, x: 14 }} animate={{ opacity: 1, x: 0 }}
             exit={REDUCED ? { opacity: 0 } : { opacity: 0, x: -10 }} transition={{ duration: 0.18, ease: 'easeOut' }}>
@@ -74,6 +94,7 @@ export default function PhoneApp() {
           </motion.div>
         </AnimatePresence>
       </main>
+      {!askOpen && <div className="pointer-events-none fixed z-[45]" style={{ right: 16, bottom: 'calc(16px + env(safe-area-inset-bottom))' }} data-phone-ask-fab><AskFab /></div>}
     </div>
   )
 }
@@ -81,6 +102,7 @@ export default function PhoneApp() {
 function Body({ page, section }: { page: Page; section: string | null }) {
   if (LAPTOP_ONLY[page]) return <BestOnLaptop page={page} />
   if (page === 'explore' && section === 'today') return <TodayView />
+  if (page === 'explore' && section === 'practice') return <Suspense fallback={<Skel className="h-40" />}><PracticeLazy /></Suspense>
   if (page === 'explore' && section !== 'list') return <Home />
   if (page === 'inbox') return <InboxView />
   if (page === 'workorders' && section && /^\d+$/.test(section)) return <OrderView id={Number(section)} />
@@ -105,7 +127,9 @@ function Home() {
     { k: 'assign', label: 'Assign work', sub: 'Pick a field officer', Icon: UserRoundCheck, n: waitingAssign.data?.total, go: () => useUi.getState().go('workorders') },
     { k: 'visits', label: 'Flagged visits', sub: 'Photo vs photo', Icon: ScanEye, n: visits.data?.rows.length, go: () => useUi.getState().go('visits') },
     { k: 'owners', label: 'Owner answers', sub: 'Last 7 days', Icon: MessageSquareText, n: ownerNew, go: () => useUi.getState().go('owners') },
+    { k: 'search', label: 'Search a property', sub: 'In your zone', Icon: Search, go: () => useUi.getState().go('timeline') },     // D94 (R3)
     { k: 'inbox', label: 'Notifications', sub: 'Unread', Icon: Bell, n: notices.data?.unread, go: () => useUi.getState().go('inbox') },
+    { k: 'practice', label: 'Practice visit', sub: 'Try the field steps here', Icon: Target, go: () => useUi.getState().go('explore', 'practice') },   // D94
     { k: 'map', label: 'Map', sub: 'Findings as a list', Icon: MapIcon, go: () => useUi.getState().go('explore', 'list'), wide: true },
   ] : [
     { k: 'today', label: 'Today', sub: 'What changed since your last visit', Icon: CalendarClock, go: () => useUi.getState().go('explore', 'today'), wide: true },
@@ -119,12 +143,13 @@ function Home() {
     <>
       <p className="t-small ink2">Good {hour < 12 ? 'morning' : hour < 17 ? 'afternoon' : 'evening'}{me?.name ? `, ${me.name.split(' ')[0]}` : ''}</p>
       <h2 className="t-title mt-0.5" style={{ fontSize: 23 }}>{zonal ? 'Your zone today' : 'Your city today'}</h2>
-      <ul className="gc-stagger mt-4 grid grid-cols-2 gap-3" aria-label="Home">
-        {tiles.slice(0, 1).map((t) => <li key={t.k} className={t.wide ? 'col-span-2' : ''}><Tile t={t} /></li>)}
-        <li className="col-span-2"><AskTile /></li>{/* D90: the assistant */}
-        {tiles.slice(1).map((t) => <li key={t.k} className={t.wide ? 'col-span-2' : ''}><Tile t={t} /></li>)}
+      {/* D94 (P5): Ask is the round button bottom right, as on the laptop (no Ask tile) */}
+      <ul className="gc-stagger mt-4 grid grid-cols-2 gap-3" aria-label="Home" data-phone-home>
+        {tiles.map((t) => <li key={t.k} className={t.wide ? 'col-span-2' : ''}><Tile t={t} /></li>)}
       </ul>
-      <p className="t-small ink3 mt-6 flex items-start gap-2"><Laptop className="mt-0.5 size-4 shrink-0" />Review, Settings, reports and City setup are on the laptop.</p>
+      {/* D94 (P3): the laptop features are in the menu as "Best on a laptop" cards */}
+      <button className="t-small ink2 mt-6 flex items-start gap-2 text-left" onClick={() => document.querySelector<HTMLButtonElement>('[data-phone-menu-button]')?.click()} data-phone-laptop-hint>
+        <Laptop className="mt-0.5 size-4 shrink-0" /><span>Review, Settings, reports and more are best on a laptop: see them in <Menu className="inline size-4 align-[-3px]" aria-hidden /> Menu.</span></button>
     </>
   )
 }
@@ -149,15 +174,16 @@ function Tile({ t }: { t: TileDef }) {
 }
 
 // ------------------------------------------------------------------------------------------------ best on a laptop
+/** a laptop page opened on the phone (a notification, a link, the assistant): its "Best on a laptop" card, the reason,
+ *  and the way back (D94: the same card as in the menu) */
 function BestOnLaptop({ page }: { page: Page }) {
-  const name: Partial<Record<Page, string>> = { review: 'Review', settings: 'Settings', audit: 'Audit', trust: 'Trust', hood: 'System', jobs: 'Jobs', setup: 'City setup' }
+  const f = featureOfPage(page)
+  const back = () => (depthNow() > 0 ? history.back() : useUi.getState().go('explore'))
   return (
-    <div className="flex flex-col items-center pt-8 text-center" data-best-on-laptop>
-      <span className="flex size-20 items-center justify-center rounded-full text-[38px]" style={{ background: 'var(--ns-sodium-soft)' }} aria-hidden>💻</span>
-      <h2 className="mt-5 text-[23px] font-[660]">Best on a laptop</h2>
-      <p className="t-body mt-1 font-[560]">{name[page] ?? 'This page'}</p>
-      <p className="t-body ink2 mt-2 max-w-[340px]">{LAPTOP_ONLY[page]} Open it on your laptop with the same account.</p>
-      <button className="btn btn-solid tap mt-6 gc-press" onClick={() => useUi.getState().go('explore')}><ArrowLeft className="size-5" /> Back to home</button>
+    <div data-best-on-laptop>
+      {f && <LaptopCard f={f} big />}
+      <p className="t-body ink2 mt-3">{LAPTOP_ONLY[page]} Open it on a laptop with the same account.</p>
+      <button className="btn btn-solid tap mt-5 w-full justify-center gc-press" onClick={back}><ArrowLeft className="size-5" /> Back</button>
     </div>
   )
 }
@@ -298,6 +324,7 @@ export function PickOfficer({ open, onClose, w, onDone }: { open: boolean; onClo
 
 // ------------------------------------------------------------------------------------------------ shared bits
 export function BottomSheet({ open, onClose, title, sub, children }: { open: boolean; onClose: () => void; title: string; sub?: string; children: ReactNode }) {
+  useBack(open, onClose, { level: 30 })                     // D94: the phone's Back closes the sheet (list → item → list)
   useEffect(() => {
     if (!open) return
     const k = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose() }

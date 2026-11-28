@@ -59,7 +59,7 @@ DIFF_LABEL = {"more_floors": "more floors", "shop_to_house": "now a house (was a
 KIND_LABEL = {"not_in_register": "Not in the property register", "extra_floor": "More floors than recorded",
               "use_change": "Used differently than recorded", "bigger_area": "Bigger than the recorded area",
               "wrong_pin": "Register pin in the wrong place", "asset_not_in_register": "Not in the asset register",
-              "dark_stretch": "Possible dark stretch"}
+              "dark_stretch": "Possible dark stretch", "practice": "Practice visit"}
 # a building's findings in the order a work order names them (kind = the first)
 DISC_KIND = [("extra_floor", "extra_floor"), ("use_change", "use_change"), ("area_understated", "bigger_area"),
              ("location_shift", "wrong_pin")]
@@ -76,6 +76,15 @@ EVENT_WORDS = {"created": "Created", "sent_to_zone": "Sent to zone", "assigned":
                "owner_link_revoked": "Owner link cancelled"}
 NOTICE_HEADER = "Draft — for officer review. Register: sample data (no real register provided)."
 SAMPLE_NOTE = "Sample data - no street analysis for this zone yet"
+# D94: orders made through the normal routes as sample data for the phone check (audit.SAMPLE_SET)
+SAMPLE_NOTE_PHONE = "Sample data - made to test the phone screens"
+
+
+def sample_note(demo_set):
+    """the one quiet sample line of an order (None = a real order)"""
+    if not demo_set:
+        return None
+    return SAMPLE_NOTE_PHONE if demo_set == audit.SAMPLE_SET else SAMPLE_NOTE
 # D84: the Field helper's "Use" answer
 FIELD_USE = {"shop": "a shop", "house": "a house", "mixed": "mixed (shop + house)", "other": "other use"}
 USE_WORD = {"commercial": "shop / business", "residential": "house", "mixed": "mixed use", "institutional": "institution",
@@ -206,7 +215,9 @@ def public(request, r, on=None):
         "photo_taken_at": iso(r.get("photo_taken_at")),
         "proof": proofcheck.public(r),                        # D84: GPS gate + the local photo check + its review
         # D84 (Fix 3): orders made for the zone scorecard on map buildings, in zones with no street analysis yet
-        "sample_note": SAMPLE_NOTE if r.get("demo_set") else None,
+        "sample_note": sample_note(r.get("demo_set")),
+        # D94: a Practice visit (practice.py): the real steps at the phone's location, never a real work order
+        "practice": bool(r.get("practice")),
         "visited_at": iso(r["visited_at"]),
         "gps": ({"lat": r["gps_lat"], "lon": r["gps_lon"], "accuracy_m": r["gps_accuracy_m"]} if r["gps_lat"] is not None else None),
         "notice_no": r["notice_no"], "notice_date": iso(r["notice_date"]), "objection_due": iso(r["objection_due"]),
@@ -265,6 +276,8 @@ def details_text(d):
 def what_to_check(r):
     """the field person's instruction, in plain words, from the order's own facts (no register owner, no ids)"""
     k = r["kind"]
+    if k == "practice":                                       # D94
+        return "Practice only: do every step at this spot. Nothing is sent to the register or counted."
     if k == "not_in_register":
         return "Is there a building here that is not in the property register? Note what it is used for and how many floors it has."
     if k == "extra_floor":
@@ -508,21 +521,26 @@ def insert_order(c, request, p, area, zone_id, dept, obj, object_type, object_id
     kind = next((k for k in kinds if k in dept["kinds"]), kinds[0])
     route = route or {}
     auto = bool(route.get("auto"))                  # geo-admin: chosen by the ward + department rule, not by a person
+    sample = audit.is_sample_request(request.scope)  # D94: sample data through the normal route (labelled, audited)
     wid = c.execute("""insert into work_orders (number, corporation_id, zone_id, area_slug, department, kind, findings,
                          object_type, object_id, street, lat, lon, title, priority, priority_source, status, created_by,
                          assigned_to, assigned_by, assigned_at, due_date, demo, is_test, zone_assigned_by, zone_assigned_at,
-                         ward_id, route_rule, needs_person, confirm_kind, confirm_wards)
+                         ward_id, route_rule, needs_person, confirm_kind, confirm_wards, demo_set)
                        values (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s,
                                case when %s::int is null then null else now() end, %s, %s, %s, %s,
-                               case when %s then now() end, %s, %s, %s, %s, %s) returning id""",
+                               case when %s then now() end, %s, %s, %s, %s, %s, %s) returning id""",
                     (number, corp, zone_id, area, dept["id"], kind, kinds, object_type, object_id, obj["street"], obj["lat"],
                      obj["lon"], obj["title"], obj["priority"], obj["priority_source"], status, getattr(p, "id", None),
                      assignee, getattr(p, "id", None) if assignee and not auto else None, assignee, due, demo, test,
                      getattr(p, "id", None) if in_zone else None, in_zone, route.get("ward_id"),
                      route.get("route_rule") if (assignee or in_zone) else None,
                      None if assignee or not in_zone else route.get("needs_person"),
-                     (route.get("confirm") or {}).get("kind"), (route.get("confirm") or {}).get("wards"))).fetchone()[0]
-    event(c, wid, p, "created", None, "open", department=dept["id"], kind=kind, due_date=due.isoformat(), demo=demo or None)
+                     (route.get("confirm") or {}).get("kind"), (route.get("confirm") or {}).get("wards"),
+                     audit.SAMPLE_SET if sample else None)).fetchone()[0]
+    if sample:
+        audit.note(request, sample_data=True)
+    event(c, wid, p, "created", None, "open", department=dept["id"], kind=kind, due_date=due.isoformat(), demo=demo or None,
+          sample=True if sample else None)
     if in_zone:
         event(c, wid, p, "sent_to_zone", "open", "zone", zone=(org.zones.get(zone_id) or {}).get("name"))
     if assignee:
@@ -601,7 +619,8 @@ def wo_list(request: Request, status: Optional[str] = None, department: Optional
             assignee: Optional[int] = None, overdue_only: bool = Query(False, alias="overdue"), area: Optional[str] = None,
             object_type: Optional[str] = None, object_id: Optional[str] = None, page: int = 1, page_size: int = 50,
             ward: Optional[str] = None, needs_person: bool = False, confirm: bool = False,
-            visited_since: Optional[datetime] = None, flagged: bool = False, escalated: bool = False):
+            visited_since: Optional[datetime] = None, flagged: bool = False, escalated: bool = False,
+            practice: bool = Query(False, description="D94: Field only: also the officer's own Practice visits")):
     """the user's work orders (Head office its corporation, Zonal office its zone, Field the ones assigned to it), filtered,
     with counts by status, department and zone plus overdue (over everything the user may see, not the filters)"""
     p = auth.need_principal(request)
@@ -609,7 +628,9 @@ def wo_list(request: Request, status: Optional[str] = None, department: Optional
     w = [where]
     if not is_test(request, p):
         w.append("not w.is_test")
-    base = " and ".join(w)
+    base = " and ".join(w)                                   # the counts: never a Practice visit (D94, is_test)
+    if practice and p.role == "field" and not is_test(request, p):
+        w[-1] = "(not w.is_test or (w.practice and w.assigned_to = %(uid)s))"
     if status:
         if status not in STATUS_LABEL:
             raise HTTPException(422, f"status must be one of {STATUSES}")
@@ -925,7 +946,7 @@ def notice_rows(request, c, zone, stage, ids=None, on=None):
                     "finding": r["title"], "kind_label": KIND_LABEL.get(r["kind"], r["kind"]),
                     "verified_by": r["visited_name"], "verified_on": r["visited_at"].astimezone(IST).date().isoformat() if r["visited_at"] else None,
                     "evidence_link": f"{base}/#/workorders/{r['id']}", "has_photo": bool(r["field_photo"]),
-                    "sample_note": SAMPLE_NOTE if r.get("demo_set") else None})       # D85: where relevant
+                    "sample_note": sample_note(r.get("demo_set"))})       # D85: where relevant
     return out
 
 

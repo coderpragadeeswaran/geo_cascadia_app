@@ -3341,3 +3341,57 @@ Details, numbers, limits and files: explainer 08, D90 entry.
   only the look-up's cards when the model also opened help / how-to (T02 Tanglish). The 3 left (H06, H24, Z09) answer
   correctly "Nothing to create: all 6 already have an open work order" — the owner's real orders of 28 Nov on those shops.
   Migration 036 tidies the test conversations and switches off the `pytest.d93.*` users. `pipeline/`, `worker/` unchanged.
+
+### D94. The phone fixed from the manual check on a real Android phone; sample data through the app's own routes; a Practice visit (28 Nov 2026)
+- **P1 welcome on the phone:** Head office and zonal offices get the phone's own three steps (home tiles → their tile:
+  Approvals + Zones / Assign work → the round Ask button), field staff theirs; "done" on the phone is saved apart from
+  the laptop's (`user_prefs.welcome_phone_done_at`, migration 037), so finishing one never hides the other. On a phone the
+  card moves to the top when the spotlight is in the lower half.
+- **P2 Back stays in the app** (`web/src/lib/back.ts`): pages and the phone's Today / Map / Practice sections are history
+  entries with their depth above home (`gcDepth`); Home goes back to the home entry (`history.go(-depth)`) instead of
+  adding one, so Back leaves the app only from the role's home. Sheets, the menu, Ask (and its history / settings), the
+  Map's two chips, a field job, each visit step and the camera register a handler; while any is open one guard entry
+  sits on top and Back runs the top one. A page opened while a sheet's guard is on top replaces the guard. A deep link
+  (a notification) gets home put underneath it.
+- **P3 "Best on a laptop"** (`components/phone/PhoneMenu.tsx`): a ≡ Menu in the phone header lists the role's phone
+  screens, Daylight / Night, then every laptop feature the role has (`can` flags) as a short card "Best on a laptop" +
+  one line: Review queue, Analyse a street / Request analysis, City setup, Settings, Reports, GIS link, Audit log, Trust,
+  System, Jobs. A laptop page opened on the phone shows the same card + Back. The theme button left the header (in the
+  menu) so the title keeps its room; the demo's Exit is an icon on a narrow phone.
+- **P4 sign-in in Tamil:** the sign-in form has its own EN / தமிழ் switch and every word (and the server's three sign-in
+  sentences) in Tamil; the choice is the device's `gc.lang` (also set by the field app's switch), so sign-in opens in the
+  last language chosen on that phone.
+- **P5 Ask** is the round button bottom right on the phone for Head office, zonal offices and field staff (the Ask tiles
+  are gone); 96 px under the last row keeps the end of every list clear of it; hidden while Ask is open and on a field
+  job's own screens (their bottom bar holds Back / Next / Send). Never on the owner page.
+- **P6 Ask with the keyboard:** `interactive-widget=resizes-content` in the viewport + the sheet follows
+  `visualViewport` (`lib/viewport.ts`): the header stays, the chat shrinks and scrolls, the input sits on the keyboard.
+- **R3 zonal search:** "Search a property" on the zonal phone home (and in the menu); the server limits a zonal office to
+  the findings whose OWN ward is in its zone (`placements.zone_id`; one not placed: its area's zone), in the list and in
+  the timeline (`timeline._zone_filter`, `_access`) — an analysed area can reach into a neighbouring zone (Sanganur Road:
+  35 buildings Central, 17 North).
+- **Sample data through the app's own routes:** a signed `X-GC-Sample` header (HMAC of the audit key, like the test
+  marker) makes `insert_order` label an order `demo_set = 'D94 phone sample'` ("Sample data - made to test the phone
+  screens") and note `sample_data` on its normal audit row. Added (test DB, as north.zonal / north.field1): WO-N-0111,
+  WO-N-0112 (Revenue) and WO-N-0113 (Electrical, a possible dark stretch), all Kattabomman Street Extention, Ward 20,
+  waiting for a person; WO-N-0114 (8th Street, Ganapathy) for North Bill Collector 1, visited with a labelled test photo
+  → photo check "doesn't match" (0.47) → Flagged visits; AR-0015 Shivamayam Street (Ward 10, 245 m) waiting for Head
+  office, note "Sample data …". Already there, not added: owner answers WO-N-0001 (disputed: floors, note, photo) and
+  WO-N-0032 (confirmed); 12 escalated orders in Central, North, South, West; 3 orders assigned to north.field1.
+- **Demo clean-up:** WO-N-0105 … WO-N-0110 (made through the assistant at 14:26 IST by coimbatore.commissioner) closed
+  the app's way: Orders → "No issue found" with a note, by North Zone AC (the app has no "cancel"; the scorecard counts
+  them as closed). The assistant again offers "Create 2 work orders · Revenue · due in 7 days — All go to the North zone
+  office (you chose it)"; checked as the Head office demo session (the commissioner's password in
+  `demo_users.local.json` no longer matches) and Cancelled (a created order has no Undo by design, D90 / D91).
+- **Practice visit** (`backend/app/practice.py`, `POST` / `GET /practice`): a zonal office makes one for one of its field
+  officers, or a field officer for themself ("Practice a visit here" on My jobs), at the phone's own location. It is a
+  work_orders row (`practice` + `is_test`, `PR-<zone>-NNNN`, kind "practice") so it runs the real Field helper: Navigate,
+  Look (Google's nearest Street View of the spot), floors, use, live camera, the GPS gate with the corporation's radius
+  measured from the spot, the local photo check (nearest outdoor panorama). Labelled "Practice" on every screen; only the
+  officer's own job list asks for it (`?practice=1`); not in Orders, counts, Today, scorecard, escalation, notices,
+  timeline search or Flagged visits; its photo result goes only to the officer. One open practice per officer. The GPS
+  rule for real orders is unchanged (checked: a real order from 415 km away is refused).
+- Migration 037 (schema only). No finding number changed. `pipeline/`, `worker/` unchanged. Audit "Check integrity":
+  intact (10,445 rows).
+
+Details, numbers, limits and files: explainer 08, D94 entry.

@@ -87,6 +87,7 @@ ACTIONS = {
     ("PUT", "/org/escalation"): ("settings.escalation", None, None),            # D83: the escalation steps
     ("PUT", "/org/visit-proof"): ("settings.visit_proof", None, None),         # D84: the visit radius
     ("POST", "/visit-checks/{wid}"): ("workorder.visit_check", "work_order", "wid"),   # D84: approve / send back
+    ("POST", "/practice"): ("practice.create", "work_order", None),       # D94: a Practice visit at the phone's location
     # D85: the citizen self-check link (the owner's rows carry the actor "owner (link)", see ownercheck.owner_actor)
     ("POST", "/workorders/{wid}/owner-link"): ("owner.link_create", "work_order", "wid"),
     ("POST", "/workorders/{wid}/owner-link/revoke"): ("owner.link_revoke", "work_order", "wid"),
@@ -138,6 +139,7 @@ VERB = {
     "workorder.escalate": "escalated", "settings.due_days": "changed the default due days",
     "settings.escalation": "changed the escalation steps",
     "settings.visit_proof": "changed how close a field visit must be", "workorder.visit_check": "decided the photo check of",
+    "practice.create": "made a Practice visit (not a real work order)",
     "owner.link_create": "made an owner self-check link for", "owner.link_revoke": "cancelled the owner link of",
     "owner.photo": "opened the owner's photo of", "settings.owner_check": "changed what an owner's confirmation does",
     "owner.open": "opened the self-check link of", "owner.answer": "answered the self-check link of",
@@ -190,7 +192,7 @@ ACTION_LABEL = {
     "system.note": "System note",
     "workorder.create": "Work order: create", "workorder.bulk_create": "Work orders: bulk create",
     "workorder.assign": "Work order: assign", "workorder.route": "Work order: sent to zone",
-    "workorder.visit": "Work order: field visit",
+    "workorder.visit": "Work order: field visit", "practice.create": "Practice visit: made",
     "workorder.status": "Work order: status", "workorder.due": "Work order: due date",
     "workorder.escalate": "Work order: escalated (deadline check)", "settings.due_days": "Settings: due days",
     "settings.escalation": "Settings: escalation steps",
@@ -287,6 +289,10 @@ class AddressKey:
         """D70: the value of the X-GC-Test-Run header that marks a request as an automated test (tools/regression.py sends
         it). Derived from the same secret key, so a browser can't forge it."""
         return hmac.new(self.key(), b"gc automated test run", hashlib.sha256).hexdigest()
+
+    def sample_marker(self):
+        """D94: the value of the X-GC-Sample header (sample data through the normal routes), from the same secret key"""
+        return hmac.new(self.key(), b"gc sample data", hashlib.sha256).hexdigest()
 
     def hash(self, address):
         if not address:
@@ -499,6 +505,22 @@ def result_of(code):
 
 TEST_USER_PREFIX = "pytest."
 TEST_HEADER = b"x-gc-test-run"
+# D94: sample data made through the normal routes (e.g. the phone check's sample work orders): the X-GC-Sample header,
+# an HMAC of the same secret key like the test marker, so a browser can't forge it. Rows made with it carry the sample
+# label (work_orders.demo_set = SAMPLE_SET); the request's own audit row is written as usual, with sample_data: true.
+SAMPLE_HEADER = b"x-gc-sample"
+SAMPLE_SET = "D94 phone sample"
+
+
+def is_sample_request(scope):
+    import hmac as _h
+    got = dict(scope.get("headers") or []).get(SAMPLE_HEADER)
+    if not got:
+        return False
+    try:
+        return _h.compare_digest(got.decode("ascii"), scope["app"].state.audit.address.sample_marker())
+    except Exception:                                        # noqa: BLE001
+        return False
 
 
 def is_test_request(scope, p=None):
@@ -653,6 +675,7 @@ TRY = {"object.open": "tried to open", "review.decide": "tried to decide on", "r
        "audit.export": "tried to export the audit log", "audit.verify": "tried to check the audit log's integrity",
        "workorder.create": "tried to create a work order for", "workorder.bulk_create": "tried to create work orders in",
        "workorder.assign": "tried to assign", "workorder.visit": "tried to record the field visit for",
+       "practice.create": "tried to make a Practice visit",
        "workorder.status": "tried to change the status of", "workorder.due": "tried to change the due date of",
        "workorder.route": "tried to send to a zone:",
        "workorder.photo": "tried to open the field photo of", "workorder.notices_draft": "tried to draft notices",

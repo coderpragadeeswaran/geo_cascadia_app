@@ -9,7 +9,9 @@ export interface BriefLine { key: 'visits' | 'overdue' | 'flagged' | 'mismatches
   by_zone?: { zone_id: string; zone: string; overdue: number; escalated: number }[] | null; link: BriefLink | null }
 export interface Briefing { role: 'head' | 'zonal'; since: string; first_visit: boolean; enabled: boolean; dismissed_today: boolean
   show: boolean; today: string; scope: string | null; lines: BriefLine[] }
-export interface Prefs { briefing_on: boolean; welcome_done: boolean; demo: boolean; copilot_voice?: boolean; copilot_speak?: boolean }
+export interface Prefs { briefing_on: boolean; welcome_done: boolean; demo: boolean; copilot_voice?: boolean; copilot_speak?: boolean
+  /** D94: the phone's own first-login welcome */
+  welcome_phone_done?: boolean }
 
 const json = (method: string, body?: unknown): RequestInit => ({ method, headers: { 'Content-Type': 'application/json' }, body: body === undefined ? undefined : JSON.stringify(body) })
 
@@ -26,7 +28,7 @@ export function usePrefs() {
     queryFn: async () => {
       const p = await api<Prefs>('/me/prefs')
       if (!p.demo) return p
-      return { ...p, welcome_done: localGet(localKey(u?.role, 'welcome')) === '1', briefing_on: localGet(localKey(u?.role, 'briefing')) !== '0',
+      return { ...p, welcome_done: localGet(localKey(u?.role, 'welcome')) === '1', welcome_phone_done: localGet(localKey(u?.role, 'welcome_phone')) === '1', briefing_on: localGet(localKey(u?.role, 'briefing')) !== '0',
         copilot_voice: localGet(localKey(u?.role, 'voice')) === '1', copilot_speak: localGet(localKey(u?.role, 'speak')) === '1' }
     },
   })
@@ -35,10 +37,11 @@ export function usePrefs() {
 export function useSavePrefs() {
   const qc = useQueryClient()
   const u = useMe().data?.user
-  return async (b: Partial<Pick<Prefs, 'briefing_on' | 'welcome_done' | 'copilot_voice' | 'copilot_speak'>>) => {
+  return async (b: Partial<Pick<Prefs, 'briefing_on' | 'welcome_done' | 'welcome_phone_done' | 'copilot_voice' | 'copilot_speak'>>) => {
     qc.setQueryData<Prefs>(['prefs', u?.id], (d) => d && { ...d, ...b })                // at once; the server confirms
     if (u?.demo) {
       if (b.welcome_done != null) localSet(localKey(u.role, 'welcome'), b.welcome_done ? '1' : '0')
+      if (b.welcome_phone_done != null) localSet(localKey(u.role, 'welcome_phone'), b.welcome_phone_done ? '1' : '0')   // D94
       if (b.briefing_on != null) localSet(localKey(u.role, 'briefing'), b.briefing_on ? '1' : '0')
       if (b.copilot_voice != null) localSet(localKey(u.role, 'voice'), b.copilot_voice ? '1' : '0')   // D90
       if (b.copilot_speak != null) localSet(localKey(u.role, 'speak'), b.copilot_speak ? '1' : '0')

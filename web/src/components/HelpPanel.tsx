@@ -14,6 +14,7 @@ import { helpFor, type Swatch } from '@/lib/helpContent'
 import { cn } from '@/lib/utils'
 import { ft } from '@/lib/fieldT'
 import { useUi } from '@/store/ui'
+import { useBack } from '@/lib/back'
 
 export const useHelp = create<{ open: boolean; set: (o: boolean) => void }>((set) => ({ open: false, set: (open) => set({ open }) }))
 
@@ -41,6 +42,7 @@ export function HelpPanel() {
   const role = useMe().data?.user?.role
   const h = helpFor(page, role === 'head' || role === 'zonal' || role === 'field' ? role : null)
   const closeBtn = useRef<HTMLButtonElement>(null)
+  useBack(open, () => useHelp.getState().set(false), { level: 30 })          // D94: the phone's Back closes it
   useEffect(() => {
     if (!open) return
     const t = setTimeout(() => closeBtn.current?.focus(), 60)
