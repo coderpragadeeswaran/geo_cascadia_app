@@ -67,7 +67,9 @@ export default defineConfig(({ mode }) => {
       ...(https ? {
         ...(own ? { https: own } : {}),
         host: true,                                          // listen on the Wi-Fi address too
-        proxy: { '/api': { target: `http://127.0.0.1:${apiPort}`, rewrite: (p: string) => p.replace(/^\/api/, ''), xfwd: true } },
+        // D93: X-Forwarded-Prefix tells the API its public path, so the OGC links it writes keep /api (QGIS follows them)
+        proxy: { '/api': { target: `http://127.0.0.1:${apiPort}`, rewrite: (p: string) => p.replace(/^\/api/, ''), xfwd: true,
+          headers: { 'X-Forwarded-Prefix': '/api' } } },
       } : {}),
     },
     // D76: `npm run preview:https` = the production build (with the service worker, for "Install app") on the same

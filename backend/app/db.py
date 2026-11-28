@@ -8,6 +8,12 @@ Fix 3 (load test, 27 Nov 2026): the API's Pool is BOUNDED (`size` connections pe
 on this Wi-Fi 2 in 5 new TCP connects stalled). Only `offline_after` consecutive failed connects count as "the database is
 unreachable" (Data switches to the offline copy then); one slow connect is just an error for that request. A full pool or
 the pooler's own client limit is "busy" (HTTP 503, try again), never "offline".
+
+D93 (idle drops): the Supabase pooler / Wi-Fi NAT silently drops a connection that sat idle for a few minutes, so the first
+requests after a quiet spell failed. Now: TCP keepalives on every connection; a pooled connection is pinged (`select 1`)
+before it is handed out and replaced when it is older than `recycle_s` (5 min) or the ping fails, so that retry happens
+before any statement of the request runs (a write is never re-run); and a background ping every 60 s keeps idle
+connections warm (`start_keepalive`).
 """
 import logging
 import queue
@@ -43,6 +49,11 @@ def transaction_url(url):
     return urlunsplit((u.scheme, f"{netloc}:6543", u.path, u.query, u.fragment))
 
 
+PING_AFTER_S = 5.0     # a pooled connection idle longer than this is pinged before use (D93)
+# TCP keepalives (libpq): probe after 30 s of silence, every 10 s, give up after 3 lost probes
+KEEPALIVE = dict(keepalives=1, keepalives_idle=30, keepalives_interval=10, keepalives_count=3)
+
+
 def _configure(conn):
     conn.execute("set search_path = public, extensions")
     conn.execute("set extra_float_digits = 3")   # exact round-trip floats (coordinates must equal the JSON values)
@@ -52,7 +63,7 @@ def _configure(conn):
 def connect(**kw):
     """Single connection (CLI tools). Errors keep only the error class: libpq messages can echo host/user."""
     try:
-        conn = psycopg.connect(database_url(), connect_timeout=15, **kw)
+        conn = psycopg.connect(database_url(), connect_timeout=15, **{**KEEPALIVE, **kw})
     except psycopg.Error as e:
         raise RuntimeError(f"database connection failed ({type(e).__name__})") from None
     _configure(conn)
@@ -64,11 +75,14 @@ class Pool:
     that). `transaction=True` = Supabase's transaction pooler: no prepared statements, and the float setting is made per
     transaction (session settings do not stay with a pooled server connection)."""
 
-    def __init__(self, url, size=4, connect_timeout=5, wait_s=10.0, connect_tries=2, offline_after=3, transaction=False):
+    def __init__(self, url, size=4, connect_timeout=5, wait_s=10.0, connect_tries=2, offline_after=3, transaction=False,
+                 recycle_s=300.0):
         self.url, self.connect_timeout, self.wait_s = libpq_url(url), connect_timeout, wait_s
+        self.recycle_s = recycle_s
+        self._stop = threading.Event()
         self.connect_tries, self.offline_after, self.transaction = connect_tries, offline_after, transaction
         self.size = size
-        self.idle = queue.LifoQueue(maxsize=size)
+        self.idle = queue.LifoQueue(maxsize=size)          # (connection, opened at monotonic)
         self.slots = threading.BoundedSemaphore(size)
         self.fails, self._lock = 0, threading.Lock()      # consecutive failed connects (any thread)
         self.on_down = None                                # Data: called once `offline_after` connects failed in a row
@@ -78,7 +92,7 @@ class Pool:
         return "transaction" if self.transaction else "session"
 
     def _new(self):
-        kw = {"connect_timeout": self.connect_timeout}
+        kw = {"connect_timeout": self.connect_timeout, **KEEPALIVE}
         if self.transaction:
             kw.update(prepare_threshold=None, options="-c search_path=public,extensions")
         err = None
@@ -104,19 +118,46 @@ class Pool:
             self.on_down(e)
         raise e
 
+    def _alive(self, conn, born, used, force=False):
+        """True when a pooled connection may be handed out: open, younger than recycle_s, and (when it sat idle longer than
+        PING_AFTER_S, or force) answers `select 1`."""
+        if conn.closed or conn.broken or time.monotonic() - born > self.recycle_s:
+            return False
+        if not force and time.monotonic() - used < PING_AFTER_S:
+            return True                                    # used moments ago: it answered then
+        try:
+            conn.execute("select 1")
+            conn.rollback()
+            return True
+        except psycopg.Error:
+            return False
+
+    def _checkout(self, force=False):
+        """A connection checked before use: a pooled one that fails the ping (or is too old) is closed and replaced by a
+        fresh connect - the one automatic retry, before any statement of the request has run."""
+        while True:
+            try:
+                conn, born, used = self.idle.get_nowait()
+            except queue.Empty:
+                return self._new(), time.monotonic()
+            if self._alive(conn, born, used, force):
+                return conn, born
+            old = time.monotonic() - born > self.recycle_s
+            try:
+                conn.close()
+            except Exception:
+                pass
+            if not old:
+                log.info("database: a pooled connection was dropped while idle - reconnecting before the request runs")
+
     @contextmanager
     def connection(self):
         if not self.slots.acquire(timeout=self.wait_s):
             raise DbBusy(f"all {self.size} database connections were busy for {self.wait_s:.0f} s")
-        conn = None
+        conn, born = None, 0.0
         try:
-            reused = True
-            try:
-                conn = self.idle.get_nowait()
-                if conn.closed or conn.broken:
-                    conn, reused = self._new(), False
-            except queue.Empty:
-                conn, reused = self._new(), False
+            reused = False                                 # D93: every handed-out connection was just checked or opened
+            conn, born = self._checkout()
             if self.transaction:
                 conn.execute("select set_config('extra_float_digits', '3', true)")
             ok = False
@@ -133,16 +174,50 @@ class Pool:
         finally:
             if conn is not None and not conn.closed:
                 try:
-                    self.idle.put_nowait(conn)
+                    self.idle.put_nowait((conn, born, time.monotonic()))
                 except queue.Full:
                     conn.close()
             self.slots.release()
 
-    def close(self):
-        """Close every idle connection (also used to drop stale ones after the pooler cut an idle connection)."""
+    def ping_idle(self):
+        """One keep-alive pass: ping every idle connection (replace old or dropped ones) and keep at least one warm.
+        Takes a free slot per connection without waiting, so it never delays a request."""
+        held = []
+        try:
+            for _ in range(max(1, self.idle.qsize())):
+                if not self.slots.acquire(blocking=False):
+                    break
+                try:
+                    held.append(self._checkout(force=True))
+                except Exception as e:                      # unreachable now: the next request reports it
+                    self.slots.release()
+                    log.info("database keep-alive: %s", reason(e, "connect") if isinstance(e, psycopg.Error)
+                             else getattr(e, "reason", type(e).__name__))
+                    break
+        finally:
+            for conn, born in held:
+                try:
+                    self.idle.put_nowait((conn, born, time.monotonic()))
+                except queue.Full:
+                    conn.close()
+                self.slots.release()
+
+    def start_keepalive(self, every_s=60.0):
+        def loop():
+            while not self._stop.wait(every_s):
+                try:
+                    self.ping_idle()
+                except Exception:
+                    log.exception("database keep-alive failed")
+        threading.Thread(target=loop, name="db-keepalive", daemon=True).start()
+
+    def close(self, stop=True):
+        """Close every idle connection; stop=True (shutdown) also stops the keep-alive."""
+        if stop:
+            self._stop.set()
         while not self.idle.empty():
             try:
-                self.idle.get_nowait().close()
+                self.idle.get_nowait()[0].close()
             except Exception:
                 pass
 

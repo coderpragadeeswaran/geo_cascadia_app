@@ -49,7 +49,7 @@ SV_POINTS_MAX = 60                     # free metadata calls per coverage check 
 SV_STEP_M = 100
 STREET_BUFFER_DEG = 0.00036            # ~40 m: the strip either side of a chosen street (D68 used 40 m too)
 UPLOAD_MAX = 15 * 1024 * 1024
-OSM_STEP1_S = 30                       # Fix 4: step 1's OpenStreetMap look-up gives up after this ("Map server busy" + Retry)
+OSM_STEP1_S = 90                       # Fix 4 / D93: step 1's OpenStreetMap look-up gives up after this ("Map server busy" + Retry)
 _cands, _clock = {}, threading.Lock()  # candidate ward sets waiting for "Use these boundaries" (in memory, 30 min)
 _POOL = ThreadPoolExecutor(max_workers=8, thread_name_prefix="svmeta")
 _secret_lock = threading.Lock()
@@ -160,7 +160,7 @@ def outline_find(request: Request):
         osm = geo.osm_corporation(city, budget_s=OSM_STEP1_S)
     except geo.OsmBusy:
         audit.note(request, city=city, found=None, busy=True)
-        raise HTTPException(503, "Map server busy - try again. OpenStreetMap did not answer within 30 seconds.") from None
+        raise HTTPException(503, "Map server busy - try again. None of the public OpenStreetMap servers answered within 90 seconds.") from None
     except RuntimeError as e:
         osm = {"found": False, "why": str(e)}
     audit.note(request, city=city, found=bool(osm.get("found")))

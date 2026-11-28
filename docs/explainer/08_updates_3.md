@@ -2933,3 +2933,47 @@ the browser's: real recognition quality and Tamil voices depend on the device (c
 untested on a real Android phone). Tanglish is a word table: unusual spellings fall back to "I can only help …". How-to
 covers 15 topics; others get "not sure". The test database still drops its first connection after a quiet spell
 (one "server error", then fine) — not changed here.
+
+## D93 — 28 Nov 2026 · Eight fixes from the manual check + the question bank with Nova (branch gislink)
+
+**What.** (1) Database connections stay usable after quiet minutes; (2) Add user says what happened, next to the form;
+(3) the Add user / Staff dropdowns start empty, so what is shown is what is sent; (4) the OGC links keep `/api`; (5) the
+GIS refusal points to "Settings → Connect GIS software"; (6) the "Outside Coimbatore Corporation" label never sits on the
+key numbers; (7) a corporation already on the platform is not offered again and is refused; (8) the OpenStreetMap look-up
+waits 90 s and tries two other public servers. Plus the 78-question bank run with Nova.
+
+**Why.** Owner's manual check (28 Nov): first requests after an idle spell failed ("database didn't answer"); Add user
+gave no feedback and failed with 422 because the dropdowns showed North / Field / Revenue / Bill Collector without
+setting them; QGIS failed following `https://localhost:5173/ogc/...` links (no `/api`); the label covered "no
+streetlight seen in 60 m"; Tiruchirappalli was offered as "not on the platform yet" (stored as `trichy`); "Find and add"
+gave up after 30 s on the main OSM server.
+
+**How.** `db.Pool._checkout` (ping when idle > `PING_AFTER_S` 5 s, replace when older than `recycle_s` 300 s or dead —
+before the request's first statement), `KEEPALIVE` (libpq keepalives 30 / 10 / 3), `ping_idle` + `start_keepalive(60)`
+from `main._warm`; `Data.write` without the retry. `Settings.tsx` `NewUser` (empty `EMPTY` state, `missing` list, local
+`note`), `Setup.tsx` `StaffStep` (`need`, `fail`). `vite.config.ts` proxy header `X-Forwarded-Prefix: /api`, `gis._base`
+(validated prefix). `MapView.tsx` `OutsideCity` (after each `idle`: `elementFromPoint` on 5 points of the label; north →
+south → hidden; invisible while measured). `platformapi._names` / `on_platform` / `existing` (Gazette entry, ALIASES,
+"City Municipal Corporation" dropped), used by `gazette_cities` and twice in `add_city`. `geography._overpass_budget`
+(`MAIN_SHARE` 0.45, `OTHER_S` 25 s), `OSM_STEP1_S` 90.
+
+**Files.** backend: `db.py`, `store.py`, `main.py`, `gis.py`, `platformapi.py`, `citysetup.py`, `geography.py`, `copilot.py`,
+migration `036_tidy_d93_checks.sql`; web:
+`pages/Settings.tsx`, `pages/Setup.tsx`, `map/MapView.tsx`, `vite.config.ts`, `scripts/d93-checks.ts` (click-through).
+
+**Numbers.** Dropped-connection test: a pooled connection killed while idle was replaced on the next request (0.56 s);
+first request after a quiet spell ≈ 0.15 s slower (the ping). After 10 idle minutes (16:21–16:31, nothing calling the API): sign-in + Map 13 s, Orders, an OGC items link — all on the first try, no 5xx, no offline answer. OSM at 15:3x: overpass-api.de
+502 in 1 s, overpass.private.coffee timed out (25 s), maps.mail.ru answered (20 s); Hosur added in 96 s (Outline ✗: OSM
+has only the Hosur taluk; 4 Gazette zones, 45 wards). Click-through `d93-checks.ts`: all checks passed (map label laptop
++ zoomed out + phone landscape, Add user, Staff step, OGC 4 links → JSON under `/api/ogc`, duplicate refused, Hosur).
+Question bank (fresh Builder keys): **Nova 75 / 78, built-in 75 / 78**; first Nova run 73 / 78 — H08 "how many poles with
+no lamp" (Nova ran `find_places` for poles, then streetlights, and showed 38 streetlights) and T02 Tanglish (Nova added page
+help + how-to and the how-to was shown) fixed in `copilot.py` (`disagrees` checks every call of the patterns' tool; a data
+question keeps only the look-up's cards); the comparison of the two Nova runs: only H08 and T02 changed result.
+
+**Limits.** The ping adds one round trip to the first request after 5 quiet seconds. The label hides when neither edge
+is clear (the dimmed frame still shows the boundary). The 3 work-order questions of the bank depend on data: the owner's
+6 real work orders of 28 Nov (14:26) on those shops make the assistant answer "Nothing to create: all 6 already have an
+open work order" (correct) instead of the confirm card the bank expects. Hosur City Municipal Corporation now exists in
+the test database (created by the check). `pytest.d93.*` users were added by the click-through (switched off by migration 036). Desktop QGIS itself was
+not opened (links checked in a browser).

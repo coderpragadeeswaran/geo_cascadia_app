@@ -495,11 +495,44 @@ function OutsideCity() {
     const edges = holes.map((h) => new google.maps.Polyline({ path: [...h, h[0]], strokeColor: c.ink3, strokeOpacity: 0.9, strokeWeight: 1, clickable: false, map, zIndex: 1 }))
     return () => { mask.setMap(null); edges.forEach((x) => x.setMap(null)) }
   }, [map, holes, frameBox, mode])
+  // D93: the label never sits on the floating key numbers / panels. After every map move it is measured: when any point of
+  // it is covered by something that is not the map (document.elementFromPoint ignores the label: pointer-events none),
+  // it moves from the north edge to the south edge, and stays hidden when neither is clear (the dimmed frame still shows
+  // the boundary). It is invisible while being measured, so it never flashes over the numbers.
+  const [spot, setSpot] = useState(0)                            // 0 north edge, 1 south edge, 2 nowhere clear
+  const [shown, setShown] = useState(false)
+  const label = useRef<HTMLSpanElement>(null)
+  useEffect(() => {
+    if (!map || !frameBox) return
+    let k = 0, raf = 0
+    const later = (f: () => void) => { cancelAnimationFrame(raf); raf = requestAnimationFrame(() => { raf = requestAnimationFrame(f) }) }
+    const clear = () => {
+      const el = label.current
+      const r = el?.getBoundingClientRect()
+      if (!r || !r.width) return false
+      const div = map.getDiv()
+      const pts = [[r.left + 1, r.top + 1], [r.right - 1, r.top + 1], [r.left + 1, r.bottom - 1], [r.right - 1, r.bottom - 1], [(r.left + r.right) / 2, (r.top + r.bottom) / 2]]
+      return pts.every(([x, y]) => { const e = document.elementFromPoint(x, y); return !!e && div.contains(e) })
+    }
+    const step = () => {
+      if (clear()) { setShown(true); return }
+      k += 1; setSpot(k)
+      if (k < 2) later(step)
+    }
+    const check = () => { k = 0; setShown(false); setSpot(0); later(step) }
+    const hide = () => setShown(false)
+    const ls = [map.addListener('idle', check), map.addListener('dragstart', hide), map.addListener('zoom_changed', hide)]
+    check()
+    return () => { ls.forEach((l) => l.remove()); cancelAnimationFrame(raf) }
+  }, [map, frameBox])
   if (!frameBox || !fr?.outside_label) return null
+  const north = spot === 0
   return (
-    <AdvancedMarker position={{ lat: frameBox[3], lng: (frameBox[0] + frameBox[2]) / 2 }} clickable={false} zIndex={1}>
-      <span className="t-micro pointer-events-none block whitespace-nowrap pb-1.5" style={{ color: 'var(--ns-ink2)', textShadow: '0 0 6px var(--ns-bg0)' }}>
-        {fr.outside_label} ↑</span>
+    <AdvancedMarker position={{ lat: north ? frameBox[3] : frameBox[1], lng: (frameBox[0] + frameBox[2]) / 2 }} clickable={false} zIndex={1}>
+      <span ref={label} data-outside-label={north ? 'north' : 'south'} className="t-micro pointer-events-none block whitespace-nowrap"
+        style={{ color: 'var(--ns-ink2)', textShadow: '0 0 6px var(--ns-bg0)', visibility: shown && spot < 2 ? 'visible' : 'hidden',
+          ...(north ? { paddingBottom: 6 } : { paddingTop: 6, transform: 'translateY(100%)' }) }}>
+        {fr.outside_label} {north ? '↑' : '↓'}</span>
     </AdvancedMarker>
   )
 }

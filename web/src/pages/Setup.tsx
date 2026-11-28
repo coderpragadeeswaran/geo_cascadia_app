@@ -285,7 +285,7 @@ function NewCorpStep({ onCreated }: { onCreated: (id: string) => void }) {
               onKeyDown={(e) => { if (e.key === 'Enter') add() }} />
             <datalist id="gz-cities">{free.map((x) => <option key={x.key} value={x.name}>{x.zones} zones · {x.wards} wards</option>)}</datalist>
             <button className="btn btn-solid h-11 shrink-0 gc-press" disabled={busy || !name.trim()} onClick={add} data-new-city-add>
-              {busy ? <Loader2 className="size-4 animate-spin" /> : <Search className="size-4" />} {busy ? 'Looking it up (up to a minute)…' : 'Find and add'}</button>
+              {busy ? <Loader2 className="size-4 animate-spin" /> : <Search className="size-4" />} {busy ? 'Looking it up (up to two minutes)…' : 'Find and add'}</button>
           </div>
           {free.length > 0 && <p className="t-small ink3 mt-2">Not on the platform yet: {free.slice(0, 12).map((x) => x.name).join(', ')}{free.length > 12 ? '…' : ''}</p>}
           {msg && <BusyNote msg={msg} busy={busy} retry={add} />}
@@ -552,19 +552,21 @@ function CoverageStep({ c, pick, setPick }: { c: SetupCity; pick: AreaPick; setP
 
 // ------------------------------------------------------------------------------------------------ 5 · staff
 const DEPTS = [['revenue', 'Revenue'], ['electrical', 'Electrical'], ['town_planning', 'Town Planning']] as const
-type Draft = StaffRow & { k: number }
+/** D93: a row starts EMPTY ("Choose a role…" etc.): what is shown is exactly what is sent */
+type Draft = Omit<StaffRow, 'role'> & { role: StaffRow['role'] | ''; k: number }
 let seq = 1
 
 function StaffStep({ c }: { c: SetupCity }) {
   const qc = useQueryClient()
   const zones = c.zones.filter((z) => z.name !== 'Unassigned')
   const platform = c.viewer === 'platform'
-  const blank = (): Draft => ({ k: seq++, name: '', role: platform && !c.head_users ? 'head' : 'field', zone_id: zones[0]?.id ?? '', department: 'revenue' })
+  const blank = (): Draft => ({ k: seq++, name: '', role: '', zone_id: '', department: '' })
   const [rows, setRows] = useState<Draft[]>(() => [blank()])
   const [busy, setBusy] = useState(false)
   const [msg, setMsg] = useState<string | null>(null)
+  const [fail, setFail] = useState<string | null>(null)
   const [made, setMade] = useState<StaffMade[] | null>(null)
-  const set = (k: number, p: Partial<Draft>) => setRows((rs) => rs.map((r) => (r.k === k ? { ...r, ...p } : r)))
+  const set = (k: number, p: Partial<Draft>) => { setFail(null); setRows((rs) => rs.map((r) => (r.k === k ? { ...r, ...p, ...(p.role === 'head' ? { zone_id: '' } : {}), ...(p.role && p.role !== 'field' ? { department: '' } : {}) } : r))) }
   const csv = async (f: File | null) => {
     if (!f) return
     setMsg(null)
@@ -586,13 +588,17 @@ function StaffStep({ c }: { c: SetupCity }) {
     if (out.length) setRows(out)
     setMsg(bad.length ? `${out.length} people read; rows ${bad.slice(0, 8).join(', ')} skipped (name, a zone of this city, and for field staff a department).` : `${out.length} people read from the file. Check them, then add.`)
   }
-  const ok = rows.filter((r) => r.name.trim().length >= 2 && (r.role === 'head' || (r.zone_id && (r.role === 'zonal' || r.department))))
+  const need = (r: Draft) => [r.name.trim().length < 2 && 'full name', !r.role && 'role', r.role && r.role !== 'head' && !r.zone_id && 'zone',
+    r.role === 'field' && !r.department && 'department'].filter(Boolean) as string[]
+  const ok = rows.filter((r) => !need(r).length)
+  const missing = rows.map((r, i) => ({ i, m: need(r) })).filter((x) => x.m.length)
   const save = async () => {
-    setBusy(true); setMsg(null)
+    if (missing.length) return
+    setBusy(true); setMsg(null); setFail(null); setMade(null)
     try {
-      const r = await addStaff(ok.map(({ k: _k, ...x }) => ({ ...x, zone_id: x.role === 'head' ? null : x.zone_id, department: x.role === 'field' ? x.department : null })))
+      const r = await addStaff(ok.map(({ k: _k, ...x }) => ({ ...x, role: x.role as StaffRow['role'], zone_id: x.role === 'head' ? null : x.zone_id, department: x.role === 'field' ? x.department : null })))
       setMade(r.users); setRows([blank()]); qc.invalidateQueries({ queryKey: ['setup-city'] })
-    } catch (e) { setMsg(err(e)) } finally { setBusy(false) }
+    } catch (e) { setFail(`${err(e)} Nobody was added.`) } finally { setBusy(false) }
   }
   return (
     <div>
@@ -601,12 +607,12 @@ function StaffStep({ c }: { c: SetupCity }) {
         {rows.map((r) => (
           <div key={r.k} className="grid grid-cols-[1.4fr_0.8fr_1fr_1fr_auto] gap-2">
             <input value={r.name} onChange={(e) => set(r.k, { name: e.target.value })} placeholder="Full name" className={FIELD} style={RING} aria-label="Full name" />
-            <select value={r.role} onChange={(e) => set(r.k, { role: e.target.value as StaffRow['role'] })} className={FIELD} style={RING} aria-label="Role" data-staff-role>
-              {platform && !c.head_users && <option value="head">Head office</option>}<option value="zonal">Zonal office</option><option value="field">Field</option></select>
-            <select value={r.role === 'head' ? '' : r.zone_id ?? ''} disabled={r.role === 'head'} onChange={(e) => set(r.k, { zone_id: e.target.value })} className={FIELD} style={RING} aria-label="Zone">
-              {r.role === 'head' ? <option value="">Whole corporation</option> : zones.map((z) => <option key={z.id} value={z.id}>{z.name}</option>)}</select>
-            <select value={r.department ?? ''} disabled={r.role !== 'field'} onChange={(e) => set(r.k, { department: e.target.value })} className={FIELD} style={RING} aria-label="Department">
-              {r.role !== 'field' ? <option value="">—</option> : DEPTS.map(([id, n]) => <option key={id} value={id}>{n}</option>)}</select>
+            <select value={r.role} onChange={(e) => set(r.k, { role: e.target.value as StaffRow['role'] })} className={FIELD} style={r.role ? RING : { ...RING, color: 'var(--ns-ink3)' }} aria-label="Role" data-staff-role>
+              <option value="" disabled>Choose a role…</option>{platform && !c.head_users && <option value="head">Head office</option>}<option value="zonal">Zonal office</option><option value="field">Field</option></select>
+            <select value={r.role === 'head' ? '' : r.zone_id ?? ''} disabled={r.role === 'head'} onChange={(e) => set(r.k, { zone_id: e.target.value })} className={FIELD} style={r.zone_id || r.role === 'head' ? RING : { ...RING, color: 'var(--ns-ink3)' }} aria-label="Zone" data-staff-zone>
+              {r.role === 'head' ? <option value="">Whole corporation</option> : <><option value="" disabled>Choose a zone…</option>{zones.map((z) => <option key={z.id} value={z.id}>{z.name}</option>)}</>}</select>
+            <select value={r.department ?? ''} disabled={r.role !== 'field'} onChange={(e) => set(r.k, { department: e.target.value })} className={FIELD} style={r.department || r.role !== 'field' ? RING : { ...RING, color: 'var(--ns-ink3)' }} aria-label="Department" data-staff-dept>
+              {r.role !== 'field' ? <option value="">—</option> : <><option value="" disabled>Choose a department…</option>{DEPTS.map(([id, n]) => <option key={id} value={id}>{n}</option>)}</>}</select>
             <button className="btn btn-icon h-11" aria-label="Remove this row" onClick={() => setRows((rs) => (rs.length > 1 ? rs.filter((x) => x.k !== r.k) : [blank()]))}><Trash2 className="size-4" /></button>
           </div>
         ))}
@@ -615,14 +621,16 @@ function StaffStep({ c }: { c: SetupCity }) {
         <button className="btn btn-line h-10 gc-press" onClick={() => setRows((rs) => [...rs, blank()])}><Plus className="size-4" /> Another person</button>
         <label className="btn btn-line h-10 cursor-pointer gc-press"><FileUp className="size-4" /> From a CSV file
           <input type="file" accept=".csv,text/csv" className="sr-only" onChange={(e) => { csv(e.target.files?.[0] ?? null); e.target.value = '' }} data-setup-csv /></label>
-        <button className="btn btn-solid h-10 gc-press" disabled={busy || !ok.length} onClick={save} data-setup-add-staff>
+        <button className="btn btn-solid h-10 gc-press" disabled={busy || !ok.length || missing.length > 0} onClick={save} data-setup-add-staff>
           {busy ? <Loader2 className="size-4 animate-spin" /> : <Users className="size-4" />} Add {ok.length} {ok.length === 1 ? 'person' : 'people'}</button>
       </div>
       <Details title="CSV format">One row per person: <code>name, role, zone, department</code> — role <i>zonal</i> or <i>field</i>; zone as named here; department Revenue, Electrical or Town Planning (field staff only).</Details>
+      {missing.length > 0 && !fail && <p className="t-small ink3 mt-2" data-staff-missing>Still needed: {missing.slice(0, 4).map((x) => `${rows.length > 1 ? `row ${x.i + 1}: ` : ''}${x.m.join(', ')}`).join('; ')}.</p>}
+      {fail && <Note tone="warn"><span role="alert" data-staff-fail>{fail}</span></Note>}
       {msg && <Note tone="info">{msg}</Note>}
       {made && (
         <div className="mt-4 rounded-[var(--ns-r-control)] p-4" style={{ background: 'var(--ns-bg2)' }} data-setup-made>
-          <p className="text-[16px] font-[620]"><Check className="mr-1 inline size-4" style={{ color: 'var(--ns-discrepancy)' }} /> {made.length} added</p>
+          <p className="text-[16px] font-[620]"><Check className="mr-1 inline size-4" style={{ color: 'var(--ns-discrepancy)' }} /> {made.length === 1 ? `User added: ${made[0].name} (${made[0].username})` : `${made.length} users added`}</p>
           <ul className="t-small mt-2 grid gap-1 md:grid-cols-2">{made.map((m) => <li key={m.id}><span className="t-data">{m.username}</span> · {m.name} · {m.zone}</li>)}</ul>
           <p className="t-small ink2 mt-2">Their passwords are kept in the office’s password file on the server laptop — not shown here, not in the audit log. Hand them over in person.</p>
         </div>

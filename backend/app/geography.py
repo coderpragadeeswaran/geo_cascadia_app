@@ -24,6 +24,7 @@ Checks (`validate`), each with a plain sentence:
    from the Gazette list.
 """
 import json
+import logging
 import math
 import os
 import re
@@ -36,6 +37,8 @@ from datetime import date
 from shapely import make_valid
 from shapely.geometry import LineString, MultiPolygon, Point, Polygon, mapping, shape
 from shapely.ops import polygonize, transform, unary_union
+
+log = logging.getLogger("geo_cascadia.geography")
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 BOUNDARIES = os.path.join(ROOT, "data", "boundaries")
@@ -129,8 +132,13 @@ def _get(url, timeout=90, data=None):
 
 
 class OsmBusy(RuntimeError):
-    """Fix 4: no OpenStreetMap server answered within the time allowed (City setup step 1: 30 s, then "Map server busy -
-    try again" with a Retry button instead of waiting 6+ minutes)."""
+    """Fix 4: no OpenStreetMap server answered within the time allowed (City setup step 1: 90 s since D93, then "Map
+    server busy - try again" with a Retry button instead of waiting 6+ minutes)."""
+
+
+# D93: with a wall-clock budget the main server gets at most this share of it, each other server at most OTHER_S, so a
+# hung or busy main server still leaves time for the others (before: the first server used all 30 s)
+MAIN_SHARE, OTHER_S = 0.45, 25.0
 
 
 def overpass(query, timeout=240, budget_s=None):
@@ -138,6 +146,8 @@ def overpass(query, timeout=240, budget_s=None):
     look-up's wall-clock limit (every server and retry inside it); OsmBusy when it runs out."""
     last = None
     end = time.monotonic() + budget_s if budget_s else None
+    if end:
+        return _overpass_budget(query, timeout, end)
     for ep in OVERPASS:
         for attempt in range(2):
             left = end - time.monotonic() if end else timeout
@@ -155,6 +165,30 @@ def overpass(query, timeout=240, budget_s=None):
     if end:
         raise OsmBusy("Map server busy - try again in a minute.")
     raise RuntimeError(f"OpenStreetMap's public servers did not answer ({type(last).__name__})")
+
+
+def _overpass_budget(query, timeout, end):
+    """D93: one try per server inside the budget: the main public server first (at most MAIN_SHARE of the budget), then
+    the others (at most OTHER_S each, the last one gets what is left). A refusal or error (busy, 429, 502, 504) moves on
+    at once. OsmBusy when none answered."""
+    data = urllib.parse.urlencode({"data": query}).encode()
+    budget = end - time.monotonic()
+    for i, ep in enumerate(OVERPASS):
+        left = end - time.monotonic()
+        if left < 3:
+            break
+        cap = budget * MAIN_SHARE if i == 0 else (left if i == len(OVERPASS) - 1 else OTHER_S)
+        t0 = time.monotonic()
+        try:
+            out = json.loads(_get(ep, timeout=max(3.0, min(timeout, left, cap)), data=data))
+            if i:
+                log.info("OpenStreetMap: %s answered after the main server failed (%.0f s)", urllib.parse.urlsplit(ep).hostname,
+                         time.monotonic() - t0)
+            return out
+        except Exception as e:                           # noqa: BLE001 - the next server
+            log.info("OpenStreetMap: %s did not answer (%s after %.0f s) - trying the next server",
+                     urllib.parse.urlsplit(ep).hostname, type(e).__name__, time.monotonic() - t0)
+    raise OsmBusy("Map server busy - try again in a minute.")
 
 
 def opencity_find(city):

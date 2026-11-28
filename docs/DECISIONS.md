@@ -3318,3 +3318,26 @@ Details, numbers, limits and files: explainer 08, D90 entry.
 - **Question bank** 78 questions (+11 Tanglish, +13 how-to): built-in answers **78 / 78**; the Nova run was not possible
   (Builder keys expired on 28 Nov) — run it again with fresh keys. Migration 035 removes the checks' conversations.
   `pipeline/`, `worker/` unchanged.
+
+### D93. Eight fixes from the manual check: idle database connections, Add user, OGC links, GIS message, map label, duplicate city, OpenStreetMap wait (28 Nov 2026)
+- **Idle connections:** the pooler / Wi-Fi drops connections that sat idle a few minutes; the first requests after a quiet
+  spell failed. `db.Pool` now pings a connection idle > 5 s before handing it out, replaces one older than 5 min or dead
+  with a fresh connect (the one retry, before any statement runs), sets TCP keepalives, and pings idle connections every
+  60 s (`start_keepalive`). `Data.write` never re-runs a write.
+- **Add user** (Settings) and **City setup → Staff:** dropdowns start empty ("Choose a zone…"); what is shown is exactly
+  what is sent; the button stays off with "Still needed: …"; the result next to the form ("User added: <name> (<user
+  name>)" + cleared form, or the server's sentence). Before: North / Field / Revenue / Bill Collector were shown but not set.
+- **OGC links** keep the public path: the web app's `/api` proxy sends `X-Forwarded-Prefix: /api`, `gis._base` adds it
+  (links pointed at `/ogc/…`, which opened the app; QGIS failed). Refusal: "Settings → Connect GIS software" (was
+  "account menu → GIS access"); that card is shown to zonal offices again (they may hold keys).
+- **Map label** "Outside <City> Corporation": measured after each map move; when anything that is not the map covers it
+  (key numbers, panels), it moves from the north edge to the south edge, else it hides.
+- **Duplicate city:** a corporation on the platform is matched by Gazette entry / normalised name (`trichy` =
+  Tiruchirappalli); hidden from the city list; `POST /platform/cities` refuses it (409, checked again before the insert).
+- **OpenStreetMap wait** 90 s (was 30 s): the main public server at most 45 % of it, then two other public servers (25 s
+  each, the last gets the rest); a busy / failed server is skipped at once. Same "Map server busy … nothing was added".
+- **Question bank with Nova** (fresh keys): Nova **75 / 78**, built-in **75 / 78**. Two copilot fixes after the first Nova
+  run (73 / 78): `disagrees` checks every call of the patterns' tool (H08: poles, then streetlights); a data question keeps
+  only the look-up's cards when the model also opened help / how-to (T02 Tanglish). The 3 left (H06, H24, Z09) answer
+  correctly "Nothing to create: all 6 already have an open work order" — the owner's real orders of 28 Nov on those shops.
+  Migration 036 tidies the test conversations and switches off the `pytest.d93.*` users. `pipeline/`, `worker/` unchanged.

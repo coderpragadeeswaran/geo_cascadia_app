@@ -223,17 +223,16 @@ export default function Settings() {
           )}
         </Card>
 
-        {!zonal && (
-          <Card id="gis" title="Connect GIS software" className="mb-8">
-            <GisConnect />
-          </Card>
-        )}
+        {/* D93: zonal offices too (GIS keys are Head office + zonal; the API's refusal points here) */}
+        <Card id="gis" title="Connect GIS software" className="mb-8">
+          <GisConnect />
+        </Card>
 
         <MyPrefsCard />
 
         {users.data && !zonal && (
           <Card id="add-user" title="Add a user" lead="Give the new person their password yourself; it isn’t shown again. The engineering and building-inspection titles are placeholders to confirm with the corporation.">
-            <NewUser zones={zones} wards={allWards} data={users.data} onDone={(m) => { setMsg({ ok: true, text: m }); qc.invalidateQueries({ queryKey: ['org-users'] }) }} onError={err} />
+            <NewUser zones={zones} wards={allWards} data={users.data} onDone={() => qc.invalidateQueries({ queryKey: ['org-users'] })} />
           </Card>
         )}
       </div>
@@ -359,63 +358,84 @@ function Field({ label, children, className }: { label: string; children: React.
   return <label className={cn('flex min-w-0 flex-col gap-1.5', className)}><span className="t-micro">{label}</span>{children}</label>
 }
 
-function NewUser({ zones, wards, data, onDone, onError }: { zones: Zone[]; wards: WardRef[]; data: UsersData; onDone: (m: string) => void; onError: (e: unknown) => void }) {
-  const firstZone = zones.find((z) => z.name !== 'Unassigned')?.id ?? zones[0]?.id ?? ''
-  const titlesFor = (role: Role, dept: string) => role === 'field' ? data.field_titles[dept] ?? [] : data.titles[role]
-  const [f, setF] = useState({ username: '', name: '', role: 'field' as Role, department: 'revenue', title: data.field_titles.revenue?.[0] ?? '', zone_id: firstZone, password: '' })
+/** D93: what is shown is exactly what is sent. Role, Zone, Department and Title start EMPTY ("Choose …"), Add user stays
+ *  off until every required field is filled (a short note says what is missing), and the result is shown right next to
+ *  the button: "User added: <full name> (<user name>)" and a cleared form, or the server's own sentence. */
+function NewUser({ zones, wards, data, onDone }: { zones: Zone[]; wards: WardRef[]; data: UsersData; onDone: () => void }) {
+  const titlesFor = (role: Role | '', dept: string) => !role ? [] : role === 'field' ? (dept ? data.field_titles[dept] ?? [] : []) : data.titles[role] ?? []
+  const EMPTY = { username: '', name: '', role: '' as Role | '', department: '', title: '', zone_id: '', password: '' }
+  const [f, setF] = useState(EMPTY)
   const [ws, setWs] = useState<string[]>([])
   const [busy, setBusy] = useState(false)
   const [touched, setTouched] = useState(false)
-  const set = (k: keyof typeof f, v: string) => setF((x) => {
+  const [note, setNote] = useState<{ ok: boolean; text: string } | null>(null)
+  const set = (k: keyof typeof f, v: string) => { setNote(null); setF((x) => {
     const n = { ...x, [k]: v }
-    if (k === 'role' || k === 'department') n.title = titlesFor(n.role, n.department)[0] ?? ''
-    if (k === 'zone_id') setWs([])
+    if ((k === 'role' || k === 'department') && !titlesFor(n.role, n.department).includes(n.title)) n.title = ''
+    if (k === 'role' && n.role !== 'field') n.department = ''
+    if (k === 'role' && n.role === 'head') n.zone_id = ''
+    if (k === 'zone_id' || k === 'role') setWs([])
     return n
-  })
+  }) }
   const pwBad = passwordProblem(f.password, f.username)
   const zoneWards = wards.filter((w) => w.zone_id === f.zone_id)
+  const pickZones = zones.filter((z) => z.name !== 'Unassigned')
+  const titles = titlesFor(f.role, f.department)
+  const missing = [
+    !f.name.trim() && 'full name', !f.username.trim() && 'user name', !f.password && 'password', !f.role && 'role',
+    f.role && f.role !== 'head' && !f.zone_id && 'zone', f.role === 'field' && !f.department && 'department',
+    titles.length > 0 && !f.title && 'title',
+  ].filter(Boolean) as string[]
   const submit = async (e: React.FormEvent) => {
     e.preventDefault(); setTouched(true)
-    if (pwBad) return
-    setBusy(true)
+    if (missing.length || pwBad) return
+    setBusy(true); setNote(null)
     try {
-      await api('/org/users', json('POST', { ...f, zone_id: f.role === 'head' ? null : f.zone_id, department: f.role === 'field' ? f.department : null,
-        wards: f.role === 'field' ? ws : null }))
-      onDone(`Added ${f.name} (${f.username}). Give them the password yourself; it isn’t shown again.`)
-      setF((x) => ({ ...x, username: '', name: '', password: '' })); setWs([]); setTouched(false)
-    } catch (x) { onError(x) } finally { setBusy(false) }
+      const r = await api<{ username: string }>('/org/users', json('POST', { ...f, title: f.title || null, zone_id: f.role === 'head' ? null : f.zone_id,
+        department: f.role === 'field' ? f.department : null, wards: f.role === 'field' ? ws : null }))
+      setNote({ ok: true, text: `User added: ${f.name.trim()} (${r.username}). Give them the password yourself; it isn’t shown again.` })
+      setF(EMPTY); setWs([]); setTouched(false)
+      onDone()
+    } catch (x) {
+      setNote({ ok: false, text: x instanceof ApiError ? x.message : 'The server didn’t answer, so nobody was added. Try again.' })
+    } finally { setBusy(false) }
   }
+  const sel = (on: boolean) => (on ? RING : { ...RING, color: 'var(--ns-ink3)' })
   return (
-    <form onSubmit={submit} aria-label="Add a user" className="grid grid-cols-3 gap-x-5 gap-y-4">
-      <Field label="Full name"><input required placeholder="e.g. North Bill Collector 2" value={f.name} onChange={(e) => set('name', e.target.value)} className={FIELD} style={RING} /></Field>
-      <Field label="User name"><input required placeholder="e.g. north.field2" value={f.username} onChange={(e) => set('username', e.target.value)} className={FIELD} style={RING} autoComplete="off" /></Field>
+    <form onSubmit={submit} aria-label="Add a user" className="grid grid-cols-3 gap-x-5 gap-y-4" data-add-user>
+      <Field label="Full name"><input required placeholder="e.g. North Bill Collector 2" value={f.name} onChange={(e) => set('name', e.target.value)} className={FIELD} style={RING} data-nu="name" /></Field>
+      <Field label="User name"><input required placeholder="e.g. north.field2" value={f.username} onChange={(e) => set('username', e.target.value)} className={FIELD} style={RING} autoComplete="off" data-nu="username" /></Field>
       <Field label="Password">
         <PasswordInput required autoComplete="new-password" value={f.password} onChange={(e) => set('password', e.target.value)} onBlur={() => setTouched(true)}
-          aria-invalid={touched && !!pwBad} aria-describedby="pw-rule" className={FIELD}
+          aria-invalid={touched && !!pwBad} aria-describedby="pw-rule" className={FIELD} data-nu="password"
           style={touched && pwBad ? { boxShadow: 'inset 0 0 0 1.5px var(--ns-no-record)' } : RING} />
       </Field>
       <p id="pw-rule" className="t-small col-span-3 -mt-2" style={{ color: touched && pwBad ? 'var(--ns-no-record)' : 'var(--ns-ink3)' }}>
         {touched && pwBad ? pwBad : `Password: ${PASSWORD_RULE}`}</p>
       <Field label="Role">
-        <select value={f.role} onChange={(e) => set('role', e.target.value)} className={FIELD} style={RING}>
+        <select value={f.role} onChange={(e) => set('role', e.target.value)} className={FIELD} style={sel(!!f.role)} data-nu="role">
+          <option value="" disabled>Choose a role…</option>
           <option value="field">Field</option><option value="zonal">Zonal office</option><option value="head">Head office</option>
         </select>
       </Field>
       <Field label="Zone">
-        {f.role !== 'head' ? (
-          <select value={f.zone_id} onChange={(e) => set('zone_id', e.target.value)} className={FIELD} style={RING}>
-            {zones.map((z) => <option key={z.id} value={z.id}>{z.name}</option>)}
-          </select>) : <span className="t-small ink3 flex h-10 items-center">Whole corporation</span>}
+        {f.role === 'head' ? <span className="t-small ink3 flex h-10 items-center">Whole corporation</span> : (
+          <select value={f.zone_id} onChange={(e) => set('zone_id', e.target.value)} className={FIELD} style={sel(!!f.zone_id)} data-nu="zone">
+            <option value="" disabled>Choose a zone…</option>
+            {pickZones.map((z) => <option key={z.id} value={z.id}>{z.name}</option>)}
+          </select>)}
       </Field>
       <Field label="Department">
         {f.role === 'field' ? (
-          <select value={f.department} onChange={(e) => set('department', e.target.value)} className={FIELD} style={RING}>
+          <select value={f.department} onChange={(e) => set('department', e.target.value)} className={FIELD} style={sel(!!f.department)} data-nu="department">
+            <option value="" disabled>Choose a department…</option>
             {data.departments.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}
-          </select>) : <span className="t-small ink3 flex h-10 items-center">Field staff only</span>}
+          </select>) : <span className="t-small ink3 flex h-10 items-center">{f.role ? 'Field staff only' : 'Choose a role first'}</span>}
       </Field>
       <Field label="Title">
-        <select value={f.title} onChange={(e) => set('title', e.target.value)} className={FIELD} style={RING}>
-          {titlesFor(f.role, f.department).map((t) => <option key={t}>{t}</option>)}
+        <select value={f.title} onChange={(e) => set('title', e.target.value)} disabled={!titles.length} className={FIELD} style={sel(!!f.title)} data-nu="title">
+          <option value="" disabled>{!f.role ? 'Choose a role first' : f.role === 'field' && !f.department ? 'Choose a department first' : 'Choose a title…'}</option>
+          {titles.map((t) => <option key={t} value={t}>{t}</option>)}
         </select>
       </Field>
       {f.role === 'field' && zoneWards.length > 0 ? (
@@ -430,8 +450,11 @@ function NewUser({ zones, wards, data, onDone, onError }: { zones: Zone[]; wards
             })}
           </div>
         </div>) : <div className="col-span-2" />}
-      <div className="col-span-3 flex items-end justify-end">
-        <button type="submit" disabled={busy} className="btn btn-sodium h-10 px-5">{busy ? <Loader2 className="size-4 animate-spin" /> : <UserPlus className="size-4" />} Add user</button>
+      <div className="col-span-3 flex flex-wrap items-center justify-end gap-x-4 gap-y-2">
+        {note ? <p role={note.ok ? 'status' : 'alert'} className="t-small mr-auto rounded-[var(--ns-r-control)] px-3 py-2" data-nu-note={note.ok ? 'ok' : 'error'}
+          style={{ background: note.ok ? 'var(--ns-sodium-soft)' : 'color-mix(in srgb, var(--ns-no-record) 16%, transparent)' }}>{note.text}</p>
+          : missing.length > 0 && <p className="t-small ink3 mr-auto" data-nu-missing>Still needed: {missing.join(', ')}.</p>}
+        <button type="submit" disabled={busy || missing.length > 0} className="btn btn-sodium h-10 px-5" data-nu="add">{busy ? <Loader2 className="size-4 animate-spin" /> : <UserPlus className="size-4" />} Add user</button>
       </div>
     </form>
   )

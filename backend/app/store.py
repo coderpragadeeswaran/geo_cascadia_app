@@ -323,7 +323,7 @@ class Data:
             if not e.stale:
                 raise
             log.info("database: %s - reconnecting and retrying once", e.reason)
-            self.pool.close()
+            self.pool.close(stop=False)
             return fn(self.db)
 
     def read(self, fn):
@@ -346,7 +346,7 @@ class Data:
         if not self.db_online:
             raise OfflineError("offline data mode — read only")
         try:
-            return self._db(fn)
+            return fn(self.db)            # D93: never re-run a write (the pool checked the connection before it ran)
         except DbUnavailable:
             raise OfflineError("The database didn’t answer — try again in a moment.") from None
 

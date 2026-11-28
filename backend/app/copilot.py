@@ -601,6 +601,14 @@ def ask(body: AskIn, request: Request):
                 log.info("copilot: model picked %s for a data question; the patterns choose instead", turn.tools)
                 turn = Turn(ctx)
                 sentence = None
+            elif data_q and set(turn.tools) & {"page_help", "guide", "how_to"}:
+                # D93: a data question where the model ALSO opened page help / a how-to (Nova on a Tanglish question): only
+                # the look-up's cards are kept, and its sentence comes from the card
+                log.info("copilot: model added %s to a data question; only the look-up is kept", turn.tools)
+                turn.cards = [c for c in turn.cards if c.get("type") not in ("help", "guide", "howto")]
+                turn.calls = [(n, a) for n, a in turn.calls if n not in ("page_help", "guide", "how_to")]
+                turn.tools = [t for t in turn.tools if t not in ("page_help", "guide", "how_to")]
+                sentence = None
             if turn.tools and picked and disagrees(turn, picked):
                 # D91: the model's filters contradict what the person literally said (e.g. it added "not in the register"
                 # to "how many buildings did we check"): the patterns' reading wins
@@ -672,22 +680,28 @@ def disagrees(turn, picked):
     mname, margs = first
     if mname != pname:
         return mname in tools.READ
+
     def norm(v):
         return None if v in (None, "", False) else str(v).lower().strip()
-    for k in KEY_ARGS:
-        pv, mv = pargs.get(k), margs.get(k)
-        if k == "register" and mname == "find_places":
-            mv = mv or "any"
-        if k == "street" and pv and mv and (tools.street_match(pv, mv) or tools.street_match(mv, pv)):
-            continue
-        if k in pargs and norm(pv) != norm(mv) and not (k == "zone" and pv is None):
-            return True
-        if k not in pargs and mv not in (None, "", False, "any") and k in ("register", "use", "min_floors", "overdue", "escalated"):
-            return True
-    for k in ("confidence", "floors_measured", "max_floors", "status", "department"):
-        if margs.get(k) not in (None, "", False) and pargs.get(k) in (None, "", False):
-            return True                                # a filter nobody asked for
-    return False
+
+    def differ(margs):
+        for k in KEY_ARGS:
+            pv, mv = pargs.get(k), margs.get(k)
+            if k == "register" and mname == "find_places":
+                mv = mv or "any"
+            if k == "street" and pv and mv and (tools.street_match(pv, mv) or tools.street_match(mv, pv)):
+                continue
+            if k in pargs and norm(pv) != norm(mv) and not (k == "zone" and pv is None):
+                return True
+            if k not in pargs and mv not in (None, "", False, "any") and k in ("register", "use", "min_floors", "overdue", "escalated"):
+                return True
+        for k in ("confidence", "floors_measured", "max_floors", "status", "department"):
+            if margs.get(k) not in (None, "", False) and pargs.get(k) in (None, "", False):
+                return True                            # a filter nobody asked for
+        return False
+    # D93: every call of the patterns' tool counts, not only the first (Nova ran find_places twice for "how many poles
+    # with no lamp": poles, then streetlights, and the second answer was shown)
+    return any(differ(a) for n, a in turn.calls if n == pname)
 
 
 FIXED = {"guide", "page_help", "how_to", "explain_step", "explain_this"}

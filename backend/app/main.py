@@ -183,6 +183,8 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
         """Load area bundles in the background so the first map request is fast (falls back to JSON if the DB is down)."""
         import threading
         D = app.state.data
+        if D.pool:
+            D.pool.start_keepalive(60.0)                  # D93: ping idle connections every 60 s
         threading.Thread(target=lambda: D.read(lambda s: [s.bundle(x) for x in s.slugs()]), daemon=True).start()
 
     @app.on_event("shutdown")

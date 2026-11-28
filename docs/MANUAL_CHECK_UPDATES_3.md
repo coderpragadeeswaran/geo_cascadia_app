@@ -892,6 +892,38 @@ voice (listening and reading) is the browser's own, $0. EC2 $0.
 
 ---
 
+## AD. Manual-check fixes: idle database, Add user, OGC links, map label, duplicate city, OpenStreetMap wait, question bank with Nova (D93, 28 Nov, branch gislink)
+
+Laptop 1366 × 768, signed in as `coimbatore.commissioner`, unless the row says otherwise.
+
+| # | Do | Expected | Result |
+|---|---|---|---|
+| AD1 | Start with `start_phase2.ps1`, sign in, then leave the app untouched for **10 minutes**; open Map, then Orders | Both load on the first try: no "The database didn’t answer", no offline note | |
+| AD2 | After another 10 quiet minutes open `https://localhost:5173/api/ogc/collections/buildings/items?limit=1&key=<your key>` | JSON with 1 feature on the first try | |
+| AD3 | Settings → **Add a user**, look at the form before touching it | Role "Choose a role…", Zone "Choose a zone…", Department "Choose a role first", Title "Choose a role first"; **Add user** greyed; "Still needed: full name, user name, password, role." | |
+| AD4 | Full name "North Bill Collector 3", user name `north.field9`, a strong password, Role Field | The note now says "Still needed: zone, department."; Title asks for a department first | |
+| AD5 | Pick Zone North, Department Revenue, Title Bill Collector, press **Add user** (without re-picking anything) | Next to the button: "User added: North Bill Collector 3 (north.field9). Give them the password yourself…"; the form is empty again; the user is in the list above | |
+| AD6 | Add `north.field9` again (Role Zonal office, Zone North, a title) | Next to the button, in red: "That user name is taken." Nothing is added | |
+| AD7 | As `platform.admin`: Continue setup on a corporation → **Staff** step | Each row: Full name, "Choose a role…", "Choose a zone…", department "—"; "Add 0 people" greyed with "Still needed: full name, role." | |
+| AD8 | Fill a name, Role Field | "Still needed: zone, department." The row is added only when both are chosen | |
+| AD9 | Settings → Connect GIS software → create a key, open the QGIS address in the browser; follow the "data" link, then `buildings` → "items" | Every page is JSON and every link starts `https://localhost:5173/api/ogc/…` (never `/ogc/…` without `/api`) | |
+| AD10 | In QGIS: Layer → Add WFS / OGC API – Features, URL = the QGIS address | The 8 collections are listed; `buildings` loads | |
+| AD11 | Open `https://localhost:5173/api/ogc/collections` in a private window (no key, not signed in) | "Use a GIS access key (in the app: Settings → Connect GIS software) or sign in." | |
+| AD12 | As `north.zonal`: Admin → Settings | The "Connect GIS software" card is there (zonal offices may hold keys) | |
+| AD13 | Map, zoom out to the whole of Coimbatore (zoom about 11.7), then zoom in and out | "OUTSIDE COIMBATORE CORPORATION ↑ / ↓" never sits on the key numbers (e.g. "no streetlight seen in 60 m" under Possible dark stretches): at the top edge when clear, else at the bottom edge, else hidden | |
+| AD14 | Phone turned sideways (landscape) on the Map | The label sits clear of the numbers and buttons (phone upright shows the Map as a list, no label) | |
+| AD15 | As `platform.admin` → **Add a new corporation** | "Not on the platform yet:" does **not** list Tiruchirappalli, Coimbatore, Madurai, Salem, Tiruppur or Hosur | |
+| AD16 | Type "Trichy" → **Find and add** | "Tiruchirappalli City Municipal Corporation is already on the platform. Open it from the list instead of adding it again." Nothing added | |
+| AD17 | Type a new city from the list (e.g. Karur) → **Find and add** | "Looking it up (up to two minutes)…", then the checklist (Hosur on 28 Nov: added in 96 s, Outline "Not found" — OSM has only the Hosur taluk —, 4 Gazette zones). If every OpenStreetMap server is down: "Map server busy - try again. None of the public OpenStreetMap servers answered within 90 seconds; nothing was added." + Retry | |
+| AD18 | `backend\.venv\Scripts\python tools\copilot_qbank.py --label nova` (API on :8000, fresh Builder keys) | "nova: 75/78 (H06, H24, Z09 answer "Nothing to create: all 6 already have an open work order" while the 28 Nov orders are open) passed" | |
+| AD19 | `cd web` · `npx tsx scripts/d93-checks.ts` (then `… d93-checks.ts idle` after 10 quiet minutes) | "all checks passed" | |
+
+Cost of this section: Amazon Nova ≈ $0.0003 per question that reaches the model, ≈ $0.02 for the 78-question bank (AD18);
+Google: the Map's own loads only (Dynamic Maps, a few loads ≈ $0.03), no Street View; OpenStreetMap servers are free;
+EC2 $0.
+
+---
+
 ## H. Not visible in the app (check the docs only)
 
 | # | Do | Expected | Result |

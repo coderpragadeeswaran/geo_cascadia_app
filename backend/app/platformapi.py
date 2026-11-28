@@ -26,7 +26,7 @@ from shapely.ops import unary_union
 from . import audit, auth, geography as geo
 
 router = APIRouter()
-OSM_STEP1_S = 30                       # Fix 4: step 1 gives OpenStreetMap / OpenCity this long ("Map server busy" + Retry)
+OSM_STEP1_S = 90                       # Fix 4 / D93: step 1 gives OpenStreetMap / OpenCity this long ("Map server busy" + Retry)
 DB_LIMIT_MB = 325          # tools/import_osm_local.py --max-db-mb (65 % of Supabase's free 500 MB)
 
 
@@ -39,6 +39,37 @@ def _pool(request):
 
 def city_key(name):
     return re.sub(r"[^a-z]+", "_", name.strip().lower()).strip("_")
+
+
+def _names(name):
+    """D93: the normalised names one city goes by: as typed, its common spelling (ALIASES: trichy -> tiruchirappalli)
+    and its Gazette entry, with any "City Municipal Corporation" ending dropped"""
+    short = re.sub(r"\s*(city\s+)?municipal\s+corporation$", "", (name or "").strip(), flags=re.I)
+    out = set()
+    for n in (name, short):
+        k = geo.norm_city(n)
+        if k:
+            out |= {k, geo.ALIASES.get(k, k)}
+        g = geo.gazette_corp(n)
+        if g:
+            out.add(geo.norm_city(g["corporation"]))
+    return out
+
+
+def on_platform(c):
+    """D93: normalised name -> the corporation already on the platform (stored key "trichy" and the Gazette's
+    "Tiruchirappalli" both point at Tiruchirappalli City Municipal Corporation)"""
+    have = {}
+    for city, name in c.execute("select city, name from corporations"):
+        for k in _names(city) | _names(name):
+            have.setdefault(k, name)
+    return have
+
+
+def existing(c, name):
+    """the name of the corporation already on the platform for this city, or None"""
+    have = on_platform(c)
+    return next((have[k] for k in _names(name) if k in have), None)
 
 
 @router.get("/platform/corporations", tags=["platform"])
@@ -86,17 +117,17 @@ def add_city(body: CityIn, request: Request):
     disp = gz["corporation"] if gz else name.title()
     audit.note(request, city=disp)
     with pool.connection() as c:
-        if c.execute("select 1 from corporations where city = %s or lower(name) like %s",
-                     (key, f"{disp.lower()} city municipal corporation")).fetchone():
-            raise HTTPException(409, f"{disp} is already on the platform.")
+        dup = existing(c, name) or existing(c, disp)
+    if dup:                                          # D93: same Gazette entry or normalised name, not only the same key
+        raise HTTPException(409, f"{dup} is already on the platform. Open it from the list instead of adding it again.")
     checks = []
     # 1. outline (OpenStreetMap)
     try:
         osm = geo.osm_corporation(disp, budget_s=OSM_STEP1_S)
     except geo.OsmBusy:
         # Fix 4: OpenStreetMap busy is not "no outline": nothing is added, the wizard says so and offers Retry
-        raise HTTPException(503, "Map server busy - try again. OpenStreetMap did not answer within 30 seconds; "
-                                 "nothing was added.") from None
+        raise HTTPException(503, "Map server busy - try again. None of the public OpenStreetMap servers answered within "
+                                 "90 seconds; nothing was added.") from None
     except RuntimeError as e:
         osm = {"found": False, "why": str(e)}
     if osm["found"]:
@@ -170,6 +201,9 @@ def add_city(body: CityIn, request: Request):
     username = f"{key}.commissioner"
     password = auth.temporary_password()
     with pool.connection() as c:
+        dup = existing(c, name) or existing(c, disp)     # D93: checked again, the map lookups above take a while
+        if dup:
+            raise HTTPException(409, f"{dup} is already on the platform. Open it from the list instead of adding it again.")
         if body.head and c.execute("select 1 from users where username = %s", (username,)).fetchone():
             raise HTTPException(409, f"The user name {username} is taken.")
         c.execute("""insert into corporations (id, name, city, outline, outline_kind, outline_note, wards_source, gazette, created_by)
@@ -232,8 +266,9 @@ def gazette_cities(request: Request):
     """D88: the corporations of TN Gazette No. 594, and which are already on the platform (the wizard's city list)"""
     auth.need_principal(request)
     with _pool(request).connection() as c:
-        have = {r[0] for r in c.execute("select city from corporations")}
+        have = on_platform(c)                        # D93: matched by Gazette entry / normalised name (trichy = Tiruchirappalli)
     audit.skip(request)
     return {"offline": False, "cities": [{"name": g["corporation"], "key": city_key(g["corporation"]), "wards": g["wards_total"],
-                                          "zones": len(g["committees"]), "on_platform": city_key(g["corporation"]) in have}
+                                          "zones": len(g["committees"]),
+                                          "on_platform": any(k in have for k in _names(g["corporation"]))}
                                          for g in geo.gazette()["corporations"]]}

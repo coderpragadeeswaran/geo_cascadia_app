@@ -18,6 +18,7 @@ per hour, not per request; key changes and GeoPackage downloads are logged each 
 import hashlib
 import io
 import os
+import re
 import secrets
 import tempfile
 import threading
@@ -125,7 +126,7 @@ def principal(request: Request):
                           "last_used_at < now() - interval '1 minute')", (row[11],))
         if not row:
             raise HTTPException(401, detail="This GIS access key isn't valid: it was revoked, it expired, or it is "
-                                            "mistyped. Make a new one in the app (account menu → GIS access).")
+                                            "mistyped. Make a new one in the app (Settings → Connect GIS software).")
         p = auth.principal_from(row[:11], org)
         p.gis_key = row[11]
         p.gis_prefix = row[12]
@@ -137,7 +138,7 @@ def guard(request: Request):
     """called by auth.guard for the /ogc routes: Head office or a zonal office, by key or sign-in"""
     p = principal(request)
     if p is None:
-        raise HTTPException(401, detail="Use a GIS access key (in the app: account menu → GIS access) or sign in.")
+        raise HTTPException(401, detail="Use a GIS access key (in the app: Settings → Connect GIS software) or sign in.")
     if p.role == "offline":
         from .store import OfflineError
         raise OfflineError("The database is not reachable: the GIS link comes back with it.")
@@ -189,7 +190,7 @@ def keys_create(body: KeyIn, request: Request):
                       (p.id, key_hash(key), prefix, label, KEY_DAYS, audit.is_test_request(request.scope, p))).fetchone()
     out = _key_public(r)
     audit.note(request, object_type="gis_key", object_id=str(r[0]), key_prefix=prefix, expires=out["expires_at"][:10])
-    base = str(request.base_url).rstrip("/")
+    base = _base(request)
     return {"offline": False, **out, "key": key, "landing": f"{base}/ogc", "qgis_url": f"{base}/ogc?key={key}"}
 
 
@@ -363,8 +364,18 @@ def _extent(feats):
 
 
 # ------------------------------------------------------------------------------------------------ links and logging
+_PREFIX = re.compile(r"^(/[A-Za-z0-9._~-]+)+$")
+
+
 def _base(request):
-    return str(request.base_url).rstrip("/")
+    """D93: the PUBLIC base the caller used. Behind the web app's /api proxy (vite) the API sees /ogc, so the proxy sends
+    X-Forwarded-Prefix: /api and every self / data / items link keeps it (before: https://localhost:5173/ogc/... opened
+    the app, not data, and QGIS failed following them). Scheme and host come from X-Forwarded-Proto / Host (uvicorn)."""
+    base = str(request.base_url).rstrip("/")
+    pre = (request.headers.get("x-forwarded-prefix") or "").strip().rstrip("/")
+    if pre and _PREFIX.match(pre) and not base.endswith(pre):
+        base += pre
+    return base
 
 
 def _href(request, path, **params):
