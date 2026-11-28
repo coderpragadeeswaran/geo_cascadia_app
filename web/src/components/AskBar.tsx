@@ -10,14 +10,13 @@ import { flyTo, OBJECT_TILT } from '@/map/camera'
 import { useUi } from '@/store/ui'
 import { QueryHelp } from './QueryHelp'
 
-export function AskBar() {
+export function AskBar({ tight }: { tight?: boolean }) {
   const [text, setText] = useState('')
   const [open, setOpen] = useState(false)
   const busy = useUi((s) => s.queryBusy)
   const qText = useUi((s) => s.query?.text ?? null)
   // the bar always shows the question being answered: chip edits rewrite it, closing the question clears it (fix 6)
   useEffect(() => { if (document.activeElement !== input.current) setText(qText ?? '') }, [qText])
-  const setPalette = useUi((s) => s.setPaletteOpen)
   const setBuilder = useUi((s) => s.setBuilder)
   const { records, props } = useAreaData()
   const input = useRef<HTMLInputElement>(null)
@@ -53,7 +52,7 @@ export function AskBar() {
   }
 
   return (
-    <div className="relative min-w-[260px] flex-1">
+    <div className={tight ? 'relative min-w-[130px] flex-1' : 'relative min-w-[260px] flex-1'}>
       <form role="search" onSubmit={(e) => { e.preventDefault(); ask(text) }} className="field flex h-9 items-center gap-2.5">
         {busy ? <Loader2 className="size-4 shrink-0 animate-spin sodium" /> : <Search className="size-4 shrink-0 sodium" />}
         <input ref={input} value={text} onChange={(e) => setText(e.target.value)} aria-label="Ask a question about this area"
@@ -62,7 +61,7 @@ export function AskBar() {
           placeholder="Ask about this area…" className="min-w-0 flex-1 bg-transparent text-[16.5px] outline-none placeholder:text-ink3 focus-visible:outline-none" />
         {text.trim().length > 1 && <button type="submit" className="btn btn-icon" aria-label="Ask"><ArrowRight /></button>}
         <QueryHelp />
-        <button type="button" onClick={() => setPalette(true)} className="kbd hidden cursor-pointer lg:block" aria-label="Open command palette (Ctrl K)">Ctrl K</button>
+        {/* D96: no "Ctrl K" label in the box (the shortcut still opens the command palette) */}
       </form>
       <AnimatePresence>
         {open && (

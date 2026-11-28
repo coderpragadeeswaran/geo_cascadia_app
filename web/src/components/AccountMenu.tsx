@@ -38,7 +38,8 @@ export function AccountMenu({ compact = false, className }: { compact?: boolean;
           aria-label={`Account: ${u.name}, ${u.role_label}. Open the account menu`}>
           <span className="t-data flex size-8 shrink-0 items-center justify-center rounded-full text-[12.5px]"
             style={{ boxShadow: 'inset 0 0 0 1.5px var(--ns-sodium)', color: 'var(--ns-ink)', background: 'var(--ns-bg1)' }}>{initials(u.name)}</span>
-          {!compact && <Clip inControl text={u.name} className="max-w-[120px] text-[14.5px] font-[560] text-ink min-[1500px]:max-w-[240px]" />}
+          {/* D96: room for the full name at 1366 px (the ward dropdown and the Ctrl K label left the top bar) */}
+          {!compact && <Clip inControl text={u.name} className="max-w-[220px] text-[14.5px] font-[560] text-ink min-[1500px]:max-w-[260px]" />}
           <ChevronDown className={cn('size-4 shrink-0 ink3 transition-transform group-data-[state=open]:rotate-180', compact && 'max-[430px]:hidden')} />
         </button>
       </PopoverTrigger>

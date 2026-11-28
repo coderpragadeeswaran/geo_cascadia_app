@@ -990,6 +990,24 @@ the keys work (AF6); Google $0; EC2 $0.
 
 ---
 
+## AG. The laptop top bar and "How this box works" (D96, 28 Nov, branch gislink)
+
+Laptop 1366 × 768, browser zoom 100 %.
+
+| # | Do | Expected | Result |
+|---|---|---|---|
+| AG1 | `coimbatore.commissioner`, Map | Top bar: Ward 29, Coimbatore · search box (no "Ctrl K") · ? · Analyse · Analysis off · 3D · layers · AI · ? · bell · "Coimbatore Commissioner" in full; no "All wards"; nothing cut or overlapping | |
+| AG2 | Press Ctrl K | The command palette opens | |
+| AG3 | Click the "?" in the search box | "How this box works": 3 lines, 5 examples, "See all rules"; fits on the screen without scrolling | |
+| AG4 | Click "Dark stretches" | The box says "Dark stretches"; 11 possible dark stretches on the map and in the panel | |
+| AG5 | "?" → தமிழ் | The same in Tamil (each example in English with its Tamil meaning); still fits; "எல்லா விதிகளையும் பார்" opens the rules, which scroll inside | |
+| AG6 | What stands out → By zone and ward → Ward 29 | A "Ward 29 ×" chip in the top bar; the map and numbers show Ward 29 only; × shows all wards again; with the panel open nothing hides under it | |
+| AG7 | `north.zonal` and `platform.admin` | The whole bar fits; the names in full ("North Zone AC", "Platform admin"); no AI dot for the zonal office | |
+
+Cost of this section: $0 (rule-based questions, no Google photos, no Nova).
+
+---
+
 ## H. Not visible in the app (check the docs only)
 
 | # | Do | Expected | Result |

@@ -3412,3 +3412,15 @@ Details, numbers, limits and files: explainer 08, D94 entry.
   (HH:MM = when the check found it, unless the file gives the expiry time). Every role: an answer from the built-in rules
   has a grey line under it "Built-in answer (AI offline)" (EN / தமிழ்). Zonal, field and owner screens: no dot, no notice.
 - No migration. `pipeline/`, `worker/` unchanged.
+
+### D96. A calmer laptop top bar and a short "How this box works" (28 Nov 2026)
+- **"All wards" dropdown removed** from the Map's top bar. The ward filter stays: it is set from "By zone and ward" in the
+  side panel (What stands out) and, only while it is on, a small chip "Ward 29 ×" in the top bar says so and clears it.
+  The assistant's Open list, Today and Orders never used it (unchanged).
+- **"Ctrl K" label removed** from the search box; the shortcut still opens the command palette.
+- **"?" of the search box** = "How this box works": three lines (fixed rules, same answer, offline · ignored words,
+  nothing changes until you confirm · for AI help or work, Ask bottom right), five example questions that run when
+  clicked, the full rules + synonyms behind "See all rules" (collapsed; only that part scrolls). EN / தமிழ் = the Ask
+  panel's language (the same switch is in the help); in Tamil each example shows its meaning beside the English question.
+- **Fits 1366 × 768:** the account name shown in full (up to 220 px); with a side panel open the bar is tighter (gaps,
+  area name ≤ 160 px, search box ≥ 130 px, the analysis light without its words) so nothing slides under the panel.

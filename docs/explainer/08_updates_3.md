@@ -3102,3 +3102,20 @@ after a reload, Ask grey line, phone dot + notice, zonal no dot; green and amber
 was not seen live; the code path is the same file-change check that picked up the emptied file. The Builder file has no
 expiry time, so "expiring soon" shows only if an `AWS_CREDENTIAL_EXPIRATION` line is added, and "expired at" is the time
 the check found it. AWS not reachable = grey ("unknown"), which says nothing about the keys.
+
+## D96 — 28 Nov 2026 · The laptop top bar: no ward dropdown, no "Ctrl K", a short "How this box works" (branch gislink)
+
+**What / why.** The owner's 1366 px check: the bar was crowded ("All wards", "Ctrl K") and the "?" opened a long rules
+panel over half the map. **How.** `TopBar.tsx`: `WardChip` (from `WardCounts.tsx`, shown only with `wardFilter` set)
+replaces `WardFilter`; `tight` (= a side panel is open) narrows gaps, `AreaSwitcher` (≤ 160 px), `AskBar` (≥ 130 px) and
+hides the analysis light's words. `AskBar.tsx`: the `Ctrl K` button removed (`CommandPalette` keeps the shortcut).
+`QueryHelp.tsx`: 3 lines, `EXAMPLES` (5, each run with `runQuery`), "See all rules" (rules + `SYNONYM_HINTS`, its own
+scroll; the panel ≤ window height), EN / தமிழ் through `useCopilot.setChosen`. `AccountMenu.tsx`: name up to 220 px.
+**Files.** `web/src/components/TopBar.tsx`, `AskBar.tsx`, `QueryHelp.tsx`, `WardCounts.tsx`, `AccountMenu.tsx`,
+`web/scripts/topbar_d96.ts` (new). **Numbers.** `topbar_d96.ts` at 1366 × 768, 100 %: coimbatore.commissioner 11
+controls, north.zonal 9, platform.admin 2 (Platform page) — none outside the bar, none overlapping, names in full
+("Coimbatore Commissioner", "North Zone AC", "Platform admin"), the AI dot shown for Head office / Platform admin; with the
+side panel open (+ the ward chip): 12 controls, the last ends at 938 px, the panel starts at 946 px. Help: English 466 px
+tall, Tamil 556 px, no scroll; "See all rules" open ends at 750 px of 768 (the rules scroll inside); the five examples
+(Ward 29: 1 · 11 · 10 streets · 3 · 54 results) ran; "Dark stretches" put 11 possible dark stretches on the map; Ctrl K
+opens the palette. **Limits.** With a side panel open the area name and the search box are shortened (full name on hover).

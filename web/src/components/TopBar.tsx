@@ -18,23 +18,26 @@ import { HelpButton } from './HelpPanel'
 import { TodayButton } from './Briefing'
 import { AskBar } from './AskBar'
 import { LayerPanel } from './LayerPanel'
-import { WardFilter } from './WardCounts'
+import { WardChip } from './WardCounts'
 
 export function TopBar() {
   const analyse = useUi((s) => s.analyse)
   const drive = useUi((s) => !!s.drive)
+  // D96: with a side panel open the bar has 420 px less: tighter gaps, a shorter area name and search box, the
+  // analysis light without its words (its tooltip says it), so nothing slides under the panel at 1366 px
+  const tight = !!usePanel()
   return (
-    <header className="pointer-events-auto flex h-[58px] items-center gap-3 px-5 min-[1500px]:gap-5">
+    <header className={cn('pointer-events-auto flex h-[58px] items-center min-[1500px]:gap-5', tight ? 'gap-2 px-4' : 'gap-3 px-5')} data-top-bar>
       <div className="flex min-w-0 shrink-0 items-baseline gap-3">
         <span className="hidden min-[1500px]:inline" style={{ fontWeight: 700, fontStretch: '75%', letterSpacing: '0.16em', fontSize: 15.5 }}>GEO·CASCADIA</span>
-        <AreaSwitcher />
-        <WardFilter />
+        <AreaSwitcher tight={tight} />
+        <WardChip />{/* D96: only while a ward filter is on (no "All wards" dropdown) */}
       </div>
-      {!analyse && !drive ? <AskBar /> : <div className="flex-1" />}
+      {!analyse && !drive ? <AskBar tight={tight} /> : <div className="flex-1" />}
       <nav className="flex shrink-0 items-center gap-1" aria-label="Map actions">
         <AnalyseButton />
         <OfflineBadge />
-        <WorkerIndicator />
+        <WorkerIndicator tight={tight} />
         <ThreeD />
         <LayerPanel />
       </nav>
@@ -49,7 +52,7 @@ function Account() {
   return <><AiDot /><TodayButton /><HelpButton /><NotificationBell /><AccountMenu compact={!!panel} /></>
 }
 
-function AreaSwitcher() {
+function AreaSwitcher({ tight }: { tight?: boolean }) {
   const { data: areas } = useAreas()
   const area = useUi((s) => s.area)
   const setArea = useUi((s) => s.setArea)
@@ -60,7 +63,7 @@ function AreaSwitcher() {
   return (
     <DropdownMenu onOpenChange={(o) => { if (o) qc.invalidateQueries({ queryKey: ['areas'] }) }}>
       <DropdownMenuTrigger asChild>
-        <button className="btn -ml-1 max-w-[300px] px-1.5" aria-label="Switch area">
+        <button className={cn('btn -ml-1 px-1.5', tight ? 'max-w-[160px]' : 'max-w-[300px]')} aria-label="Switch area">
           <span className="t-title truncate text-ink" style={{ fontSize: 18 }} title={cur ? shortArea(cur.name) : undefined}>{cur ? shortArea(cur.name) : areas && !areas.length ? 'No areas yet' : 'Loading…'}</span>
           <ChevronDown className="ink3" />
         </button>
@@ -112,7 +115,7 @@ function OfflineBadge() {
 
 /** P6: the analysis worker light. Connected (with GPU / CPU and the street it is on) or disconnected; switching Colab
  *  accounts simply shows disconnected, then connected again. Queued jobs with no worker say so, never a spinner. */
-function WorkerIndicator() {
+function WorkerIndicator({ tight }: { tight?: boolean }) {
   const { data } = useActiveJobs()
   const go = useUi((s) => s.go)
   if (!data) return null
@@ -135,7 +138,7 @@ function WorkerIndicator() {
       <button className="btn" onClick={() => go('jobs')} aria-label={tip}>
         <span className={cn('size-2 rounded-full', on && w?.job && 'animate-pulse')} aria-hidden
           style={{ background: on ? 'var(--ns-discrepancy)' : 'transparent', boxShadow: on ? undefined : 'inset 0 0 0 1.5px var(--ns-ink3)' }} />
-        <span className="t-small hidden min-[1280px]:inline">{on ? 'Analysis on' : 'Analysis off'}</span>
+        <span className={cn('t-small hidden', !tight && 'min-[1280px]:inline')}>{on ? 'Analysis on' : 'Analysis off'}</span>
         {short && <span className="t-data" style={approval ? { color: 'var(--ns-sodium)' } : undefined}>{short}</span>}
       </button>
     </Tip>

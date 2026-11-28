@@ -1,9 +1,8 @@
 /** geo-admin: where an area's findings lie, by zone and ward (the server's exact placement: the ward that holds each
- *  finding's position), in the side panel; and the Explore ward filter. A click on a ward filters the map, the key
+ *  finding's position), in the side panel; and (D96) the top bar's chip while a ward filter is on. A click on a ward filters the map, the key
  *  numbers and the lists to that ward. */
-import { Check, ChevronDown, MapPinned, X } from 'lucide-react'
+import { MapPinned, X } from 'lucide-react'
 import { useAreaWards, type AreaWards } from '@/api/geo'
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { cn, fmt } from '@/lib/utils'
 import { useUi } from '@/store/ui'
 
@@ -64,36 +63,19 @@ export function WardCounts() {
   )
 }
 
-/** the Explore ward filter: the wards that hold this area's findings */
-export function WardFilter() {
+/** D96: the top bar's ward chip, shown ONLY while a ward filter is on (the "All wards" dropdown is gone). The filter is
+ *  set from "By zone and ward" in the side panel (a row = that ward, again = all); the chip says which ward and × clears it. */
+export function WardChip() {
   const area = useUi((s) => s.area)
-  const { data: w } = useAreaWards(area)
   const ward = useUi((s) => s.wardFilter)
   const setWard = useUi((s) => s.setWardFilter)
-  const wards = (w?.by_ward ?? []).filter((r) => r.id)
-  if (!wards.length) return null
-  const cur = wards.find((r) => r.id === ward)
+  const { data: w } = useAreaWards(ward ? area : null)
+  if (!ward) return null
+  const cur = (w?.by_ward ?? []).find((r) => r.id === ward)
   return (
-    <span className="flex shrink-0 items-center">
-      <DropdownMenu>
-        <DropdownMenuTrigger asChild>
-          <button className={cn('btn h-8 px-2', cur && 'btn-line')} aria-label={cur ? `Ward filter: ${cur.name}. Change` : 'Filter by ward'}
-            style={cur ? { color: 'var(--ns-sodium)', boxShadow: 'inset 0 0 0 1px var(--ns-sodium)' } : undefined}>
-            <MapPinned className="size-4" /><span className="text-[14.5px]">{cur ? cur.name : 'All wards'}</span><ChevronDown className="size-3.5 ink3" />
-          </button>
-        </DropdownMenuTrigger>
-        <DropdownMenuContent align="start" className="max-h-[60vh] w-[250px] overflow-y-auto">
-          <DropdownMenuLabel>Show the findings of</DropdownMenuLabel>
-          <DropdownMenuItem onSelect={() => setWard(null)}><Check className={cn('size-4 sodium', ward && 'invisible')} /> All wards</DropdownMenuItem>
-          {wards.map((r) => (
-            <DropdownMenuItem key={r.id} onSelect={() => setWard(r.id)}>
-              <Check className={cn('size-4 sodium', ward !== r.id && 'invisible')} />
-              <span className="flex-1">{r.name}</span><span className="t-small ink3">{r.zone} · {r.buildings + r.poles_streetlights + r.dark_stretches + r.businesses}</span>
-            </DropdownMenuItem>
-          ))}
-        </DropdownMenuContent>
-      </DropdownMenu>
-      {cur && <button className="btn btn-icon h-7 w-7" onClick={() => setWard(null)} aria-label="Clear the ward filter"><X /></button>}
+    <span className="flex shrink-0 items-center gap-0.5 rounded-full pl-2 pr-0.5" style={{ color: 'var(--ns-sodium)', boxShadow: 'inset 0 0 0 1px var(--ns-sodium)' }} data-ward-chip>
+      <MapPinned className="size-4" aria-hidden /><span className="text-[14px]">{cur?.name ?? 'One ward'}</span>
+      <button className="btn btn-icon h-7 w-7" onClick={() => setWard(null)} aria-label="Clear the ward filter (show all wards)"><X /></button>
     </span>
   )
 }
