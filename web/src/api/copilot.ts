@@ -13,14 +13,14 @@ export interface OrderItem { id: number; number: string | null; title: string | 
 export interface Why { source: string; rule?: string | null; scanned?: number }
 export interface ListLink { page: string; area?: string; filter?: Record<string, unknown>; street?: string | null; filters?: Record<string, unknown>; label?: string; section?: string }
 export type Card =
-  | { type: 'places'; headline: string; label: string; where: string; total: number; items: PlaceItem[]; more: number; kind: string; list: ListLink | null; why: Why; all?: { kind: string; area: string; id: string }[] }
-  | { type: 'orders'; headline: string; label: string; where?: string; total?: number; items: OrderItem[]; more: number; list: ListLink | null; why: Why; all?: { kind: string; area: string; object_id: string }[] }
+  | { type: 'places'; headline: string; label: string; where: string; total: number; items: PlaceItem[]; more: number; kind: string; list: ListLink | null; why: Why; all?: { kind: string; area: string; id: string }[]; noun?: string; note?: string }
+  | { type: 'orders'; headline: string; label: string; where?: string; total?: number; items: OrderItem[]; more: number; list: ListLink | null; why: Why; all?: { kind: string; area: string; object_id: string }[]; noun?: string }
   | { type: 'stat'; headline: string; value?: number; value_label?: string; rows: { label: string; value: number | string | null; sub?: string | null; list?: ListLink; link?: ListLink | null }[]; page?: string; analyse?: { wards: number[] }; why: Why }
   | { type: 'notes'; headline: string; label: string; items: { id: number; title: string; body: string | null; at: string; wo: number | null }[]; more: number }
   | { type: 'requests'; headline: string; label: string; items: { id: number | string; number?: string; street: string; zone?: string; status: string; who?: string; ward?: string }[]; more: number; list: ListLink | null; why: Why }
   | { type: 'timeline'; headline: string; street: string | null; events: { at: string | null; title: string; cat: string; future: boolean }[]; open: ListLink; total: number; why: Why }
   | { type: 'why'; headline: string; street: string | null; lines: string[]; photo?: Photo | null; item?: { kind: string; area: string; id: string; lat: number; lon: number }; status?: string; open?: ListLink; why: Why }
-  | { type: 'confirm'; title: string; lines: string[]; preview?: { title: string | null; street: string | null; who: string | null }[]; action_id?: string; undoable?: boolean; resolved?: 'confirmed' | 'cancelled' | 'failed' }
+  | { type: 'confirm'; title: string; lines: string[]; preview?: { title: string | null; street: string | null; who: string | null }[]; action_id?: string; undoable?: boolean; resolved?: 'confirmed' | 'cancelled' | 'failed'; final?: string }
   | { type: 'done'; title: string; lines: string[]; open?: ListLink & { label?: string }; note?: string; undo_id?: string }
   | { type: 'notice'; tone: 'info' | 'empty' | 'error'; text: string; next?: string }
   | { type: 'guide'; topic: string }
@@ -38,6 +38,8 @@ export interface Cost { usd: number; tokens_in: number; tokens_out: number; goog
 export interface Msg {
   id: number | string; role: 'user' | 'assistant'; lang: Lang; text: string | null; cards?: Card[]; client?: ClientStep[]
   fallback?: boolean; notice?: string | null; model?: string | null; model_name?: string | null; cost?: Cost; ms?: number; at?: string
+  /** D91: at most two next questions, shown as small buttons under the answer */
+  next?: string[]
   /** client only: the reply is new (type it in), a failed question can be sent again */
   fresh?: boolean; failed?: boolean
 }

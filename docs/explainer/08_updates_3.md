@@ -2831,3 +2831,62 @@ no Google call of its own. Voice depends on the browser (Chrome / Edge on Androi
 Tamil read-aloud only where the device has a Tamil voice). "Remind officers" was checked as a preview only (a real run
 sends notifications). Tamil wording to be reviewed (`docs/copilot_tamil_strings.md`). The check's two test work orders
 and the check conversations were removed by migration 033.
+
+
+## 28 Nov 2026 · D91 — The assistant reworked: short answers, data for every number, the list kept, the real routing
+
+**What.** "Ask GEO-CASCADIA" (D90) answered with big cards and had real errors. D91 makes it a short, reliable assistant.
+Panel: one greeting line by role title; the attention item as a slim strip (Do it / ×); one row of small chips; each
+answer = a sentence + its list collapsed ("6 shops ▸", photos only inside) + small buttons + ≤ 2 next-step buttons;
+Earlier chats as a separate panel; mic inside the input; a speaker icon per answer; no cost line; "Why this colour?" only
+with a selection. Behaviour: numbers and lists always go to data; "them" survives off-topic messages; "Why this colour?"
+states the item's actual status in the map key's words; Head office work orders from a list are routed per ward by the
+app's own rule and the confirm card says so; refusals name who can and offer the next step.
+
+**Why.** Officers felt it was a search box. Live failures: "How many buildings did we check in Ward 29" and "How many
+possible dark stretches" returned page help (the pattern `^how` caught "how many"); Nova added "not in register" to "how
+many buildings did we check" (7 instead of 373); it read the Today card as "14 field visits" (14 overdue); "Why this
+colour?" said "Red" for a pink building; off-topic and "hi" got page help.
+
+**How.**
+- `copilot_rules.py`: `PAGE_HELP`, `HOW_TO` ("how do / can I", "how to"), `DATA_Q` (how many / which / what / show / list /
+  எத்தனை …), `is_data_question`, `small_talk`, `is_refinement` ("only on …", "what about …", "ward N"), word numbers
+  ("two floors"), "poles with no lamp" = poles, Tamil "இல்லாத", typos ("regster"), "in ward" no longer read as a street
+  ("wa-rd"), Head office "assign … to <person>" → the assignment refusal, field "how many jobs".
+- `copilot.py`: `fixed_intent` (patterns first, no model, $0), `disagrees` (the patterns' reading wins over a model call
+  with a filter nobody said), off-topic → `redirect_line` + `role_chips` with the state untouched, `TALK`, `_template`
+  sentences ("There are 6 shops …", "Since your last visit: 14 work orders overdue · 12 escalated."), fixed sentences for
+  why / confirm / help / guide / job / stat, `guard_numbers` drops a sentence without the count in digits, `next_steps`;
+  prompt lines: data questions need a data tool, off-topic = no tool, "Ward 29" is not a zone.
+- `copilot_tools.py`: `clean_zone`, `ward_area`, `register="any"` by default, the Overture note, `_noun`, `colour_line`,
+  stretch / asset colours, `create_work_orders` preview with the routing lines (auto-assigned, waiting for a person,
+  "you chose it", "Which zone?" only for findings without a ward), `refusal`, `ToolError(msg, next)`, Orders' own totals,
+  send-to-zone undo line.
+- Web: `Copilot.tsx` (`useGreeting`, `NudgeRow` strip, `Chips` row, `HistoryPanel`, `Speak`, `Composer` with the mic),
+  `Cards.tsx` (`Collapse`, "Show photo", small `Act`, the confirm card's `final` line), `voice.ts` (`useSpeaking`),
+  `copilotStrings.ts`, `api/copilot.ts`.
+- `tools/copilot_qbank.py` (54 questions), `web/scripts/copilot-shots.ts`, migration 034.
+
+**Numbers.** Question bank, every number compared with the page it belongs to (Ward 29 Map cards 373 / 22 / 54 / 11 /
+38 / 224, 6 shops not in register, 2 on Sakthi Main Road, 7 shops with 3+ floors; Zones: North most overdue, 6; Orders 14
+overdue, South 2, North zone 6 of 22; Today 14 overdue; Requests 1 waiting):
+
+| Run | D90 code (a copy on :8002 / :8003) | D91 |
+|---|---|---|
+| Amazon Nova Lite | 32 / 54 | **54 / 54** |
+| Built-in answers (`COPILOT_MODEL_OFF=1`) | 32 / 54 | **54 / 54** |
+
+23 of the 54 D91 answers needed no Nova call ($0). Live flow (`copilot-shots.ts`, Night + Daylight, phone): greeting
+"Hello, Commissioner. What would you like to check?", no voice switch, no cost line, no photo before the list is opened;
+"Shops not in register" → "how about eating chicken" (redirect) → "only on Sakthi Main Road" (2) → "send them to North
+zone" → "Create 2 work orders · Revenue · due in 7 days · All go to the North zone office (you chose it) · 2 go straight
+to the field officer who covers that ward" + "Work orders aren't deleted: if one was a mistake, close it from Orders.";
+"Why this colour?" on a selected pink building → "Pink — it is not in the property register. The dashed outline means it
+is waiting for review."; zonal "approve requests" → the refusal + [Show my analysis requests]; field phone greeting
+"வணக்கம், Bill Collector". No page error, no failed assistant call.
+
+**Limits.** The bank is 54 questions, not every phrasing; for a phrasing the patterns don't know, Nova can still pick a
+different tool (the card is then right for a different question). Actions were checked as confirm cards only. A Tamil
+answer is read aloud only where the device has a Tamil voice. The nudge strip truncates a long line (full text on hover).
+The Today card counts "since your last visit" (0 requests) while Requests shows all waiting (1) — two definitions, both
+answered as the page shows them.

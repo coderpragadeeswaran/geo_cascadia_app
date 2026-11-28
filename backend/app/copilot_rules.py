@@ -29,7 +29,7 @@ def _wards(t):
 
 
 def _street(t):
-    m = re.search(r"\b(?:only |just )?(?:on|along|in) ((?:the )?[a-z0-9][a-z0-9 .'-]*?(?:road|rd|street|st|salai|nagar|gardens|layout|avenue|lane|main road))\b", t)
+    m = re.search(r"\b(?:only |just )?(?:on|along|in) ((?:the )?[a-z0-9][a-z0-9 .'-]*?\b(?:road|rd|street|st|salai|nagar|gardens|layout|avenue|lane|main road))\b", t)
     if m:
         return m.group(1).removeprefix("the ").strip()
     m = re.search(r"\b(?:only|just) (?:on |along )?([a-z0-9][a-z0-9 .'-]{2,40})$", t)
@@ -69,13 +69,52 @@ GUIDE_WORDS = [
 ]
 
 
-def parse(text, role, state=None, page=None):
+# D91: a question that asks for a number or a list goes to the data, never to page help ("How many buildings did we
+# check in Ward 29", "How many possible dark stretches", "Which zone …", "Show …"). Page help only for "what does this
+# page show"; a walkthrough only for "how do I / how to …".
+PAGE_HELP = r"what (does|is) (this|the) (page|screen)|explain (this|the) (page|screen)|what can i do (here|on this page)|இந்தப் பக்கம்|இந்த திரை"
+HOW_TO = r"\bhow (do|can|should|would) (i|we)\b|\bhow to\b|^show me how\b|^how does .* work|எப்படி"
+DATA_Q = (r"\bhow (many|much)\b|^(which|what|whats|what's|show|list|count|find|where|give me|tell me|any)\b|\bnumber of\b|\btotal\b"
+          r"|எத்தனை|எந்த|காட்டு|பட்டியல்|எவ்வளவு")
+SMALL_TALK = r"^(hi|hii+|hello|hey|vanakkam|வணக்கம்|thanks|thank you|thank u|thx|ok|okay|good (morning|afternoon|evening)|நன்றி|சரி)\b[ !.?]*$"
+NUM_WORDS = {"one": 1, "two": 2, "three": 3, "four": 4, "five": 5, "six": 6, "seven": 7, "eight": 8, "nine": 9, "ten": 10}
+
+
+def norm(text):
     t = " ".join((text or "").lower().replace("’", "'").split())
+    for w, n in NUM_WORDS.items():
+        t = re.sub(rf"\b{w}\b", str(n), t)
+    return t
+
+
+def is_data_question(text):
+    t = norm(text)
+    return bool(re.search(DATA_Q, t)) and not re.search(PAGE_HELP, t) and not re.search(HOW_TO, t)
+
+
+def small_talk(text):
+    """"hi" / "thanks" / "ok": None, or 'hello' / 'thanks'"""
+    t = norm(text)
+    if not re.search(SMALL_TALK, t):
+        return None
+    return "thanks" if re.search(r"thank|thx|நன்றி", t) else "ok" if re.search(r"^(ok|okay|சரி)", t) else "hello"
+
+
+def is_refinement(text, state):
+    """"only on Sakthi Main Road" / "just ward 29" / "what about Sathy Road": narrows the previous list of places"""
+    t = norm(text)
+    last = (state or {}).get("last_result") or {}
+    return (last.get("type") == "places" and bool(re.search(r"^(only|just|now|and|what about|how about)\b|^on\b|^in ward|^ward", t))
+            and bool(_street(t) or _ward(t)))
+
+
+def parse(text, role, state=None, page=None):
+    t = norm(text)
     last = (state or {}).get("last_result") or {}
     # GUIDE ----------------------------------------------------------------------------------------------------
-    if re.search(r"what (does|is) this (page|screen)|explain this (page|screen)|what can i do here|இந்தப் பக்கம்|இந்த திரை", t):
+    if re.search(PAGE_HELP, t):
         return [("page_help", {})]
-    if re.search(r"^(how|show me how)\b|how (do|can|should) i|how to|எப்படி", t):
+    if re.search(HOW_TO, t) and not re.search(r"\bhow (many|much)\b|எத்தனை", t):
         for topic, rx in GUIDE_WORDS:
             if re.search(rx, t):
                 if topic == "analyse_street" and role == "zonal":
@@ -89,9 +128,11 @@ def parse(text, role, state=None, page=None):
             return [("explain_step", {"step": int(m.group(1) or m.group(2)) if m else None})]
         if re.search(r"open (the |my )?(next )?job|start (the )?visit|visit steps|வேலையைத் திற", t):
             return [("open_job", {"street": _street(t)})]
+        if re.search(r"how many (jobs|visits)|my jobs|jobs (do i have|today|left)|எத்தனை வேலை", t):
+            return [("next_job", {"summary": True})]
         if re.search(r"next (job|visit|stop|place)|where (do|should) i go|what('s| is) next|அடுத்த", t) or t in ("next", "next job"):
             return [("next_job", {})]
-        if re.search(r"today|my day|summary|இன்று|சுருக்கம்", t):
+        if re.search(r"today'?s? (summary|briefing|update|report)|^today$|\bsummary\b|briefing|what changed|since (my|the) last|my day|morning (update|report)|இன்றைய சுருக்கம்|சுருக்கம்", t):
             return [("next_job", {"summary": True})]
     # ACTIONS ----------------------------------------------------------------------------------------------------
     if re.search(r"remind|நினைவூட்ட", t):
@@ -102,6 +143,8 @@ def parse(text, role, state=None, page=None):
         m = re.search(r"ar-?\s*(\d+)", t)
         return [("decide_request", {"decision": "decline" if re.search(r"decline|reject|மறு", t) else "approve",
                                     "request": f"AR-{m.group(1)}" if m else None})]
+    if re.search(r"\b(create|make|raise|new)\b.*\bwork orders?\b|பணி ஆணை உருவாக்கு", t) and last.get("type") != "places":
+        return [("create_work_orders", {})]            # no list yet (or a field officer): the tool's own plain answer
     if re.search(r"\b(send|create|make|raise)\b.*\b(them|these|those|all of them)\b|work orders? for (them|these|those)|அவற்றை|இவற்றை", t) \
             and last.get("type") == "places":
         days = re.search(r"(\d+)\s*days?", t)
@@ -121,7 +164,9 @@ def parse(text, role, state=None, page=None):
         if role == "zonal":
             return [("assign_officer", {"officer": who, "order": _order(t)})]
         if role == "head":
-            return [("send_to_zone", {"zone": who, "order": _order(t)})]
+            # "assign … to Ravi" is a person: only the zonal office does that (assign_officer says so plainly)
+            return [("assign_officer" if re.match(r"(assign|give)\b", t) else "send_to_zone",
+                     {"officer": who, "order": _order(t)} if re.match(r"(assign|give)\b", t) else {"zone": who, "order": _order(t)})]
     if re.search(r"request (an )?analys|analy[sz]e (this|ward|street)|ஆய்வுக் கோரிக்கை", t) and not re.search(r"cost|estimate", t):
         return [("request_analysis", {"wards": _wards(t)})]
     # READ ----------------------------------------------------------------------------------------------------
@@ -139,7 +184,7 @@ def parse(text, role, state=None, page=None):
     if re.search(r"owner|உரிமையாளர்", t):
         d = re.search(r"(\d+)\s*days?", t)
         return [("owner_answers", {"days": int(d.group(1)) if d else 7})]
-    if re.search(r"today|summary|briefing|what changed|morning|இன்று|சுருக்கம்", t):
+    if re.search(r"today'?s? (summary|briefing|update|report)|^today$|\bsummary\b|briefing|what changed|since (my|the) last|my day|morning (update|report)|இன்றைய சுருக்கம்|சுருக்கம்", t):
         return [("today_summary", {})]
     if re.search(r"notification|unread|bell|அறிவிப்பு", t):
         return [("notifications", {})]
@@ -149,7 +194,7 @@ def parse(text, role, state=None, page=None):
         return [("analysis_jobs", {})]
     # places: a refinement of the previous answer ("only on Sathy Road")
     st = _street(t)
-    if last.get("type") == "places" and re.search(r"^(only|just|now|and)\b|^on\b|^in ward|^ward", t) and (st or _ward(t)):
+    if is_refinement(t, state):
         f = dict(last.get("filters") or {})
         if st:
             f["street"] = st
@@ -157,13 +202,14 @@ def parse(text, role, state=None, page=None):
             f["ward"] = _ward(t)
         return [("find_places", f)]
     kind = ("dark_stretches" if re.search(r"dark|no streetlight|without (a )?(street)?light|இருண்ட", t) else
-            "streetlights" if re.search(r"street ?lights?|lamps?|விளக்கு", t) else
-            "poles" if re.search(r"\bpoles?\b|கம்பம்", t) else None)
-    reg = ("not_in_register" if re.search(r"not in (the )?(property |asset )?register|unregistered|no record|missing from|பதிவேட்டில் இல்லை|பதிவில் இல்லை", t) else
+            "poles" if re.search(r"\bpoles?\b|கம்பம்|கம்பங்கள்", t) else          # "poles with no lamp" = poles
+            "streetlights" if re.search(r"street ?lights?|lamps?|விளக்கு", t) else None)
+    reg = ("not_in_register" if re.search(r"not in (the )?(property |asset )?reg[a-z]*|unregist|not registered|no record|missing from|பதிவேட்டில் இல்லா|பதிவில் இல்லா|பதிவேட்டில் இல்லை|பதிவில் இல்லை", t) else
            "differs" if re.search(r"differ|mismatch|wrong (floors|use)|வேறுபடு", t) else
            "matches" if re.search(r"\bmatch(es|ed)?\b", t) else None)
-    if kind or reg or _shop(t):
-        args = {"kind": kind or "buildings", "register": reg or ("any" if kind else "not_in_register"),
+    bld = bool(re.search(r"\bbuildings?\b|properties|property|கட்டட", t)) and not re.search(r"work orders?|பணி ஆணை", t)
+    if kind or reg or _shop(t) or bld:
+        args = {"kind": kind or "buildings", "register": reg or "any",
                 "use": _shop(t) if not kind else None, "street": st, "ward": _ward(t), "zone": _zone(t), "min_floors": _floors(t),
                 "area": "all" if re.search(r"\ball (areas|the city)|whole city|everywhere", t) else None}
         return [("find_places", {k: v for k, v in args.items() if v is not None})]

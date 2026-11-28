@@ -3258,3 +3258,37 @@ Details, numbers, limits and files: explainer 08, D89 entry.
   removed). No finding number changed. `pipeline/` and `worker/` unchanged.
 
 Details, numbers, limits and files: explainer 08, D90 entry.
+
+
+### D91. The assistant answers like a person: a sentence first, data for every number, the list kept, the real routing on the confirm card
+- **UI:** one greeting line by role title ("Hello, Commissioner" / "Hello, Zonal Officer" / "Hello, <first name>"; a demo
+  name like "North Bill Collector 1" greets by job title), the attention item as a slim one-line strip (Do it / ×), small
+  chips in one scrollable row. An answer = one or two sentences + its list collapsed in one row ("6 shops ▸", photos only
+  once opened) + small Show on map / Open list + at most two next-step buttons. Earlier chats open as their own panel over
+  the chat. Mic inside the input; a speaker icon per answer (read on tap); the D90 voice switches are gone. No cost line in
+  the chat (still in `copilot_messages`, the console line and `/copilot/status`). "Why this colour?" (was "Why is this
+  red?") only while a building / pole / streetlight / dark stretch is selected.
+- **Routing (`copilot.ask`):** small talk → one line; confident intents (walkthroughs and page help — never for a data
+  question —, why this colour, field commands, narrowing the last list, acting on it, refusals) → the patterns, no model;
+  "how many / which / what / show / list" never reaches page help (the D90 pattern `^how` sent "How many buildings did we
+  check in Ward 29" there); when the model's filters contradict the words (e.g. "not in register" added) the patterns'
+  reading wins; nothing looked up → one polite redirect and two chips, **"them" kept**; summaries, colours, confirm cards
+  use the card's fixed sentence; a model sentence must give the card's count in digits.
+- **Data:** `find_places` counts every register status unless asked (D90 defaulted to "not in register"); "Ward N" = the
+  area "Ward N, …" when one exists (the Map cards' 373, + "About 770 buildings are visible from these streets (Overture
+  estimate)."); "Ward 29" or a street is never a zone; work-order counts are the route's own totals.
+- **Why this colour:** the item's actual status in the map key's words — Pink = not in the register · Light blue = differs
+  · Grey = matches (+ dashed outline = waiting for review); streetlight orange lamp, pole small grey dot, dark stretch.
+- **Work orders from a list:** Head office's "make work orders for these" uses the bulk route without a zone = the app's
+  ward routing (each finding → its own ward's zone → the one officer covering that ward and department; border / unknown
+  ward → waits for the zonal office); the confirm card says so and "Only the zonal office assigns or changes the field
+  officer"; a named zone wins and the card says how many lie elsewhere; "Which zone?" only when a finding has no ward and
+  its area no zone. Undo text = what is really undoable (creation: "close it from Orders"; send to zone: Undo only for an
+  order that was with a zone).
+- **Refusals** name who can and offer the next step ("Only Head office can approve … Want to see which of yours are
+  waiting?" [Show my analysis requests]; field scorecard → "for the zonal and Head offices" [Next job]).
+- **Question bank** `tools/copilot_qbank.py`: 54 questions (EN + Tamil, 3 roles, typos, follow-ups, off-topic, selections,
+  actions, refusals), numbers compared with Map cards / Zones / Orders / Today / Requests. D90 code 32 / 54 (Nova) and
+  32 / 54 (built-in); D91 **54 / 54** both. Test-marked runs skip the 20-per-5-minutes limit.
+- Migration 034 removes the bank's and the screenshots' conversations (no work order was created). `pipeline/`, `worker/`
+  unchanged.

@@ -1,14 +1,15 @@
-/** D90: the assistant's answers as compact cards — a headline number, a short list (photo thumbnail, confidence word,
- *  street), and the buttons "Show on map" / "Open list"; "Why?" opens the evidence (photo, plain reason, source). A
- *  change is a confirm card first (Confirm / Cancel), then a result card with Undo where it can be undone. Every
- *  string is in the language of the message (lib/copilotStrings). */
+/** D90 / D91: the assistant's answers. The sentence above the card carries the answer; a list stays collapsed in one
+ *  row ("6 shops ▸") that opens on tap (photos only inside the open list), with small "Show on map" / "Open list"
+ *  buttons; "Why?" opens the source and rule; a "why" card's photo opens on "Show photo". A change is a confirm card
+ *  first (Confirm / Cancel), then a result card with Undo only where it can really be undone. Every string is in the
+ *  language of the message (lib/copilotStrings). */
 import { AnimatePresence, motion } from 'framer-motion'
 import {
-  AlertCircle, ArrowUpRight, Building2, Check, ChevronDown, CircleHelp, ClipboardList, Compass, Footprints, Info, Lightbulb,
-  Lamp, Map as MapIcon, MapPin, RotateCcw, ShieldCheck, Undo2, X,
+  AlertCircle, ArrowUpRight, Building2, Camera, Check, ChevronDown, ChevronRight, CircleHelp, ClipboardList, Compass, Footprints, Info,
+  Lightbulb, Lamp, Map as MapIcon, MapPin, RotateCcw, ShieldCheck, Undo2, X,
 } from 'lucide-react'
 import { useState, type ReactNode } from 'react'
-import { useCan, useDemo, useMe } from '@/api/auth'
+import { useDemo, useMe } from '@/api/auth'
 import type { Card, Msg, Photo, PlaceItem } from '@/api/copilot'
 import { useConfig } from '@/api/queries'
 import { EvidencePhoto, staticUrl, usePhotoSwap } from '@/components/EvidencePhoto'
@@ -60,20 +61,33 @@ function Shell({ children, className, accent }: { children: ReactNode; className
   )
 }
 
-function Headline({ n, label, where, tone = TONE.sodium }: { n: string | number; label: string; where?: string | null; tone?: string }) {
+/** D91: the collapsed row under an answer's sentence: "6 shops ▸" — the list opens and closes on tap */
+function Collapse({ label, tone = TONE.sodium, children }: { label: string; tone?: string; children: ReactNode }) {
+  const [open, setOpen] = useState(false)
   return (
-    <div className="flex items-baseline gap-2.5">
-      <span className="t-figure shrink-0" style={{ fontSize: 30, color: tone }}>{n}</span>
-      <span className="min-w-0"><span className="block text-[16px] font-[600] leading-snug">{label}</span>
-        {where && <span className="t-small ink3 block leading-snug">{where}</span>}</span>
+    <div>
+      <button className="gc-press -mx-1 flex min-h-8 cursor-pointer items-center gap-1.5 rounded-[var(--ns-r-control)] px-1 text-left text-[15px] font-[600] hover:bg-line"
+        onClick={() => setOpen(!open)} aria-expanded={open} data-ask-collapse>
+        <span className="size-2 shrink-0 rounded-full" style={{ background: tone }} aria-hidden />
+        <span>{label}</span>
+        <ChevronRight className={cn('size-4 shrink-0 ink3 transition-transform', open && 'rotate-90')} aria-hidden />
+      </button>
+      <AnimatePresence initial={false}>
+        {open && (
+          <motion.div initial={REDUCED ? false : { height: 0, opacity: 0 }} animate={{ height: 'auto', opacity: 1 }} exit={REDUCED ? { opacity: 0 } : { height: 0, opacity: 0 }}
+            transition={{ duration: 0.18 }} className="overflow-hidden" data-ask-collapsed-body>
+            <div className="pt-1">{children}</div>
+          </motion.div>
+        )}
+      </AnimatePresence>
     </div>
   )
 }
 
 function Act({ onClick, children, solid, icon: Icon, label }: { onClick: () => void; children?: ReactNode; solid?: boolean; icon: typeof MapIcon; label?: string }) {
   return (
-    <button className={cn('btn gc-press !h-auto min-h-9 px-2.5 py-1.5 text-left text-[14.5px] leading-tight', solid ? 'btn-solid' : 'btn-line')} onClick={onClick} aria-label={label}>
-      <Icon className="!size-4" aria-hidden />{children}
+    <button className={cn('btn gc-press !h-8 px-2.5 text-left text-[13.5px] leading-tight', solid ? 'btn-solid' : 'btn-line')} onClick={onClick} aria-label={label}>
+      <Icon className="!size-3.5" aria-hidden />{children}
     </button>
   )
 }
@@ -174,18 +188,19 @@ function PlaceRow({ it, t, i }: { it: PlaceItem; t: TFn; i: number }) {
   )
 }
 
-function Places({ c, t, lang }: { c: Extract<Card, { type: 'places' }>; t: TFn; lang: Lang }) {
-  const can = useCan()
-  const tone = c.kind === 'buildings' ? (c.label.toLowerCase().includes('differ') || c.label.includes('வேறுபட') ? TONE.teal : TONE.rose) : TONE.sodium
+function Places({ c, t }: { c: Extract<Card, { type: 'places' }>; t: TFn; lang: Lang }) {
+  const l = c.label.toLowerCase()
+  const tone = c.kind === 'buildings' ? (l.includes('differ') || c.label.includes('வேறுபட') ? TONE.teal
+    : l.includes('not in') || c.label.includes('இல்லை') ? TONE.rose : 'var(--ns-matched)') : TONE.sodium
   return (
     <Shell>
-      <Headline n={c.total.toLocaleString('en-IN')} label={c.label} where={c.where} tone={tone} />
-      <ul className="gc-stagger mt-2.5 space-y-0.5">{c.items.map((it, i) => <PlaceRow key={`${it.area}:${it.id}`} it={it} t={t} i={i} />)}</ul>
-      {c.more > 0 && <p className="t-small ink3 mt-1.5 px-1">{t('c.more', { n: c.more })}</p>}
-      <div className="mt-3 flex flex-wrap gap-1.5">
+      <Collapse label={`${c.total.toLocaleString('en-IN')} ${c.noun ?? c.label}`} tone={tone}>
+        <ul className="gc-stagger space-y-0.5">{c.items.map((it, i) => <PlaceRow key={`${it.area}:${it.id}`} it={it} t={t} i={i} />)}</ul>
+        {c.more > 0 && <p className="t-small ink3 mt-1 px-1">{t('c.more', { n: c.more })}</p>}
+      </Collapse>
+      <div className="mt-2 flex flex-wrap items-center gap-1.5">
         <Act solid icon={MapIcon} onClick={() => showOnMap(c.all ?? c.items, c.label)}>{t('c.map')}</Act>
         {c.list && <Act icon={ClipboardList} onClick={() => openList(c.list!, c.items)}>{t('c.list')}</Act>}
-        {can.create_workorders && c.total > 0 && <Act icon={Check} onClick={() => useCopilot.getState().send(lang === 'ta' ? 'இவற்றுக்குப் பணி ஆணை உருவாக்கு' : 'Make work orders for these')}>{t('c.wo.make')}</Act>}
       </div>
       <WhyToggle why={c.why} t={t} />
     </Shell>
@@ -202,8 +217,8 @@ function Orders({ c, t }: { c: Extract<Card, { type: 'orders' }>; t: TFn }) {
   const onMap = c.items.filter((i) => i.lat != null && i.area)
   return (
     <Shell>
-      <Headline n={c.headline} label={c.label} where={c.where} />
-      <ul className="gc-stagger mt-2.5 space-y-0.5">
+      <Collapse label={`${c.headline} ${c.noun ?? c.label}`}>
+      <ul className="gc-stagger space-y-0.5">
         {c.items.map((w) => (
           <li key={w.id}>
             <button className="flex w-full cursor-pointer items-center gap-3 rounded-[var(--ns-r-control)] px-1.5 py-2 text-left transition-colors hover:bg-line" onClick={() => open(w.id)}>
@@ -218,7 +233,8 @@ function Orders({ c, t }: { c: Extract<Card, { type: 'orders' }>; t: TFn }) {
         ))}
       </ul>
       {c.more > 0 && <p className="t-small ink3 mt-1 px-1.5">{t('c.more', { n: c.more })}</p>}
-      <div className="mt-3 flex flex-wrap gap-1.5">
+      </Collapse>
+      <div className="mt-2 flex flex-wrap gap-1.5">
         {!field && onMap.length > 0 && <Act solid icon={MapIcon} onClick={() => showOnMap(c.all ?? onMap.map((w) => ({ kind: w.kind ?? 'building', area: w.area, object_id: w.object_id })), c.label)}>{t('c.map')}</Act>}
         {c.list && <Act icon={ClipboardList} onClick={() => openList(c.list!)}>{t('c.list')}</Act>}
       </div>
@@ -230,8 +246,8 @@ function Orders({ c, t }: { c: Extract<Card, { type: 'orders' }>; t: TFn }) {
 function Stat({ c, t }: { c: Extract<Card, { type: 'stat' }>; t: TFn }) {
   return (
     <Shell>
-      <p className="text-[16px] font-[620] leading-snug">{c.headline}</p>
-      <ul className="gc-stagger mt-2 divide-y" style={{ borderColor: 'var(--ns-line)' }}>
+      <Collapse label={c.page === 'scorecard' ? t('c.zones', { n: c.rows.length }) : t('c.details')}>
+      <ul className="gc-stagger divide-y" style={{ borderColor: 'var(--ns-line)' }}>
         {c.rows.map((r, i) => {
           const link = r.list ?? r.link
           const inner = (
@@ -250,6 +266,7 @@ function Stat({ c, t }: { c: Extract<Card, { type: 'stat' }>; t: TFn }) {
           )
         })}
       </ul>
+      </Collapse>
       {c.analyse && <div className="mt-2.5"><Act icon={Compass} onClick={() => { useCopilot.getState().setOpen(false); const ui = useUi.getState(); ui.go('explore'); setTimeout(() => useUi.getState().setAnalyse(true), 200) }}>{t('c.start.map')}</Act></div>}
       {c.page === 'scorecard' && <div className="mt-2.5"><Act icon={ArrowUpRight} onClick={() => { useCopilot.getState().setOpen(false); useUi.getState().go('scorecard') }}>{t('c.open')}</Act></div>}
       <WhyToggle why={c.why} t={t} />
@@ -275,12 +292,13 @@ function Notes({ c, t }: { c: Extract<Card, { type: 'notes' }>; t: TFn }) {
   const lang = useCopilot((s) => s.msgs.at(-1)?.lang ?? 'en')
   return (
     <Shell>
-      <Headline n={c.headline} label={c.label} />
-      <ul className="mt-2 space-y-1">{c.items.map((n) => (
+      <Collapse label={`${c.headline} ${c.label}`}>
+      <ul className="space-y-1">{c.items.map((n) => (
         <li key={n.id}><button className="w-full cursor-pointer rounded-[var(--ns-r-control)] px-1.5 py-1.5 text-left hover:bg-line"
           onClick={() => { if (n.wo) { useCopilot.getState().setOpen(false); useUi.getState().go('workorders', String(n.wo)) } }}>
           <span className="block text-[15px] font-[580] leading-snug">{n.title}</span>{n.body && <span className="t-small ink2 line-clamp-2 block">{n.body}</span>}</button></li>))}</ul>
       {c.more > 0 && <p className="t-small ink3 mt-1 px-1.5">{t('c.more', { n: c.more })}</p>}
+      </Collapse>
       <div className="mt-2.5"><Act icon={Check} onClick={() => useCopilot.getState().send(lang === 'ta' ? 'எல்லா அறிவிப்புகளையும் படித்ததாகக் குறி' : 'Mark all notifications read')}>{t('c.read.all')}</Act></div>
     </Shell>
   )
@@ -289,13 +307,14 @@ function Notes({ c, t }: { c: Extract<Card, { type: 'notes' }>; t: TFn }) {
 function Requests({ c, t }: { c: Extract<Card, { type: 'requests' }>; t: TFn }) {
   return (
     <Shell>
-      <Headline n={c.headline} label={c.label} />
-      <ul className="mt-2 space-y-0.5">{c.items.map((r) => (
+      <Collapse label={`${c.headline} ${c.label}`}>
+      <ul className="space-y-0.5">{c.items.map((r) => (
         <li key={String(r.id)} className="flex items-center gap-3 px-1.5 py-1.5">
           <span className="min-w-0 flex-1"><span className="block truncate text-[15px] font-[580]">{r.street}</span>
             <span className="t-small ink2 block truncate">{[r.number, r.zone ? `${r.zone} zone` : null, r.ward, r.who].filter(Boolean).join(' · ')}</span></span>
           <span className="tag shrink-0">{r.status}</span>
         </li>))}</ul>
+      </Collapse>
       {c.list && <div className="mt-2.5"><Act icon={ArrowUpRight} onClick={() => openList(c.list!)}>{t('c.open')}</Act></div>}
       <WhyToggle why={c.why} t={t} />
     </Shell>
@@ -306,22 +325,25 @@ function Timeline({ c, t }: { c: Extract<Card, { type: 'timeline' }>; t: TFn }) 
   const dot = { ai: TONE.sodium, office: 'var(--ns-matched)', field: TONE.teal } as Record<string, string>
   return (
     <Shell>
-      <p className="text-[16px] font-[620] leading-snug">{c.headline}</p>{c.street && <p className="t-small ink3">{c.street}</p>}
-      <ol className="gc-stagger mt-2.5 space-y-2">{c.events.map((e, i) => (
+      <Collapse label={t('c.events', { n: c.events.length })}>
+      <ol className="gc-stagger space-y-2">{c.events.map((e, i) => (
         <li key={i} className="flex gap-2.5"><span className="mt-1.5 size-2 shrink-0 rounded-full" style={{ background: dot[e.cat] ?? 'var(--ns-line-strong)', opacity: e.future ? 0.5 : 1 }} />
           <span className="t-small"><span className="text-ink">{e.title}</span>{e.at && <span className="ink3"> · {new Date(e.at).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })}</span>}</span></li>))}</ol>
+      </Collapse>
       <div className="mt-2.5"><Act icon={ArrowUpRight} onClick={() => { useCopilot.getState().setOpen(false); useUi.getState().go('timeline', c.open.section ?? null) }}>{t('c.timeline')}</Act></div>
     </Shell>
   )
 }
 
 function WhyCard({ c, t }: { c: Extract<Card, { type: 'why' }>; t: TFn }) {
+  const [photo, setPhoto] = useState(false)
   return (
     <Shell accent={TONE.sodium}>
-      <p className="text-[16px] font-[620] leading-snug">{c.headline}</p>{c.street && <p className="t-small ink3">{c.street}</p>}
-      {c.photo && <div className="mt-2.5"><EvidencePhoto view={{ ...c.photo, pitch: c.photo.pitch ?? 0, fov: c.photo.fov ?? 90 }} label={c.street ?? undefined} plain /></div>}
-      <ul className="mt-2.5 space-y-1">{c.lines.map((l, i) => <li key={i} className="t-small flex items-start gap-2"><Lightbulb className="mt-0.5 size-4 shrink-0" style={{ color: TONE.sodium }} aria-hidden />{l}</li>)}</ul>
+      {c.street && <p className="t-small ink3">{c.street}</p>}
+      {c.lines.length > 0 && <ul className={cn('space-y-1', c.street && 'mt-1.5')}>{c.lines.map((l, i) => <li key={i} className="t-small flex items-start gap-2"><Lightbulb className="mt-0.5 size-4 shrink-0" style={{ color: TONE.sodium }} aria-hidden />{l}</li>)}</ul>}
+      {photo && c.photo && <div className="mt-2.5"><EvidencePhoto view={{ ...c.photo, pitch: c.photo.pitch ?? 0, fov: c.photo.fov ?? 90 }} label={c.street ?? undefined} plain /></div>}
       <div className="mt-2.5 flex flex-wrap gap-1.5">
+        {c.photo && <Act icon={Camera} onClick={() => setPhoto(!photo)}>{t(photo ? 'c.photo.hide' : 'c.photo')}</Act>}
         {c.item && <Act icon={MapIcon} onClick={() => showOnMap([c.item!], c.street ?? '')}>{t('c.map')}</Act>}
         {c.open && <Act icon={ArrowUpRight} onClick={() => openList(c.open!)}>{t('c.open')}</Act>}
       </div>
@@ -344,7 +366,7 @@ function Confirm({ c, t }: { c: Extract<Card, { type: 'confirm' }>; t: TFn }) {
           {c.preview.map((p, i) => <li key={i} className="t-small truncate">{p.street ?? p.title}{p.who ? <span className="ink3"> → {p.who}</span> : null}</li>)}
         </ul>
       )}
-      <p className="t-small ink3 mt-2">{c.undoable ? t('c.undoable') : t('c.final')}</p>
+      <p className="t-small ink3 mt-2" data-ask-undo-note>{c.undoable ? t('c.undoable') : (c.final ?? t('c.final'))}</p>
       {r ? (
         <p className="t-small mt-2.5 inline-flex items-center gap-1.5 font-[600]" style={{ color: r === 'confirmed' ? TONE.teal : TONE.ink3 }} role="status">
           {r === 'confirmed' ? <Check className="size-4" /> : <X className="size-4" />}{t(r === 'confirmed' ? 'c.confirmed' : r === 'failed' ? 'c.failed' : 'c.cancelled')}</p>

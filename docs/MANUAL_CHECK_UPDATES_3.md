@@ -815,6 +815,43 @@ View requests (three at most per answer, ≈ $0.007 list each; none in a demo se
 
 ---
 
+## AB. The assistant reworked: short answers, data for every number, the list kept (D91, 28 Nov, branch gislink)
+
+Laptop 1366 × 768, signed in as `coimbatore.commissioner` on the map (Ward 29), unless the row says otherwise.
+
+| # | Do | Expected | Result |
+|---|---|---|---|
+| AB1 | Press **Ask** | One line "Hello, Commissioner. What would you like to check?"; the attention item as one slim strip (Do it / ×); small chips in one row above the input; no voice switch in the header | |
+| AB2 | Sign in as `north.zonal`, press Ask | "Hello, Zonal Officer. …" (never "Hello, North" / a city name) | |
+| AB3 | Type "How many buildings did we check in Ward 29" | "We checked 373 buildings …" (or "373 buildings checked in Ward 29, Coimbatore.") + "About 770 buildings are visible from these streets (Overture estimate)."; never the page help | |
+| AB4 | Type "How many possible dark stretches" | 11, a collapsed row "11 dark stretches ▸" | |
+| AB5 | Type "Shops not in register" | One sentence with 6; a row "6 shops ▸"; no photo yet; small Show on map / Open list; buttons "Make work orders for these" · "Only on Sakthi Main Road"; no cost line | |
+| AB6 | Tap "6 shops ▸", then tap it again | The six rows open (thumbnails for the first three), then close | |
+| AB7 | Type "how about eating chicken" | "I can only help with this app's work: buildings, streetlights and work orders. Try one of these." + two chips | |
+| AB8 | Type "only on Sakthi Main Road" | 2 shops on Sakthi Main Road (the list was kept) | |
+| AB9 | Type "send them to North zone" | Confirm card "Create 2 work orders · Revenue · due in 7 days": "All go to the North zone office (you chose it)", "2 go straight to the field officer who covers that ward (the ward rule)", "Only the zonal office assigns or changes the field officer", rows "Sakthi Main Road → North Bill Collector 1", "Work orders aren't deleted: if one was a mistake, close it from Orders." Press **Cancel** | |
+| AB10 | New chat → "Shops not in register" → "make work orders for these" | Confirm card: "Each goes to the zone office of its own ward: North 6" (no "Ward 29 zone", no "Which zone?"). Cancel | |
+| AB11 | Open a building from the answer (row → Open), press Ask again | Chip "Why this colour?" is there (and not there when nothing is selected) | |
+| AB12 | Tap "Why this colour?" on a grey / pink / light-blue building | "Grey — it matches the register …" / "Pink — it is not in the property register …" / "Light blue — … differs …", the same colour as the map key; the photo only after "Show photo" | |
+| AB13 | Tap the speaker icon beside an answer, then again | It reads that answer aloud, then stops (no icon in a browser without speech) | |
+| AB14 | Tap the mic inside the input, say "overdue work orders" | The words appear and are sent; the answer says 14 overdue (Orders page: 14) | |
+| AB15 | Tap the history icon | "Earlier chats" slides over the chat with a Back arrow; Back (or Esc) returns to the same conversation | |
+| AB16 | Type "Today's summary" | "Since your last visit: 14 work orders overdue · 12 escalated." (the Today card's own numbers) | |
+| AB17 | As `north.zonal`: "approve requests" | "Only Head office can approve or decline analysis requests. Want to see which of yours are waiting?" + button "Show my analysis requests" | |
+| AB18 | As `north.zonal`: "Shops not in register" → "send them to South zone" | "You can only create work orders in North zone. Head office sends work to other zones." (no confirm card) | |
+| AB19 | As `coimbatore.commissioner`: "Assign WO-N-0010 to Ravi" | "Only the zonal office assigns a field officer. Head office sends the work order to a zone." | |
+| AB20 | Phone 390 × 844 as `north.field1`: Ask tile → "show me the zone scorecard" | "The zone scorecard is for the zonal and Head offices. I can help with your jobs." + "Next job" | |
+| AB21 | Same phone: "how many jobs do I have" | "You have 3 jobs to visit, 1 late. Next: …" | |
+| AB22 | Tamil: "பதிவேட்டில் இல்லாத கடைகள்" | A Tamil sentence with 6 | |
+| AB23 | `backend\.venv\Scripts\python tools\copilot_qbank.py` (API on :8000) | "after: 54/54 passed" (or the failing rows listed); then tidy its chats like migration 034 | |
+
+Cost of this section: Amazon Nova ≈ $0.0003 per question that reaches the model (Nova Lite; walkthroughs, page help,
+"why this colour", narrowing, "send them …", refusals and small talk now use no model, $0), ≈ $0.01 for the section;
+one question-bank run ≈ 31 model questions ≈ $0.01. Google: the assistant calls nothing itself; thumbnails appear only
+when a list is opened (three at most, the evidence drawer's own Street View requests, ≈ $0.007 list each). EC2 $0.
+
+---
+
 ## H. Not visible in the app (check the docs only)
 
 | # | Do | Expected | Result |

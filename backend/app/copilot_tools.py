@@ -33,7 +33,12 @@ HEADER = "X-GC-Copilot"
 
 
 class ToolError(Exception):
-    """a plain sentence for the person (a refusal, nothing found, a bad argument)"""
+    """a plain sentence for the person (a refusal, nothing found, a bad argument); `next`: up to 2 questions to offer as
+    buttons ("Only Head office can approve. Want to see which are waiting?" -> ["Show the analysis requests"])"""
+
+    def __init__(self, msg, next=None):
+        super().__init__(msg)
+        self.next = list(next or [])[:2]
 
 
 # ------------------------------------------------------------------------------------------------ language
@@ -281,10 +286,46 @@ def _areas(ctx, area):
     return cards
 
 
-def find_places(ctx, kind="buildings", register="not_in_register", use=None, min_floors=None, max_floors=None,
+ZONE_NAMES = ("north", "south", "east", "west", "central")
+
+
+def clean_zone(zone):
+    """D91: only a real zone name counts as a zone ("North", "north zone"); "Ward 29" or a street is never a zone.
+    Returns (zone or None, ward number or None)"""
+    if not zone:
+        return None, None
+    z = str(zone).strip()
+    m = re.search(r"(?i)\bward\s*(\d{1,3})\b", z)
+    if m:
+        return None, int(m.group(1))
+    w = re.sub(r"(?i)\bzone\b|\boffice\b", "", z).strip().lower()
+    return (z if w.split(" ")[0] in ZONE_NAMES else None), None
+
+
+def ward_area(ctx, ward):
+    """D91: "Ward 29" when an analysed area IS that ward's survey ("Ward 29, Coimbatore") means that area — the number
+    on its map cards (373 buildings checked), not a ward-boundary cut of every area"""
+    if ward is None:
+        return None
+    for a in ctx.inner.get("/areas").get("areas") or []:
+        if re.match(rf"(?i)^ward\s*{int(ward)}\b", a.get("name") or ""):
+            return a["slug"]
+    return None
+
+
+def find_places(ctx, kind="buildings", register="any", use=None, min_floors=None, max_floors=None,
                 floors_measured=None, street=None, ward=None, zone=None, area=None, confidence=None, **_):
     """buildings / poles / streetlights / dark stretches with filters, over the areas the user may see"""
     lang = ctx.lang
+    zone, zward = clean_zone(zone)
+    if zward is not None and ward is None:
+        ward = zward
+    if street and re.match(r"(?i)^ward\s*\d+$", str(street).strip()):
+        ward, street = ward if ward is not None else int(re.findall(r"\d+", street)[0]), None
+    if ward is not None and area in (None, "", "current", "all"):
+        wa = ward_area(ctx, ward)
+        if wa:
+            area, ward = wa, None
     kind = (kind or "buildings").lower()
     kind = {"building": "buildings", "shops": "buildings", "pole": "poles", "streetlight": "streetlights",
             "lights": "streetlights", "dark_stretch": "dark_stretches", "gaps": "dark_stretches"}.get(kind, kind)
@@ -380,14 +421,38 @@ def find_places(ctx, kind="buildings", register="not_in_register", use=None, min
             "why": {"source": T(lang, "The street-photo analysis of each area, compared with the property and asset registers (sample data).",
                                 "ஒவ்வொரு பகுதியின் தெருப் புகைப்பட ஆய்வு, சொத்து மற்றும் சொத்துப் பதிவேடுகளுடன் ஒப்பீடு (மாதிரித் தரவு)."),
                     "rule": label, "scanned": total_scanned}}
-    if n == 0:
-        card = {"type": "notice", "tone": "empty",
-                "text": T(lang, f"No {label.lower()} in {short_area(where)}.", f"{short_area(where)} இல் {label} இல்லை."),
-                "next": T(lang, "Try another street, or ask without the filter.", "வேறு தெருவைக் கேளுங்கள், அல்லது வடிகட்டி இல்லாமல் கேளுங்கள்.")}
+    card["noun"] = _noun(kind, uses, n, lang)
     facts = {"count": n, "what": label, "where": q(where), "scanned": total_scanned,
              "first": [{"street": q(i["street"]), "reason": q(i.get("reason"))} for i in items[:5]],
              "streets": _street_counts(items)}
+    # D91: "how many buildings did we check" — the map's own Overture line beside the count (373 · about 770 visible)
+    if (kind == "buildings" and register in (None, "any") and not (uses or street or ward is not None or zone or min_floors
+                                                                    or max_floors or confidence) and len(areas) == 1):
+        try:
+            ov = ctx.inner.get(f"/areas/{areas[0]['slug']}").get("overture_coverage") or {}
+        except ToolError:
+            ov = {}
+        if ov.get("available") and ov.get("y_visible") and ov.get("x_analysed") == n:
+            card["note"] = T(lang, f"About {ov['y_visible']:,} buildings are visible from these streets (Overture estimate).",
+                             f"இந்தத் தெருக்களிலிருந்து சுமார் {ov['y_visible']:,} கட்டடங்கள் தெரிகின்றன (Overture மதிப்பீடு).")
+            facts["visible_from_streets_estimate"] = ov["y_visible"]
+    if n == 0:
+        card = {"type": "notice", "tone": "empty",
+                "text": T(lang, f"No {label[:1].lower() + label[1:]} in {short_area(where)}.", f"{short_area(where)} இல் {label} இல்லை."),
+                "next": T(lang, "Try another street, or ask without the filter.", "வேறு தெருவைக் கேளுங்கள், அல்லது வடிகட்டி இல்லாமல் கேளுங்கள்.")}
     return out(card, facts, result if n else None)
+
+
+def _noun(kind, uses, n, lang):
+    """the collapsed row of an answer: "6 shops ▸" """
+    if kind == "buildings":
+        en = ("shop", "shops") if uses == ["commercial", "mixed"] else ("house", "houses") if uses == ["residential"] else ("building", "buildings")
+        ta = "கடைகள்" if uses == ["commercial", "mixed"] else "வீடுகள்" if uses == ["residential"] else "கட்டடங்கள்"
+    else:
+        en = {"poles": ("pole", "poles"), "streetlights": ("streetlight", "streetlights"),
+              "dark_stretches": ("dark stretch", "dark stretches")}[kind]
+        ta = {"poles": "கம்பங்கள்", "streetlights": "தெருவிளக்குகள்", "dark_stretches": "இருண்ட பகுதிகள்"}[kind]
+    return T(lang, en[0] if n == 1 else en[1], ta)
 
 
 SINGULAR = {"Shops": "Shop", "Houses": "House", "Buildings": "Building", "Poles": "Pole", "Streetlights": "Streetlight",
@@ -454,9 +519,11 @@ def _places_label(kind, register, uses, street, ward, zone, min_floors, lang):
     else:
         noun = {"poles": T(lang, "Poles", "கம்பங்கள்"), "streetlights": T(lang, "Streetlights", "தெருவிளக்குகள்"),
                 "dark_stretches": T(lang, "Possible dark stretches", "இருண்ட பகுதிகள்")}[kind]
-    reg = {"not_in_register": T(lang, "not in register", "பதிவேட்டில் இல்லை"),
+    reg = {"not_in_register": T(lang, "not in the register", "பதிவேட்டில் இல்லை"),
            "differs": T(lang, "that differ from the register", "பதிவேட்டிலிருந்து வேறுபட்டவை"),
            "matches": T(lang, "that match the register", "பதிவேட்டுடன் பொருந்துபவை")}.get(register, "") if kind != "dark_stretches" else ""
+    if kind == "buildings" and not reg and not uses:
+        noun = T(lang, "Buildings checked", "சரிபார்த்த கட்டடங்கள்")
     bits = [noun] + ([reg] if reg else [])
     if min_floors:
         bits.append(T(lang, f"with {min_floors}+ floors", f"{min_floors}+ மாடி"))
@@ -499,6 +566,9 @@ def list_work_orders(ctx, overdue=None, status=None, zone=None, officer=None, de
         params["department"] = {"revenue": "revenue", "electrical": "electrical", "town planning": "town_planning",
                                 "planning": "town_planning"}.get(str(department).lower(), str(department).lower())
     zname = None
+    zone, zward = clean_zone(zone)
+    if zward is not None and ward is None:
+        ward = zward
     if zone and ctx.p.role == "head":
         params["zone"], zname = resolve_zone(ctx.inner, zone)
     r = ctx.inner.get("/workorders", **params)
@@ -507,7 +577,8 @@ def list_work_orders(ctx, overdue=None, status=None, zone=None, officer=None, de
         rows = [w for w in rows if str(w.get("ward_number")) == str(ward)]
     if officer:
         rows = [w for w in rows if w.get("assigned_to") and _name_match(officer, w["assigned_to"]["name"])]
-    n = len(rows)
+    # D91: the Orders page's own count (a page of 200 rows is not the total)
+    n = len(rows) if (ward is not None or officer) else max(len(rows), int(r.get("total") or 0))
     bits = []
     if overdue:
         bits.append(T(lang, "overdue", "தாமதமான"))
@@ -537,6 +608,7 @@ def list_work_orders(ctx, overdue=None, status=None, zone=None, officer=None, de
                 "next": T(lang, "Good news. Ask “Today’s summary” to see what changed.", "நல்ல செய்தி. “இன்றைய சுருக்கம்” என்று கேளுங்கள்.")}
         return out(card, {"count": 0, "what": label, "scope": q(scope)})
     card = {"type": "orders", "headline": f"{n}", "label": label, "where": scope, "total": n, "items": items, "more": max(0, n - 6),
+            "noun": T(lang, "work order" if n == 1 else "work orders", "பணி ஆணைகள்"),
             "all": [{"kind": w["object_type"], "area": w["area"], "object_id": w["object_id"]} for w in rows[:KEEP_RESULT] if w.get("lat") is not None],
             "list": {"page": "workorders", "filters": preset, "label": label},
             "why": {"source": T(lang, "The work orders you may see, with their due dates (Orders page).", "நீங்கள் பார்க்கக்கூடிய பணி ஆணைகள் (ஆணைகள் பக்கம்)."),
@@ -687,10 +759,11 @@ def explain_this(ctx, order=None, **_):
         r = ctx.inner.get(f"/buildings/{area}/{oid}")
         b = r.get("building") or {}
         st = b.get("match_status")
-        colour = {"no_record": T(lang, "Red = not in the property register.", "சிவப்பு = சொத்துப் பதிவேட்டில் இல்லை."),
-                  "discrepancy": T(lang, "Blue-green = it differs from the register.", "நீலம் = பதிவேட்டிலிருந்து வேறுபடுகிறது."),
-                  "matched": T(lang, "Grey = it matches the register.", "சாம்பல் = பதிவேட்டுடன் பொருந்துகிறது.")}.get(st, "")
-        reasons = [(plain_reason_ta if lang == "ta" else plain_reason)(x) for x in b.get("reasons") or []]
+        colour = colour_line(st, lang)
+        if (b.get("review") or {}).get("status") == "pending":
+            colour += T(lang, " The dashed outline means it is waiting for review.", " கோட்டு எல்லை = மதிப்பாய்வுக்குக் காத்திருக்கிறது.")
+        reasons = [(plain_reason_ta if lang == "ta" else plain_reason)(x) for x in b.get("reasons") or []
+                   if x != "building has no record" or st == "no_record"]
         reg = b.get("register") or {}
         recline = (T(lang, f"Register record: {reg.get('record_use') or '—'}, {reg.get('record_floors') or '—'} floor(s)",
                      f"பதிவேடு: {USE_TA.get(reg.get('record_use'), reg.get('record_use') or '—')}, {reg.get('record_floors') or '—'} மாடி")
@@ -699,17 +772,38 @@ def explain_this(ctx, order=None, **_):
                 "photo": photo_of(b, "building"), "item": {"kind": "building", "area": area, "id": oid, "lat": b.get("lat"), "lon": b.get("lon")},
                 "why": {"source": T(lang, "Street View photo analysis + the property register (sample data).", "தெருப் புகைப்பட ஆய்வு + சொத்துப் பதிவேடு (மாதிரித் தரவு)."),
                         "rule": T(lang, "Matched to the nearest register record of the same building.", "அதே கட்டடத்தின் அருகிலுள்ள பதிவுடன் ஒப்பிடப்பட்டது.")}}
-        return out(card, {"status": st, "reasons": [q(x) for x in reasons], "street": q(b.get("street"))})
+        return out(card, {"status": st, "colour": colour, "reasons": [q(x) for x in reasons], "street": q(b.get("street"))})
+    if kind in ("dark_stretch", "streetlight_gap"):
+        g = ctx.inner.get(f"/areas/{area}/geojson", layers="gaps")
+        f = next((x["properties"] for x in g.get("features") or [] if str(x["properties"].get("id")) == str(oid)), None)
+        if not f:
+            raise ToolError(T(lang, "I couldn’t find that stretch.", "அந்தப் பகுதி கிடைக்கவில்லை."))
+        head = T(lang, f"Dark line — about {round(f.get('length_m') or 0)} m with no streetlight seen (more than 60 m between lamps).",
+                 f"இருண்ட கோடு — சுமார் {round(f.get('length_m') or 0)} மீ விளக்கு இல்லை (60 மீ-க்கு மேல் இடைவெளி).")
+        card = {"type": "why", "headline": head, "street": f.get("street"), "lines": [],
+                "why": {"source": T(lang, "Street View photo analysis: streetlights seen along the road.", "தெருப் புகைப்பட ஆய்வு."), "rule": None}}
+        return out(card, {"colour": head})
     if kind in ("pole", "streetlight", "asset"):
         r = ctx.inner.get(f"/assets/{area}/{oid}")
         a = r.get("asset") or {}
         it = _place_item(a, "asset", area, "poles", lang)
+        it["what"] = (T(lang, "Orange lamp — a streetlight.", "ஆரஞ்சு விளக்கு — தெருவிளக்கு.") if a.get("type") == "streetlight"
+                      else T(lang, "Small grey dot — a pole with no lamp seen.", "சிறிய சாம்பல் புள்ளி — விளக்கு இல்லாத கம்பம்."))
         card = {"type": "why", "headline": it["what"], "street": a.get("street"), "lines": [x for x in [it["reason"],
                 T(lang, f"Seen by {a.get('cameras_used') or a.get('n_detections') or 1} camera(s)", f"{a.get('cameras_used') or 1} கேமராவில் கண்டது")] if x],
                 "photo": photo_of(a, "asset"), "item": {"kind": "asset", "area": area, "id": oid, "lat": a.get("lat"), "lon": a.get("lon")},
                 "why": {"source": T(lang, "Street View photo analysis + the asset register (sample data).", "தெருப் புகைப்பட ஆய்வு + சொத்துப் பதிவேடு (மாதிரித் தரவு)."), "rule": None}}
         return out(card, {"what": it["what"], "reason": it["reason"]})
     raise ToolError(T(lang, "Open a building or a pole first, then ask “why”.", "முதலில் ஒரு கட்டடத்தைத் திறந்து “ஏன்” என்று கேளுங்கள்."))
+
+
+def colour_line(status, lang):
+    """D91: the map key's own words (components/Key.tsx, design/tokens.ts): one status, one colour, never two"""
+    return {"no_record": T(lang, "Pink — it is not in the property register.", "இளஞ்சிவப்பு — சொத்துப் பதிவேட்டில் இல்லை."),
+            "discrepancy": T(lang, "Light blue — it is in the register, but the register differs from what the photo shows.",
+                             "வெளிர் நீலம் — பதிவேட்டில் உள்ளது, ஆனால் புகைப்படத்தில் தெரிவது வேறு."),
+            "matched": T(lang, "Grey — it matches the register (no difference found).", "சாம்பல் — பதிவேட்டுடன் பொருந்துகிறது (வேறுபாடு இல்லை).")
+            }.get(status, T(lang, "It has no register check yet.", "இதற்கு இன்னும் பதிவேட்டுச் சரிபார்ப்பு இல்லை."))
 
 
 def owner_answers(ctx, days=7, **_):
@@ -896,10 +990,17 @@ def _them(ctx, kinds=("places",)):
 
 
 def create_work_orders(ctx, zone=None, due_in_days=None, **_):
+    """D91: work orders for the places of the last answer, routed by the app's own rule (POST /workorders/bulk): each
+    finding goes to the zone of ITS OWN ward and, where exactly one field officer covers that ward for the department,
+    straight to that officer; border / unknown-ward findings wait for the zonal office. A zone the person names wins
+    (Head office may send anywhere); "Ward 29" or a street is never a zone. "Which zone?" only when a finding has no ward
+    and its area has no zone either."""
     lang = ctx.lang
     if ctx.p.role not in ("head", "zonal"):
-        raise ToolError("Only Head office and zonal offices create work orders.")
+        raise ToolError(T(lang, "Only Head office and zonal offices create work orders.", "பணி ஆணைகளைத் தலைமை மற்றும் மண்டல அலுவலகங்களே உருவாக்கும்."),
+                        next=[T(lang, "Next job", "அடுத்த வேலை")])
     r = _them(ctx)
+    zone, _ = clean_zone(zone)
     items = [i for i in r["items"] if i["kind"] in ("building", "asset", "dark_stretch")]
     capped = len(items) > MAX_ITEMS
     items = items[:MAX_ITEMS]
@@ -908,7 +1009,9 @@ def create_work_orders(ctx, zone=None, due_in_days=None, **_):
         if ctx.p.role == "zonal":
             want = re.sub(r"(?i)\bzone\b", "", zone).strip().lower()
             if not (ctx.p.zone_name or "").lower().startswith(want):
-                raise ToolError(f"You can only create work orders in {ctx.p.zone_name} zone.")
+                raise ToolError(T(lang, f"You can only create work orders in {ctx.p.zone_name} zone. Head office sends work to other zones.",
+                                  f"{ctx.p.zone_name} மண்டலத்தில் மட்டுமே பணி ஆணை உருவாக்கலாம்."),
+                                next=[T(lang, "Make work orders for these", "இவற்றுக்குப் பணி ஆணை உருவாக்கு")])
         else:
             zid, zname = resolve_zone(ctx.inner, zone)
     due = None
@@ -917,43 +1020,90 @@ def create_work_orders(ctx, zone=None, due_in_days=None, **_):
     by_area = {}
     for i in items:
         by_area.setdefault(i["area"], []).append({"object_type": i["kind"], "object_id": i["id"]})
-    will, skipped_dup, skipped_other, zones, depts, first = 0, 0, 0, {}, {}, []
-    for area, objs in by_area.items():
-        body = {"area": area, "items": objs, "preview": True, **({"zone_id": zid} if zid else {}), **({"due_date": due} if due else {})}
-        pv = ctx.inner.post("/workorders/bulk", body)
-        will += pv.get("will_create", 0)
-        skipped_dup += pv.get("skipped_duplicates", 0)
-        skipped_other += pv.get("skipped_other_zone", 0) + pv.get("skipped_nothing", 0)
-        for z in pv.get("by_zone") or []:
-            zones[z["name"]] = zones.get(z["name"], 0) + z["n"]
-        for d in pv.get("by_department") or []:
-            depts[d["name"]] = d["due_date"]
-        first += [x for x in pv.get("items") or []][:3]
-    if not will:
-        why = T(lang, f"Nothing to create: {skipped_dup} already have an open work order." if skipped_dup else "Nothing to create for these.",
-                f"உருவாக்க எதுவும் இல்லை: {skipped_dup} க்கு ஏற்கெனவே பணி ஆணை உள்ளது." if skipped_dup else "இவற்றுக்கு உருவாக்க எதுவும் இல்லை.")
-        return out({"type": "notice", "tone": "info", "text": why, "next": T(lang, "Open Orders to see them.", "ஆணைகள் பக்கத்தில் பாருங்கள்.")},
-                   {"will_create": 0, "already_open": skipped_dup})
-    zline = " · ".join(f"{k} zone office" for k in zones) or (f"{zname} zone office" if zname else "")
-    dd = sorted(set(depts.values()))
+
+    def preview(zone_id):
+        acc = {"will": 0, "dup": 0, "other": 0, "nothing": 0, "zones": {}, "depts": {}, "auto": 0, "wait": 0, "border": 0, "first": []}
+        for area, objs in by_area.items():
+            body = {"area": area, "items": objs, "preview": True, **({"zone_id": zone_id} if zone_id else {}), **({"due_date": due} if due else {})}
+            pv = ctx.inner.post("/workorders/bulk", body)
+            acc["will"] += pv.get("will_create", 0)
+            acc["dup"] += pv.get("skipped_duplicates", 0)
+            acc["other"] += pv.get("skipped_other_zone", 0)
+            acc["nothing"] += pv.get("skipped_nothing", 0)
+            acc["auto"] += pv.get("auto_assigned", 0)
+            acc["wait"] += pv.get("needs_person", 0)
+            acc["border"] += pv.get("confirm_ward", 0)
+            for z in pv.get("by_zone") or []:
+                acc["zones"][z["name"]] = acc["zones"].get(z["name"], 0) + z["n"]
+            for d in pv.get("by_department") or []:
+                acc["depts"][d["name"]] = (acc["depts"].get(d["name"], (0, d["due_date"]))[0] + d["n"], d["due_date"])
+            acc["first"] += (pv.get("items") or [])[:3]
+        return acc
+
+    pv = preview(zid)
+    if not pv["will"]:
+        if pv["dup"]:
+            n_dup = pv["dup"]
+            why = T(lang, "Nothing to create: it already has an open work order." if n_dup == 1
+                    else f"Nothing to create: all {n_dup} already have an open work order.",
+                    f"உருவாக்க எதுவும் இல்லை: {pv['dup']} க்கு ஏற்கெனவே பணி ஆணை உள்ளது.")
+        elif pv["other"]:
+            why = T(lang, f"Nothing to create here: {'it lies' if pv['other'] == 1 else 'they lie'} in another zone’s wards — that zone’s office or Head office makes {'its' if pv['other'] == 1 else 'their'} work orders.",
+                    "இவை வேறு மண்டல வார்டுகளில் உள்ளன — அந்த மண்டலம் அல்லது தலைமை அலுவலகம் உருவாக்கும்.")
+        else:
+            why = T(lang, "Nothing to create for these: there is no finding to act on.", "இவற்றுக்கு உருவாக்க எதுவும் இல்லை.")
+        return out({"type": "notice", "tone": "info", "text": why}, {"will_create": 0, "already_open": pv["dup"], "other_zone": pv["other"]})
+    unassigned = pv["zones"].get("Unassigned", 0)
+    if unassigned and not zid and ctx.p.role == "head":
+        zones = [z["name"] for z in (ctx.inner.get("/workorders/meta").get("zones") or []) if z["name"] != "Unassigned"]
+        raise ToolError(T(lang, f"{unassigned} of these {'has' if unassigned == 1 else 'have'} no ward, so the app can’t route {'it' if unassigned == 1 else 'them'}. Which zone?",
+                          f"இவற்றில் {unassigned} க்கு வார்டு இல்லை. எந்த மண்டலம்?"),
+                        next=[T(lang, f"Send them to {z} zone", f"அவற்றை {z} மண்டலத்துக்கு அனுப்பு") for z in zones[:2]])
+    depts = pv["depts"]
+    dd = sorted({v[1] for v in depts.values()})
     if not due_in_days and len(dd) == 1:
         due_in_days = (date.fromisoformat(dd[0]) - today_ist()).days
     due_txt = (T(lang, f"due in {due_in_days} days", f"{due_in_days} நாளில்") if due_in_days
-               else T(lang, "due by department", "துறைப்படி கடைசி நாள்"))
-    title = T(lang, f"Create {will} work order{'s' if will != 1 else ''} → {zline} · {due_txt}",
-              f"{will} பணி ஆணைகள் உருவாக்கு → {zline.replace('zone office', 'மண்டல அலுவலகம்')} · {due_txt}")
+               else T(lang, "due date by department", "துறைப்படி கடைசி நாள்"))
+    will = pv["will"]
+    zl = " · ".join(f"{k} {v}" for k, v in sorted(pv["zones"].items(), key=lambda kv: -kv[1]))
+    title = T(lang, f"Create {will} work order{'s' if will != 1 else ''} · {', '.join(depts)} · {due_txt}",
+              f"{will} பணி ஆணைகள் உருவாக்கு · {', '.join(depts)} · {due_txt}")
     lines = []
-    if skipped_dup:
-        lines.append(T(lang, f"{skipped_dup} skipped: already have an open work order", f"{skipped_dup} தவிர்க்கப்பட்டன: ஏற்கெனவே பணி ஆணை உள்ளது"))
-    if skipped_other:
-        lines.append(T(lang, f"{skipped_other} skipped: another zone or nothing to act on", f"{skipped_other} தவிர்க்கப்பட்டன"))
+    if zid:
+        natural = preview(None)["zones"] if ctx.p.role == "head" else {}
+        elsewhere = sum(v for k, v in natural.items() if k not in (zname, "Unassigned"))
+        lines.append(T(lang, f"All go to the {zname} zone office (you chose it)" + (f"; {elsewhere} of them lie in another zone’s wards" if elsewhere else ""),
+                       f"அனைத்தும் {zname} மண்டல அலுவலகத்துக்கு" + (f"; {elsewhere} வேறு மண்டல வார்டுகளில் உள்ளன" if elsewhere else "")))
+    elif ctx.p.role == "head":
+        lines.append(T(lang, f"Each goes to the zone office of its own ward: {zl}", f"ஒவ்வொன்றும் அதன் வார்டின் மண்டல அலுவலகத்துக்கு: {zl}"))
+    else:
+        lines.append(T(lang, f"All in {ctx.p.zone_name} zone", f"அனைத்தும் {ctx.p.zone_name} மண்டலம்"))
+    if pv["auto"]:
+        lines.append(T(lang, f"{pv['auto']} go{'es' if pv['auto'] == 1 else ''} straight to the field officer who covers that ward (the ward rule)",
+                       f"{pv['auto']} நேரடியாக அந்த வார்டின் கள அலுவலருக்கு (வார்டு விதி)"))
+    if pv["wait"]:
+        why_wait = T(lang, " (ward border or nobody covers the ward)", " (வார்டு எல்லை / யாரும் இல்லை)") if pv["border"] or pv["wait"] else ""
+        lines.append(T(lang, f"{pv['wait']} wait{'s' if pv['wait'] == 1 else ''} for the zonal office to choose a person" + why_wait,
+                       f"{pv['wait']} மண்டல அலுவலகம் நபரைத் தேர்ந்தெடுக்கக் காத்திருக்கும்" + why_wait))
+    if ctx.p.role == "head":
+        lines.append(T(lang, "Only the zonal office assigns or changes the field officer.", "கள அலுவலரை மண்டல அலுவலகமே ஒதுக்கும் / மாற்றும்."))
+    if pv["dup"]:
+        lines.append(T(lang, f"{pv['dup']} skipped: already {'has' if pv['dup'] == 1 else 'have'} an open work order", f"{pv['dup']} தவிர்க்கப்பட்டன: ஏற்கெனவே பணி ஆணை உள்ளது"))
+    if pv["other"]:
+        lines.append(T(lang, f"{pv['other']} skipped: in another zone’s wards", f"{pv['other']} தவிர்க்கப்பட்டன: வேறு மண்டலம்"))
+    if pv["nothing"]:
+        lines.append(T(lang, f"{pv['nothing']} skipped: nothing to act on", f"{pv['nothing']} தவிர்க்கப்பட்டன"))
     if capped:
         lines.append(T(lang, f"Only the first {MAX_ITEMS} of {len(r['items'])} (the most one action may do)", f"முதல் {MAX_ITEMS} மட்டும்"))
-    lines.append(T(lang, "Departments: " + ", ".join(depts), "துறைகள்: " + ", ".join(depts)))
+    final = T(lang, "Work orders aren’t deleted: if one was a mistake, close it from Orders.",
+              "பணி ஆணைகள் நீக்கப்படாது: தவறு என்றால் ஆணைகள் பக்கத்தில் மூடுங்கள்.")
     pending = {"tool": "create_work_orders", "title": title, "lines": lines, "by_area": by_area, "zone_id": zid, "due": due,
                "count": will, "undo": False}
-    return out({"type": "confirm", "title": title, "lines": lines, "preview": [{"title": x.get("title"), "street": x.get("street"), "who": x.get("assigned_to")} for x in first[:3]]},
-               {"would_create": will, "zones": zones, "already_open": skipped_dup}, pending=pending)
+    return out({"type": "confirm", "title": title, "lines": lines, "final": final,
+                "preview": [{"title": x.get("title"), "street": x.get("street"), "who": x.get("assigned_to") or x.get("zone")} for x in pv["first"][:3]]},
+               {"would_create": will, "zones": pv["zones"], "auto_assigned": pv["auto"], "wait_for_person": pv["wait"],
+                "already_open": pv["dup"]}, pending=pending)
 
 
 def _order_row(ctx, t):
@@ -963,7 +1113,10 @@ def _order_row(ctx, t):
 def assign_officer(ctx, officer=None, order=None, **_):
     lang = ctx.lang
     if ctx.p.role == "head":
-        raise ToolError("Head office sends a work order to a zone; the zonal office assigns its field staff.")
+        raise ToolError(T(lang, "Only the zonal office assigns a field officer. Head office sends the work order to a zone.",
+                          "கள அலுவலரை மண்டல அலுவலகமே ஒதுக்கும். தலைமை அலுவலகம் மண்டலத்துக்கு அனுப்பும்."))
+    if ctx.p.role == "field":
+        raise ToolError(T(lang, "Your zonal office assigns the jobs.", "வேலைகளை உங்கள் மண்டல அலுவலகம் ஒதுக்கும்."), next=[T(lang, "Next job", "அடுத்த வேலை")])
     if not officer:
         raise ToolError(T(lang, "Say who to assign, e.g. “assign this to Ravi”.", "யாருக்கு என்று சொல்லுங்கள், எ.கா. “இதை ரவிக்குக் கொடு”."))
     t = _target(ctx, order)
@@ -999,7 +1152,12 @@ def assign_officer(ctx, officer=None, order=None, **_):
 def send_to_zone(ctx, zone=None, order=None, **_):
     lang = ctx.lang
     if ctx.p.role != "head":
-        raise ToolError("Only Head office sends a work order to a zone.")
+        raise ToolError(T(lang, "Only Head office sends a work order to a zone." + (" You assign it to one of your field officers." if ctx.p.role == "zonal" else ""),
+                          "பணி ஆணையை மண்டலத்துக்குத் தலைமை அலுவலகமே அனுப்பும்."))
+    zone, zward = clean_zone(zone)
+    if not zone:
+        raise ToolError(T(lang, "Which zone? A ward or a street isn’t a zone (North, South, East, West, Central).",
+                          "எந்த மண்டலம்? வார்டு அல்லது தெரு மண்டலம் அல்ல."))
     t = _target(ctx, order)
     if t["kind"] != "work_order":
         raise ToolError(T(lang, "Open the work order first, or say its number.", "முதலில் பணி ஆணையைத் திறக்கவும் அல்லது அதன் எண்ணைச் சொல்லவும்."))
@@ -1007,9 +1165,14 @@ def send_to_zone(ctx, zone=None, order=None, **_):
     zid, zname = resolve_zone(ctx.inner, zone)
     title = T(lang, f"Send {w['number']} → {zname} zone office", f"{w['number']} → {zname} மண்டல அலுவலகம்")
     lines = [T(lang, f"Now with: {w.get('zone_name')} zone", f"இப்போது: {w.get('zone_name')} மண்டலம்")]
+    undoable = w["status"] in ("zone", "assigned")
+    lines.append(T(lang, "In the new zone the ward rule picks the field officer again" + (f" ({w['assigned_to']['name']} is cleared)" if w.get("assigned_to") else ""),
+                   "புதிய மண்டலத்தில் வார்டு விதி மீண்டும் கள அலுவலரைத் தேர்ந்தெடுக்கும்"))
     pending = {"tool": "send_to_zone", "title": title, "lines": lines, "wid": w["id"], "zone_id": zid,
-               "prev_zone": w["zone_id"] if w["status"] in ("zone", "assigned") else None, "number": w["number"], "undo": w["status"] in ("zone", "assigned")}
-    return out({"type": "confirm", "title": title, "lines": lines}, {"order": w["number"], "zone": zname}, pending=pending)
+               "prev_zone": w["zone_id"] if undoable else None, "prev_zone_name": w.get("zone_name"), "number": w["number"], "undo": undoable}
+    final = None if undoable else T(lang, "It can’t be undone here: send it to another zone from Orders if needed.",
+                                    "இதை இங்கே திரும்பப் பெற முடியாது: தேவைப்பட்டால் ஆணைகள் பக்கத்தில் வேறு மண்டலத்துக்கு அனுப்புங்கள்.")
+    return out({"type": "confirm", "title": title, "lines": lines, **({"final": final} if final else {})}, {"order": w["number"], "zone": zname}, pending=pending)
 
 
 def change_due_date(ctx, order=None, days=None, date_=None, which=None, **kw):
@@ -1074,7 +1237,9 @@ def prepare_owner_message(ctx, order=None, **_):
 def decide_request(ctx, request=None, decision="approve", note=None, **_):
     lang = ctx.lang
     if ctx.p.role != "head":
-        raise ToolError("Only Head office approves or declines an analysis request.")
+        raise ToolError(T(lang, "Only Head office can approve or decline analysis requests. Want to see which of yours are waiting?",
+                          "தலைமை அலுவலகம் மட்டுமே ஒப்புதல் அளிக்கும். உங்கள் கோரிக்கைகளில் எவை காத்திருக்கின்றன என்று பார்க்கவா?"),
+                        next=[T(lang, "Show my analysis requests", "என் ஆய்வுக் கோரிக்கைகளைக் காட்டு")] if ctx.p.role == "zonal" else [])
     rows = ctx.inner.get("/requests").get("rows") or []
     waiting = [r for r in rows if r["status"] == "requested"]
     hit = None
@@ -1179,7 +1344,8 @@ def execute(request, p, pending, action_id, lang):
             inner.post(f"/workorders/{pending['wid']}/zone", {"zone_id": pending["zone_id"]})
             card = {"type": "done", "title": T(lang, f"{pending['number']} sent to the zone", f"{pending['number']} மண்டலத்துக்கு அனுப்பப்பட்டது"), "lines": [],
                     "open": {"page": "workorders", "section": str(pending["wid"]), "label": pending["number"]}}
-            und = {"tool": "send_to_zone", "wid": pending["wid"], "zone_id": pending["prev_zone"], "number": pending["number"]} if pending.get("prev_zone") else None
+            und = ({"tool": "send_to_zone", "wid": pending["wid"], "zone_id": pending["prev_zone"], "number": pending["number"],
+                    "zone_name": pending.get("prev_zone_name")} if pending.get("prev_zone") else None)
             return card, und, {"refresh": ["wo"]}
         if t == "change_due_date":
             for x in pending["plan"]:
@@ -1226,7 +1392,8 @@ def undo(request, p, u, action_id, lang):
             return {"type": "done", "title": T(lang, f"Undone: {u['number']} is back where it was", f"திரும்பப் பெறப்பட்டது: {u['number']}"), "lines": []}
         if t == "send_to_zone":
             inner.post(f"/workorders/{u['wid']}/zone", {"zone_id": u["zone_id"]})
-            return {"type": "done", "title": T(lang, f"Undone: {u['number']} is back with its zone", f"திரும்பப் பெறப்பட்டது: {u['number']}"), "lines": []}
+            return {"type": "done", "title": T(lang, f"Undone: {u['number']} is back with {u.get('zone_name') or 'its'} zone", f"திரும்பப் பெறப்பட்டது: {u['number']}"),
+                    "lines": [T(lang, "The ward rule picked its field officer again.", "வார்டு விதி மீண்டும் கள அலுவலரைத் தேர்ந்தெடுத்தது.")]}
         if t == "change_due_date":
             for x in u["plan"]:
                 inner.patch(f"/workorders/{x['wid']}", {"due_date": x["new"]})
@@ -1271,8 +1438,10 @@ def _spec(name, desc, props=None, req=None):
 
 
 SPECS = {
-    "find_places": _spec("find_places", "Find buildings, poles, streetlights or possible dark stretches in the user's areas, with filters. "
-                         "'shops' = use 'shop'. Use it again with the same filters plus a street to narrow a previous answer.",
+    "find_places": _spec("find_places", "Find or COUNT buildings, poles, streetlights or possible dark stretches in the user's areas, with "
+                         "filters ('how many buildings did we check' = kind buildings, register any). 'shops' = use 'shop'. Set register "
+                         "only when the user mentions the register ('not in register', 'differs', 'matches'); else 'any'. A ward goes in "
+                         "'ward', never in 'zone' or 'street'. Use it again with the same filters plus a street to narrow a previous answer.",
                          {"kind": {"type": "string", "enum": ["buildings", "poles", "streetlights", "dark_stretches"]},
                           "register": {"type": "string", "enum": ["not_in_register", "differs", "matches", "any"]},
                           "use": {"type": "string", "enum": ["shop", "house", "mixed", "institutional", "industrial"]},
@@ -1295,7 +1464,8 @@ SPECS = {
     "coverage_estimate": _spec("coverage_estimate", "Street View coverage and cost (Google, Amazon Nova, EC2) to analyse wards. Starts nothing.", {"wards": A}, ["wards"]),
     "guide": _spec("guide", "Show the user, step by step on the real screen, how to do a task.",
                    {"topic": {"type": "string", "enum": sorted({g for v in GUIDES.values() for g in v})}}, ["topic"]),
-    "page_help": _spec("page_help", "What this page (or a named page) shows and what the user can do there.",
+    "page_help": _spec("page_help", "ONLY for 'what does this page show' / 'what can I do here'. Never for a question asking for a "
+                       "number or a list (how many, which, show, list): those need a data tool.",
                        {"page": {"type": "string", "enum": ["explore", "review", "workorders", "visits", "scorecard", "timeline", "requests", "settings", "audit", "trust", "hood", "jobs", "field"]}}),
     "next_job": _spec("next_job", "Field officer: the next job to visit, with a navigation link."),
     "open_job": _spec("open_job", "Field officer: OPEN a job's visit steps on screen — only when the user explicitly asks to open or start "
@@ -1317,6 +1487,21 @@ SPECS = {
                              {"which": {"type": "string", "enum": ["overdue", "them"]}}),
     "mark_read": _spec("mark_read", "ACTION: mark all the user's notifications read. Confirm first."),
 }
+
+
+def refusal(role, name, lang):
+    """D91: a clear, role-correct "no" for a tool the role doesn't have, with what it can do instead"""
+    if role == "field":
+        jobs = [T(lang, "Next job", "அடுத்த வேலை")]
+        if name == "zone_stats":
+            return T(lang, "The zone scorecard is for the zonal and Head offices. I can help with your jobs.",
+                     "மண்டல மதிப்பெண் அலுவலகங்களுக்கு மட்டும். உங்கள் வேலைகளில் உதவுவேன்."), jobs
+        if name in READ:
+            return T(lang, "That’s for the offices. I can help with your jobs and visits.",
+                     "அது அலுவலகங்களுக்கு. உங்கள் வேலைகள், பார்வைகளில் உதவுவேன்."), jobs
+        return T(lang, "Your zonal office does that. I can help with your jobs and visits.",
+                 "அதை உங்கள் மண்டல அலுவலகம் செய்யும். உங்கள் வேலைகளில் உதவுவேன்."), jobs
+    return T(lang, "That isn’t something your role can do here.", "உங்கள் பொறுப்புக்கு இது இல்லை."), []
 
 
 def specs_for(role):
