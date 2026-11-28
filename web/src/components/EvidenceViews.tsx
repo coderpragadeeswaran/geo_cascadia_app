@@ -305,8 +305,8 @@ export function PhotoDate({ date }: { date?: string | null }) {
   if (!t) return null
   const old = (monthsAgo(date) ?? 0) > OLD_PHOTO_MONTHS
   return (
-    <span className="tag mr-1 max-w-full whitespace-normal" title={old ? ft('Taken more than 3 years ago: the street may have changed since') : ft('When Google took this photo')}
-      style={old ? { color: 'var(--ns-sodium)', boxShadow: 'inset 0 0 0 1px var(--ns-sodium)' } : undefined}>
+    <span className="tag mr-1 max-w-full" title={old ? ft('Taken more than 3 years ago: the street may have changed since') : ft('When Google took this photo')}
+      style={{ whiteSpace: 'normal', ...(old ? { color: 'var(--ns-sodium)', boxShadow: 'inset 0 0 0 1px var(--ns-sodium)' } : {}) }}>
       {ft(old ? 'Photo from {t} · over 3 years old' : 'Photo from {t}', { t: fieldTamil() ? fMonth(date) ?? t : t })}
     </span>
   )
