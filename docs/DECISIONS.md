@@ -3424,3 +3424,8 @@ Details, numbers, limits and files: explainer 08, D94 entry.
   panel's language (the same switch is in the help); in Tamil each example shows its meaning beside the English question.
 - **Fits 1366 × 768:** the account name shown in full (up to 220 px); with a side panel open the bar is tighter (gaps,
   area name ≤ 160 px, search box ≥ 130 px, the analysis light without its words) so nothing slides under the panel.
+
+### D97. The Map search box's help is English only (28 Nov 2026)
+- The owner's request: the "?" help of "Ask about this area" has no EN / தமிழ் switch and no Tamil meanings beside the
+  example questions; it is always English. The search rules are unchanged; Tamil elsewhere (field app, sign-in, Ask,
+  owner page) is unchanged.

@@ -3119,3 +3119,9 @@ side panel open (+ the ward chip): 12 controls, the last ends at 938 px, the pan
 tall, Tamil 556 px, no scroll; "See all rules" open ends at 750 px of 768 (the rules scroll inside); the five examples
 (Ward 29: 1 · 11 · 10 streets · 3 · 54 results) ran; "Dark stretches" put 11 possible dark stretches on the map; Ctrl K
 opens the palette. **Limits.** With a side panel open the area name and the search box are shortened (full name on hover).
+
+## D97 — 28 Nov 2026 · The search box's help in English only (branch gislink)
+
+**What.** `QueryHelp.tsx`: the language switch, the Tamil strings and the Tamil meanings of the examples removed (D96's
+English text kept). **Numbers.** `topbar_d96.ts` (now English only) at 1366 × 768: the help 416 px tall, no scroll, 5
+examples, no Tamil character in it; "Dark stretches" ran (11). **Limits.** None; the rule-based search is unchanged.

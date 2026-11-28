@@ -2,7 +2,7 @@
  *    npx tsx scripts/topbar_d96.ts [outDir]
  *  For coimbatore.commissioner, north.zonal and platform.admin: every control of the top bar inside the window, none
  *  overlapping another, the account name shown in full; no "All wards" / "Ctrl K"; Ctrl K still opens the palette; the
- *  short help fits without scrolling (English and Tamil), an example runs its question, "See all rules" opens the rules;
+ *  short help fits without scrolling (English only since D97), an example runs its question, "See all rules" opens the rules;
  *  the ward chip appears only while a ward is chosen in the side panel. Passwords from data/org/demo_users.local.json,
  *  never printed; the welcome is answered "done" in the browser only. */
 import { chromium, type Browser, type Page } from 'playwright'
@@ -64,18 +64,17 @@ async function help(page: Page, who: string) {
   await page.locator('[data-query-help-button]').first().click()
   await page.locator('[data-query-help]').waitFor()
   await page.waitForTimeout(400)
-  for (const lang of ['en', 'ta'] as const) {
-    await page.locator(`[data-query-help-lang=${lang}]`).click(); await page.waitForTimeout(300)
+  for (const lang of ['en'] as const) {           // D97: English only
     const m = await page.locator('[data-query-help]').evaluate((e) => { const b = e.getBoundingClientRect(); return { top: Math.round(b.top), bottom: Math.round(b.bottom), h: Math.round(b.height), scroll: e.scrollHeight > e.clientHeight + 1 } })
-    say(`  help (${lang}): ${JSON.stringify(m)} fits 768 = ${m.bottom <= 768 && !m.scroll}; examples ${await page.locator('[data-query-example]').count()}; rules shown ${await page.locator('[data-query-help-rules]').count()}`)
+    say(`  help (${lang}): ${JSON.stringify(m)} fits 768 = ${m.bottom <= 768 && !m.scroll}; examples ${await page.locator('[data-query-example]').count()}; rules shown ${await page.locator('[data-query-help-rules]').count()}; Tamil in it: ${/[஀-௿]/.test(await page.locator('[data-query-help]').innerText())}`)
     await page.screenshot({ path: join(OUT, `${who}-help-${lang}.png`) })
   }
   await page.locator('[data-query-help-all]').click(); await page.waitForTimeout(300)
   const m = await page.locator('[data-query-help]').evaluate((e) => Math.round(e.getBoundingClientRect().bottom))
   const inner = await page.locator('[data-query-help-rules]').evaluate((e) => ({ scrolls: e.scrollHeight > e.clientHeight + 1 }))
-  say(`  "See all rules" (Tamil): rules open, panel bottom ${m} (window 768), the rules part scrolls itself: ${inner.scrolls}`)
-  await page.screenshot({ path: join(OUT, `${who}-help-all-ta.png`) })
-  await page.locator('[data-query-help-lang=en]').click(); await page.waitForTimeout(200)
+  say(`  "See all rules": rules open, panel bottom ${m} (window 768), the rules part scrolls itself: ${inner.scrolls}`)
+  await page.screenshot({ path: join(OUT, `${who}-help-all.png`) })
+  await page.locator('[data-query-help-all]').click(); await page.waitForTimeout(200)
   await page.locator('[data-query-example]').nth(1).click()
   await page.waitForTimeout(3500)
   say(`  example "Dark stretches" ran: the box says "${await page.locator('input[aria-label="Ask a question about this area"]').inputValue()}"; panel: ${(await page.locator('[data-panel], aside').first().innerText().catch(() => '')).replace(/\s+/g, ' ').slice(0, 90)}`)

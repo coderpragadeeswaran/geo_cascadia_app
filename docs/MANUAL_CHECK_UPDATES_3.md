@@ -1000,7 +1000,7 @@ Laptop 1366 × 768, browser zoom 100 %.
 | AG2 | Press Ctrl K | The command palette opens | |
 | AG3 | Click the "?" in the search box | "How this box works": 3 lines, 5 examples, "See all rules"; fits on the screen without scrolling | |
 | AG4 | Click "Dark stretches" | The box says "Dark stretches"; 11 possible dark stretches on the map and in the panel | |
-| AG5 | "?" → தமிழ் | The same in Tamil (each example in English with its Tamil meaning); still fits; "எல்லா விதிகளையும் பார்" opens the rules, which scroll inside | |
+| AG5 | "?" → See all rules | Always English (no EN / தமிழ் switch, no Tamil meanings — D97); the rules open and scroll inside; the panel stays on the screen | |
 | AG6 | What stands out → By zone and ward → Ward 29 | A "Ward 29 ×" chip in the top bar; the map and numbers show Ward 29 only; × shows all wards again; with the panel open nothing hides under it | |
 | AG7 | `north.zonal` and `platform.admin` | The whole bar fits; the names in full ("North Zone AC", "Platform admin"); no AI dot for the zonal office | |
 
