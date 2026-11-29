@@ -64,6 +64,7 @@ import { getLang, putLang } from '@/api/setup'
 import { useBack } from '@/lib/back'
 import { useLang } from '@/lib/i18n'
 import { PlaceName, useTamilName } from '@/lib/placeNames'
+import { PoleCaptureTile } from '@/polecapture/PoleCapture'
 
 const ANSWER: Record<string, string> = { approved: 'Yes', rejected: 'No', appealed: 'Not sure' }
 type Gps = { lat: number; lon: number; accuracy: number | null }
@@ -241,6 +242,7 @@ function HomeList({ onWo, onItem, queue, onDrop }: { onWo: (id: number) => void;
         </>
       )}
       <PracticeHere onMade={onWo} />
+      <PoleCaptureTile />
       <h2 className="t-micro mt-8">{ft('Questions from your zonal office')}</h2>
       <p className="t-small ink2 mt-1">{isPending ? ft('Loading…') : waitingQ ? ftn(waitingQ, '{n} question waiting for your answer', '{n} questions waiting for your answer') : ft('No questions waiting')}</p>
       {isError && <p className="t-small mt-2">{ft('Couldn’t load them.')} <button className="link" onClick={() => refetch()}>{ft('Try again')}</button></p>}

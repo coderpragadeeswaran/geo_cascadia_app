@@ -797,6 +797,8 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
     app.include_router(practice_router)                               # D94: the Practice visit
     from .tamilnames import router as tamil_router
     app.include_router(tamil_router)                                  # D98: Tamil street / place names (field app)
+    from .polecapture import router as pole_capture_router
+    app.include_router(pole_capture_router)                           # Pole capture (its own module, /pole-capture)
 
     @app.on_event("startup")
     def _deadlines():
