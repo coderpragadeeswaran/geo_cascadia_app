@@ -41,6 +41,7 @@ ACTIONS = {
     ("POST", "/requests/{rid}/done"): ("request.done", "analysis_request", "rid"),
     ("POST", "/org/zones"): ("settings.zone_add", "zone", None),
     ("PATCH", "/org/zones/{zone_id}"): ("settings.zone_rename", "zone", "zone_id"),
+    ("DELETE", "/org/zones/{zone_id}"): ("settings.zone_delete", "zone", "zone_id"),
     ("POST", "/workorders/{wid}/ward"): ("workorder.ward", "work_order", "wid"),
     ("POST", "/workorders/ward-bulk"): ("workorder.ward", "work_order", None),    # D75: one row per order (audit.also)
     ("POST", "/demo/photo"): ("demo.photo", None, None),
@@ -149,7 +150,8 @@ VERB = {
     "platform.list": "listed the corporations", "platform.add_city": "added the city",
     "auth.demo": "started a demo session (read only)", "request.create": "requested an analysis of",
     "request.done": "marked done the analysis request for", "settings.zone_add": "added a zone",
-    "settings.zone_rename": "renamed a zone", "workorder.ward": "confirmed the ward of",
+    "settings.zone_rename": "renamed a zone", "settings.zone_delete": "deleted a zone",
+    "workorder.ward": "confirmed the ward of",
     "demo.photo_cap": "reached the demo photo limit", "demo.photo": "asked for a demo photo",
     "gis.read": "read the GIS link", "gis.download": "downloaded the GeoPackage of",
     "gis.key_create": "created a GIS access key", "gis.key_revoke": "revoked a GIS access key",
@@ -205,7 +207,8 @@ ACTION_LABEL = {
     "platform.list": "Platform: list corporations", "platform.add_city": "Platform: add a city",
     "auth.demo": "Demo session", "request.create": "Analysis request", "request.decide": "Analysis request: decision",
     "request.done": "Analysis request: done", "settings.zone_add": "Settings: zone added",
-    "settings.zone_rename": "Settings: zone renamed", "workorder.ward": "Work order: ward confirmed",
+    "settings.zone_rename": "Settings: zone renamed", "settings.zone_delete": "Settings: zone deleted",
+    "workorder.ward": "Work order: ward confirmed",
     "demo.photo_cap": "Demo: photo limit reached", "demo.photo": "Demo: photo",
     "gis.read": "GIS link: read", "gis.download": "GIS link: GeoPackage", "gis.key_create": "GIS key: created",
     "gis.key_revoke": "GIS key: revoked",
@@ -788,9 +791,10 @@ def sentence(r):
                 if d.get("cap") == "session" else
                 "reached the demo photo limit for the day (all demo sessions); further photos show “Demo photo limit reached”")
         target = ""
-    elif a in ("settings.zone_add", "settings.zone_rename") and d.get("zone_name"):
+    elif a in ("settings.zone_add", "settings.zone_rename", "settings.zone_delete") and d.get("zone_name"):
         verb = (f"renamed a zone to {d['zone_name']}" + (f" (was {d['from_name']})" if d.get("from_name") else "")
-                if a == "settings.zone_rename" else f"added the zone {d['zone_name']}")
+                if a == "settings.zone_rename" else f"deleted the zone {d['zone_name']}"
+                if a == "settings.zone_delete" else f"added the zone {d['zone_name']}")
         target = ""
     elif a == "settings.user_change":
         verb = f"changed the user ({', '.join(d.get('changed') or []) or 'no change'})"

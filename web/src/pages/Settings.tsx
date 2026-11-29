@@ -7,7 +7,7 @@
  *  D74: Head office adds and renames zones and assigns areas to them; areas still in "Unassigned" are counted on a badge;
  *  "Reset password" sets a temporary password the person must replace at the next sign-in; plain words only. */
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { Check, KeyRound, Loader2, MapPinned, Pencil, Plus, UserPlus, X } from 'lucide-react'
+import { Check, KeyRound, Loader2, MapPinned, Pencil, Plus, Trash2, UserPlus, X } from 'lucide-react'
 import { useState } from 'react'
 import { useMe, type Role } from '@/api/auth'
 import { api, ApiError } from '@/api/client'
@@ -26,7 +26,7 @@ import { PASSWORD_RULE, passwordProblem } from '@/lib/password'
 import { cn } from '@/lib/utils'
 import { PasswordInput } from '@/components/ui/password-input'
 
-interface Zone { id: string; name: string; corporation_id: string }
+interface Zone { id: string; name: string; corporation_id: string; staff?: number; orders?: number }
 interface OrgData { corporation: { id: string; name: string } | null; zones: Zone[]
   areas: { slug: string; name: string; zone_id: string | null; listed: boolean; rule: string | null; share: number | null }[] }
 interface UserRow { id: number; username: string; name: string; title: string | null; role: Role; role_label: string; zone_id: string | null; zone_name: string | null
@@ -120,8 +120,10 @@ export default function Settings() {
           <Card id="zone-list" title="Zones" className="mb-8"
             lead="Add a zone, or rename one. Then choose each area’s zone below. “Unassigned” holds areas that have no zone yet; only Head office sees them.">
             {org.isPending ? <p className="t-small ink3">Loading…</p> : org.isError ? <p className="t-small ink2">Couldn’t load the zones. Try again in a moment.</p> : (
-              <Zones zones={zones} areas={org.data.areas} onRename={(id, name) => zoneMsg(() => api(`/org/zones/${id}`, json('PATCH', { name })), (n) => `Renamed: ${n} zone.`)}
-                onAdd={(name) => zoneMsg(() => api('/org/zones', json('POST', { name })), (n) => `Added ${n} zone. Choose its areas below.`)} />
+              <Zones zones={zones} areas={org.data.areas} corporation={org.data.corporation?.name ?? 'your corporation'}
+                onRename={(id, name) => zoneMsg(() => api(`/org/zones/${id}`, json('PATCH', { name })), (n) => `Renamed: ${n} zone.`)}
+                onAdd={(name) => zoneMsg(() => api('/org/zones', json('POST', { name })), (n) => `Added ${n} zone. Choose its areas below.`)}
+                onDelete={(id) => zoneMsg(() => api(`/org/zones/${id}`, { method: 'DELETE' }), (n) => `Deleted ${n} zone.`)} />
             )}
           </Card>
         )}
@@ -278,22 +280,40 @@ function WardPicker({ user, wards, busy, onSave }: { user: UserRow; wards: WardR
   )
 }
 
-/** D74: the corporation's zones: rename in place, add a new one; how many areas each holds */
-function Zones({ zones, areas, onRename, onAdd }: { zones: Zone[]; areas: OrgData['areas']; onRename: (id: string, name: string) => Promise<boolean>; onAdd: (name: string) => Promise<boolean> }) {
+/** a zone name compared ignoring case and the word "zone" (the same rule as the API) */
+const zoneKey = (s: string) => s.toLowerCase().replace(/\bzone\b/g, ' ').split(/\s+/).filter(Boolean).join(' ')
+const cleanZone = (s: string) => { const n = s.split(/\s+/).filter(Boolean).join(' '); return / zone$/i.test(n) ? n.slice(0, -5).trim() : n }
+
+/** D74: the corporation's zones: rename in place, add a new one (after a confirm step), delete an empty one; how many
+ *  areas each holds */
+function Zones({ zones, areas, corporation, onRename, onAdd, onDelete }: { zones: Zone[]; areas: OrgData['areas']; corporation: string
+  onRename: (id: string, name: string) => Promise<boolean>; onAdd: (name: string) => Promise<boolean>; onDelete: (id: string) => Promise<boolean> }) {
   const [edit, setEdit] = useState<string | null>(null)
   const [name, setName] = useState('')
   const [add, setAdd] = useState('')
+  const [ask, setAsk] = useState<string | null>(null)
+  const [bad, setBad] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const ordered = [...zones.filter((z) => z.name !== 'Unassigned'), ...zones.filter((z) => z.name === 'Unassigned')]
   const save = async (f: () => Promise<boolean>, after: () => void) => { setBusy(true); try { if (await f()) after() } finally { setBusy(false) } }
+  const check = () => {
+    const n = cleanZone(add)
+    if (!zoneKey(n)) return 'Type a name for the zone.'
+    if ((n.match(/\p{L}/gu) ?? []).length < 3) return 'A zone name needs at least 3 letters.'
+    if (n.toLowerCase() === 'unassigned') return '“Unassigned” is kept for areas with no zone yet. Choose another name.'
+    const same = zones.find((z) => zoneKey(z.name) === zoneKey(n))
+    return same ? `There is already a zone called ${same.name}.` : null
+  }
   return (
     <div>
       <ul className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3" aria-label="Zones">
         {ordered.map((z) => {
           const n = areas.filter((a) => a.zone_id === z.id).length
           const fixed = z.name === 'Unassigned'
+          const empty = !n && !z.staff && !z.orders
           return (
-            <li key={z.id} className="flex min-h-[52px] items-center gap-2 rounded-[var(--ns-r-control)] px-3 py-2" style={RING}>
+            <li key={z.id} className="flex min-h-[52px] items-center gap-2 rounded-[var(--ns-r-control)] px-3 py-2" style={RING}
+              title={!fixed && !empty && edit !== z.id ? 'Move its areas, staff and orders first' : undefined}>
               {edit === z.id ? (
                 <form className="flex min-w-0 flex-1 items-center gap-2" onSubmit={(e) => { e.preventDefault(); save(() => onRename(z.id, name), () => setEdit(null)) }}>
                   <input autoFocus value={name} onChange={(e) => setName(e.target.value)} maxLength={40} aria-label={`New name for ${z.name} zone`} className={cn(FIELD, 'h-9')} style={RING} />
@@ -308,17 +328,51 @@ function Zones({ zones, areas, onRename, onAdd }: { zones: Zone[]; areas: OrgDat
                   </span>
                   {fixed ? <span className="t-small ink3">kept</span>
                     : <button className="btn btn-icon h-9" aria-label={`Rename ${z.name} zone`} onClick={() => { setEdit(z.id); setName(z.name) }}><Pencil /></button>}
+                  {!fixed && empty && <DeleteZone zone={z} busy={busy} onDelete={() => save(() => onDelete(z.id), () => undefined)} />}
                 </>
               )}
             </li>
           )
         })}
       </ul>
-      <form className="mt-4 flex max-w-[520px] items-end gap-2" onSubmit={(e) => { e.preventDefault(); save(() => onAdd(add), () => setAdd('')) }} aria-label="Add a zone">
-        <Field label="Add a zone" className="flex-1"><input value={add} onChange={(e) => setAdd(e.target.value)} maxLength={40} placeholder="e.g. North-East" className={FIELD} style={RING} /></Field>
-        <button type="submit" className="btn btn-sodium h-10 px-4" disabled={busy || !add.trim()}>{busy ? <Loader2 className="animate-spin" /> : <Plus />} Add zone</button>
+      <form className="mt-4 flex max-w-[520px] items-end gap-2" aria-label="Add a zone"
+        onSubmit={(e) => { e.preventDefault(); const why = check(); setBad(why); setAsk(why ? null : cleanZone(add)) }}>
+        <Field label="Add a zone" className="flex-1"><input value={add} onChange={(e) => { setAdd(e.target.value); setBad(null); setAsk(null) }} maxLength={40}
+          placeholder="e.g. North-East" className={FIELD} aria-invalid={!!bad} style={bad ? { boxShadow: 'inset 0 0 0 1.5px var(--ns-no-record)' } : RING} /></Field>
+        <button type="submit" className="btn btn-sodium h-10 px-4" disabled={busy || !!ask}>{busy ? <Loader2 className="animate-spin" /> : <Plus />} Add zone</button>
       </form>
+      {bad && <p role="alert" className="t-small mt-1.5" style={{ color: 'var(--ns-no-record)' }}>{bad}</p>}
+      {ask && (
+        <div role="alertdialog" aria-label="Confirm the new zone" className="mt-3 max-w-[520px] rounded-[var(--ns-r-control)] px-3.5 py-3" style={RING}>
+          <p className="t-small ink2">Add ‘{ask}’ as a new zone of {corporation}? Zones are official divisions; areas and staff can then be moved into it.</p>
+          <div className="mt-3 flex justify-end gap-2">
+            <button type="button" className="btn btn-line h-9" onClick={() => setAsk(null)}>Cancel</button>
+            <button type="button" autoFocus className="btn btn-sodium h-9" disabled={busy}
+              onClick={() => save(() => onAdd(ask), () => { setAdd(''); setAsk(null) })}>{busy ? <Loader2 className="size-4 animate-spin" /> : <Plus className="size-4" />} Add</button>
+          </div>
+        </div>
+      )}
     </div>
+  )
+}
+
+/** a zone with no areas, staff or work orders: delete it after a confirm step */
+function DeleteZone({ zone, busy, onDelete }: { zone: Zone; busy: boolean; onDelete: () => void }) {
+  const [open, setOpen] = useState(false)
+  return (
+    <Popover open={open} onOpenChange={setOpen}>
+      <PopoverTrigger asChild>
+        <button className="btn btn-icon h-9" aria-label={`Delete ${zone.name} zone`} disabled={busy}><Trash2 /></button>
+      </PopoverTrigger>
+      <PopoverContent align="end" className="w-[320px]" aria-label={`Delete ${zone.name} zone`}>
+        <div className="t-micro mb-1">Delete zone · {zone.name}</div>
+        <p className="t-small ink2">Delete {zone.name} zone? It has no areas, staff or work orders. This can’t be undone.</p>
+        <div className="mt-3 flex justify-end gap-2">
+          <button type="button" className="btn btn-line h-9" onClick={() => setOpen(false)}>Cancel</button>
+          <button type="button" className="btn btn-sodium h-9" onClick={() => { setOpen(false); onDelete() }}><Trash2 className="size-4" /> Delete</button>
+        </div>
+      </PopoverContent>
+    </Popover>
   )
 }
 

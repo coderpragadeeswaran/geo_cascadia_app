@@ -677,6 +677,7 @@ POLICY = {
     # D74: zones (Settings, Head office): add a zone, rename one
     ("POST", "/org/zones"): Rule(HO, why="Only Head office adds or renames zones."),
     ("PATCH", "/org/zones/{zone_id}"): Rule(HO, why="Only Head office adds or renames zones."),
+    ("DELETE", "/org/zones/{zone_id}"): Rule(HO, why="Only Head office deletes zones."),
     # D74: the border rule: a person confirms a work order's ward
     ("POST", "/workorders/{wid}/ward"): WO_EDIT,
     ("POST", "/workorders/ward-bulk"): WO_EDIT,          # D75: "Confirm ward (N)": the same ward for several

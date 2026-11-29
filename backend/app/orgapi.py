@@ -197,6 +197,8 @@ def org(request: Request):
     res, _ = request.app.state.data.read(lambda s: [(x, s.bundle(x)) for x in s.slugs()])
     with pool.connection() as c:                       # geo-admin: how each area's zone was decided
         rules = {r[0]: {"rule": r[1], "share": r[2]} for r in c.execute("select area_slug, rule, share from area_zones")}
+        uses = {z["id"]: _zone_uses(c, z["id"]) for z in zones}        # what keeps a zone from being deleted
+    zones = [{**z, "staff": uses[z["id"]]["staff"], "orders": uses[z["id"]]["orders"]} for z in zones]
     areas = []
     for slug, b in res:
         if b is None:
@@ -271,10 +273,15 @@ def add_zone(body: ZoneIn, request: Request):
     o = request.app.state.org
     o.load(pool)
     name = _zone_name(body.name)
+    if not _zone_key(name):
+        raise HTTPException(422, "Type a name for the zone.")
+    if sum(ch.isalpha() for ch in name) < 3:
+        raise HTTPException(422, "A zone name needs at least 3 letters.")
     mine = [z for z in o.zones.values() if z["corporation_id"] == p.corporation_id]
-    if any(z["name"].lower() == name.lower() for z in mine):
-        raise HTTPException(409, f"There is already a zone called {name}.")
-    base = re.sub(r"[^a-z0-9]+", "_", name.lower()).strip("_") or "zone"
+    same = next((z for z in mine if _zone_key(z["name"]) == _zone_key(name)), None)
+    if same:
+        raise HTTPException(409, f"There is already a zone called {same['name']}.")
+    base =re.sub(r"[^a-z0-9]+", "_", name.lower()).strip("_") or "zone"
     zid, k = f"{p.corporation_id}_{base}", 2
     while zid in o.zones:
         zid, k = f"{p.corporation_id}_{base}_{k}", k + 1
@@ -307,6 +314,43 @@ def rename_zone(zone_id: str, body: ZoneIn, request: Request):
     o.load(pool)
     audit.note(request, zone_name=name, from_name=z["name"])
     return {"offline": False, "id": zone_id, "name": name}
+
+
+def _zone_key(name):
+    """a zone name compared ignoring case and the word "zone" ("North Zone" = "north")"""
+    return " ".join(re.sub(r"\bzone\b", " ", (name or "").lower()).split())
+
+
+def _zone_uses(c, zone_id):
+    """what still points at a zone: its areas, staff and work orders (analysis requests and owner checks count as orders)"""
+    one = lambda sql: c.execute(sql, (zone_id,)).fetchone()[0]
+    return {"areas": one("select count(*) from area_zones where zone_id = %s"),
+            "staff": one("select count(*) from users where zone_id = %s"),
+            "orders": one("select count(*) from work_orders where zone_id = %s")
+                      + one("select count(*) from analysis_requests where zone_id = %s")
+                      + one("select count(*) from owner_checks where zone_id = %s")}
+
+
+@router.delete("/org/zones/{zone_id}", tags=["org"])
+def delete_zone(zone_id: str, request: Request):
+    """Head office deletes a zone of its corporation that has no areas, no staff and no work orders ("Unassigned" never)"""
+    p = auth.need_principal(request)
+    pool = _pool(request)
+    o = request.app.state.org
+    o.load(pool)
+    z = o.zones.get(zone_id)
+    if not z or z["corporation_id"] != p.corporation_id:
+        raise HTTPException(404, "That zone is not in your corporation.")
+    if z["name"] == "Unassigned":
+        raise HTTPException(422, "“Unassigned” is kept for areas with no zone yet; it can't be deleted.")
+    with pool.connection() as c:
+        u = _zone_uses(c, zone_id)
+        if u["areas"] or u["staff"] or u["orders"]:
+            raise HTTPException(409, f"{z['name']} zone still has areas, staff or orders. Move its areas, staff and orders first.")
+        c.execute("delete from zones where id = %s", (zone_id,))
+    o.load(pool)
+    audit.note(request, zone_name=z["name"])
+    return {"offline": False, "id": zone_id, "name": z["name"], "deleted": True}
 
 
 class AreaZoneIn(BaseModel):
