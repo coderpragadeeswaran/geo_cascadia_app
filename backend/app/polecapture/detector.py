@@ -47,19 +47,19 @@ def model():
     return _model
 
 
-def detect(img):
+def detect(img, floor=None):
     """PIL image -> (boxes, seconds). Boxes: pole and lamp_head only, in the photo's own pixels, each class numbered left
-    to right (Pole 1, Pole 2 ...)."""
+    to right (Pole 1, Pole 2 ...). `floor`: a lower confidence for every class (the calibration's extra hard negatives)."""
     m = model()
     with _run_lock:
         t = time.perf_counter()
-        res = m.predict(img, conf=BASE_CONF, imgsz=IMGSZ, iou=NMS_IOU, agnostic_nms=True, device="cpu", verbose=False)[0]
+        res = m.predict(img, conf=min(BASE_CONF, floor or BASE_CONF), imgsz=IMGSZ, iou=NMS_IOU, agnostic_nms=True, device="cpu", verbose=False)[0]
         secs = time.perf_counter() - t
     out = []
     for b in res.boxes:
         cls = CLASSES.get(int(b.cls))
         conf = float(b.conf)
-        if cls not in KEEP or conf < CONF_TH[cls]:
+        if cls not in KEEP or conf < (floor if floor is not None else CONF_TH[cls]):
             continue
         x1, y1, x2, y2 = [round(float(v), 1) for v in b.xyxy[0]]
         out.append({"cls": cls, "conf": round(conf, 3), "x1": x1, "y1": y1, "x2": x2, "y2": y2})
