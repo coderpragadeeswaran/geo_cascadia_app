@@ -10,7 +10,29 @@ export interface Reading {
   lat: number | null; lon: number | null; accuracy_m: number | null
   heading_deg: number | null; heading_source: string | null; pitch_deg: number | null
   alpha: number | null; beta: number | null; gamma: number | null
+  /** how the phone was held, and how far (clockwise) the camera frame must turn to stand upright */
+  orientation: 'upright' | 'sideways' | 'upside_down' | 'unknown'; rotation_deg: 0 | 90 | 180 | 270; screen_angle: number
   captured_at: string
+}
+
+/** the turn (clockwise, degrees) that makes the camera frame upright: where "up" (gravity) points in the phone's screen
+ *  plane, from beta / gamma (W3C: up in device axes = (-sin γ·cos β, sin β, cos γ·cos β)), minus the screen's own
+ *  rotation (a screen that rotated with the phone already gives upright frames). Flat phone / no sensor: no turn. */
+export function uprightTurn(beta: number | null, gamma: number | null, screenAngle: number) {
+  if (beta == null || gamma == null) return { orientation: 'unknown' as const, rotation_deg: 0 as const }
+  const ux = -Math.sin(gamma * rad) * Math.cos(beta * rad), uy = Math.sin(beta * rad)
+  if (Math.hypot(ux, uy) < 0.5) return { orientation: 'unknown' as const, rotation_deg: 0 as const }
+  const up = ((Math.round((Math.atan2(ux, uy) / rad) / 90) * 90) + 360) % 360          // 0 top, 90 right edge, 180, 270 left edge
+  const rel = (up - screenAngle + 720) % 360                                               // "up" in the camera frame
+  // up at the frame's right edge -> turn the frame 90° anticlockwise (= 270° clockwise), and so on
+  const rotation_deg = ((360 - rel) % 360) as 0 | 90 | 180 | 270
+  const orientation = up === 0 ? 'upright' as const : up === 180 ? 'upside_down' as const : 'sideways' as const
+  return { orientation, rotation_deg }
+}
+const screenAngle = () => {
+  const a = (screen as Screen & { orientation?: { angle?: number } }).orientation?.angle
+  const w = (window as unknown as { orientation?: number }).orientation
+  return (((typeof a === 'number' ? a : typeof w === 'number' ? w : 0) % 360) + 360) % 360
 }
 
 const rad = Math.PI / 180
@@ -72,7 +94,10 @@ export function useCaptureSensors(active: boolean) {
     else if (r?.webkit != null) { heading = r.webkit; source = 'webkitCompassHeading' }
     if (pitch == null && r) pitch = cameraPitch(r.beta, r.gamma)
     const raw = a ?? (r ? { alpha: null, beta: r.beta, gamma: r.gamma } : null)
+    const sa = screenAngle()
+    const turn = uprightTurn(r?.beta ?? a?.beta ?? null, r?.gamma ?? a?.gamma ?? null, sa)
     return {
+      ...turn, screen_angle: sa,
       lat: g?.lat ?? null, lon: g?.lon ?? null, accuracy_m: g?.accuracy_m != null ? round(g.accuracy_m) : null,
       heading_deg: heading != null ? round(heading) : null, heading_source: source, pitch_deg: pitch != null ? round(pitch) : null,
       alpha: raw?.alpha != null ? round(raw.alpha, 2) : null, beta: raw ? round(raw.beta, 2) : null, gamma: raw ? round(raw.gamma, 2) : null,
