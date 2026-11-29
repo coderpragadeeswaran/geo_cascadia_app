@@ -148,5 +148,40 @@ def main():
     print("similarity score 0..100 anchors:", match.SCORE_0, match.SCORE_100)
 
 
+def geo():
+    """--geo [--wrong 4:1,5:1]: SIFT + RANSAC inliers between every two saved pole boxes (surroundings crops). Labels: the
+    saved decisions (same pole id = same pole; different ids = different; two boxes of one photo = different), except the
+    links named in --wrong (capture:box), which are counted as a pole of their own."""
+    from app.db import connect
+    from . import geometry
+    wrong = set()
+    if "--wrong" in sys.argv:
+        wrong = {tuple(int(v) for v in x.split(":")) for x in sys.argv[sys.argv.index("--wrong") + 1].split(",")}
+    ph = geometry.Photos()
+    with connect() as c:
+        rows = c.execute("""select d.capture_id, d.n, d.pole_id, d.x1, d.y1, d.x2, d.y2, c.photo_path, d.crop_emb::text, d.ctx_emb::text
+                            from pole_detections d join pole_captures c on c.id = d.capture_id
+                            where d.cls = 'pole' and d.pole_id is not null order by d.capture_id, d.n""").fetchall()
+    objs = []
+    for cid, n, pid, x1, y1, x2, y2, path, ce, xe in rows:
+        box = {"x1": x1, "y1": y1, "x2": x2, "y2": y2}
+        label = f"{pid}@c{cid}" if (cid, n) in wrong else pid
+        objs.append({"name": f"c{cid}/{n} {pid}" + (" (link counted wrong)" if (cid, n) in wrong else ""), "cid": cid, "label": label,
+                     "kp": ph.kp(path, box), "crop": features.parse_vec(ce), "ctx": features.parse_vec(xe)})
+    same, diff, hard = [], [], []
+    print("pairs (inliers, CLIP shown score):")
+    for i in range(len(objs)):
+        for j in range(i + 1, len(objs)):
+            a, b = objs[i], objs[j]
+            inl = max(geometry.inliers(a["kp"], b["kp"]), geometry.inliers(b["kp"], a["kp"]))
+            img = match.W_CROP * float(a["crop"] @ b["crop"]) + match.W_CTX * float(a["ctx"] @ b["ctx"])
+            kind = "SAME" if a["label"] == b["label"] else "diff, same photo" if a["cid"] == b["cid"] else "diff"
+            (same if kind == "SAME" else hard if kind.endswith("photo") else diff).append(inl)
+            print(f"  {a['name']:42} vs {b['name']:42} inliers {inl:4d} | score {match.similarity(img):3d} | {kind}")
+    rng = lambda v: f"{min(v)}..{max(v)} (n {len(v)})" if v else "none"        # noqa: E731
+    print(f"\ninliers: same pole {rng(same)} | different pole, same photo {rng(hard)} | different pole, other photos {rng(diff)}")
+    print(f"match.py: INL_SAME {match.INL_SAME}, INL_NEW {match.INL_NEW}, INL_NOT_FOUND {match.INL_NOT_FOUND}")
+
+
 if __name__ == "__main__":
-    main()
+    geo() if "--geo" in sys.argv else main()

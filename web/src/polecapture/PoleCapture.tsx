@@ -44,6 +44,7 @@ function Badge({ v }: { v: Verdict | 'new' }) {
 const REASON: Record<string, string> = {
   lamp_not_seen_now: 'lamp not seen now', lamp_seen_now: 'lamp seen now (not before)', pole_looks_different: 'pole looks different',
   pole_looks_slightly_different: 'pole looks slightly different', surroundings_changed: 'surroundings changed', pole_not_found_here: 'pole not found here',
+  different_place: 'a different place: pole not found here',
 }
 const reasons = (r: string[]) => r.map((x) => pt(REASON[x] ?? x)).join(', ')
 const label = (n: number) => pt('Pole {n}', { n })

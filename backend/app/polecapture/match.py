@@ -6,13 +6,15 @@ Per box (a detected pole of the new photo):
      of the new estimate (both uncertainties; no fixed radius), plus (b) the TOP_CONTEXT saved poles most like it by
      context, wherever they are (a big GPS error).
   3. Image score = W_CROP x pole-crop similarity + W_CTX x context similarity (cosine of CLIP vectors), the best over the
-     pole's LATEST saved photos; plus small terms for the lamp flag agreeing and the location agreeing (pair score).
-  4. The whole photo is assigned at once, one-to-one (Hungarian, scipy): two boxes never become the same pole. A
-     solution that swaps the left-to-right order of two poles seen together before (from about the same side) costs
-     ORDER_PENALTY; when that applies, every assignment of the top options is checked exactly.
-  5. Decision: STRONG (image >= IMG_STRONG, location agrees, the next option at least MARGIN lower) -> "Same as";
-     ASK (image >= IMG_ASK otherwise: location far / unknown, two close options, or a weaker image) -> the officer
-     chooses; NEW (image < IMG_ASK). Never a silent merge when unsure.
+     pole's LATEST saved photos; geometric check = SIFT + RANSAC inliers of the surroundings crops (geometry.py), the
+     most over those photos; plus small terms for the lamp flag and the location agreeing (pair score).
+  4. A candidate is only possible with inliers >= INL_NEW (the same place) and either a shown score >= ASK_SCORE or
+     inliers >= INL_SAME. The whole photo is assigned at once, one-to-one (Hungarian, scipy): two boxes never become the
+     same pole. A solution that swaps the left-to-right order of two poles seen together before (from about the same
+     side) costs ORDER_PENALTY; when that applies, every assignment of the top options is checked exactly.
+  5. Decision: SAME (shown score >= STRONG_SCORE AND inliers >= INL_SAME AND the next option at least MARGIN lower) ->
+     "Same as", unless the location disagrees (then ask: location can only turn Same into Ask); NEW (no possible
+     candidate: inliers < INL_NEW, whatever CLIP says) -> "New pole", no question; ASK everything in between.
 The thresholds come from the accuracy test (calibrate.py) on the phone photos saved so far: re-run it as photos grow."""
 import itertools
 import math
@@ -36,6 +38,16 @@ STRONG_SCORE = 70
 IMG_ASK = SCORE_0 + ASK_SCORE / 100 * (SCORE_100 - SCORE_0)        # = 0.8525 raw image score (was 0.80)
 IMG_STRONG = SCORE_0 + STRONG_SCORE / 100 * (SCORE_100 - SCORE_0)  # = 0.8799 raw image score (about 0.88, as before)
 MARGIN = 0.03                  # STRONG needs the next option at least this much lower (raw), else ASK
+# --- geometric verification (geometry.py: SIFT + ratio test + RANSAC homography inliers of the surroundings crops) ---
+# calibrate.py --geo, 29 Nov 2026, 6 saved photos (the officer's links; 2 links to another street counted wrong):
+#   same pole 68..231 | same place, a neighbouring pole 41..142 | different place (another street) 0..14
+# Inliers say "same PLACE", not "same pole": neighbours in one scene share their background, so CLIP, the one-to-one
+# assignment and the left-to-right order still tell neighbours apart.
+INL_NEW = 20                   # fewer inliers than this with a candidate: not that pole (another place), whatever CLIP says
+INL_SAME = 55                  # "Same as" (automatic) needs at least this many (above the neighbours' 47, below same 68)
+INL_NOT_FOUND = 20             # comparison / re-check: fewer than this -> "Pole not found here" (a different place)
+INL_W = 0.05                   # pair score: + INL_W x min(inliers, 100) / 100 (geometry helps the assignment choose)
+NEW_BASE = 0.5                 # the assignment's "new pole" value: below any possible candidate's pair score
 K_LOC = 2.0                    # location agrees: distance <= K_LOC x sqrt(u_new^2 + u_saved^2)
 LOC_BONUS = 0.03               # pair score: + LOC_BONUS x exp(-z^2/2) when the location agrees
 LOC_FAR_PENALTY = 0.05         # pair score: - when the location disagrees
@@ -77,7 +89,7 @@ def observations(c, pole_ids, before=None):
     if not pole_ids:
         return {}
     rows = c.execute("""select d.id, d.pole_id, d.capture_id, d.crop_emb::text, d.ctx_emb::text, d.lamp, (d.x1 + d.x2) / 2,
-                               c.heading_deg, c.saved_at, d.x1, d.y1, d.x2, d.y2
+                               c.heading_deg, c.saved_at, d.x1, d.y1, d.x2, d.y2, c.photo_path
                         from pole_detections d join pole_captures c on c.id = d.capture_id
                         where d.pole_id = any(%s) and d.crop_emb is not null and d.ctx_emb is not null
                           and (%s::bigint is null or d.capture_id < %s)
@@ -87,7 +99,8 @@ def observations(c, pole_ids, before=None):
         lst = out.setdefault(r[1], [])
         if len(lst) < LATEST:
             lst.append({"det": r[0], "capture": r[2], "crop": features.parse_vec(r[3]), "ctx": features.parse_vec(r[4]),
-                        "lamp": r[5], "x": r[6], "heading": r[7], "saved_at": r[8], "box": dict(zip(("x1", "y1", "x2", "y2"), r[9:13]))})
+                        "lamp": r[5], "x": r[6], "heading": r[7], "saved_at": r[8], "box": dict(zip(("x1", "y1", "x2", "y2"), r[9:13])),
+                        "photo": r[13]})
     return out
 
 
@@ -140,16 +153,27 @@ def co_order(c, pole_ids):
 
 
 # ------------------------------------------------------------------------------------------------ scoring
-def pair(f, pos, cand, obs):
-    """the new box vs one saved pole (its latest photos): image score, parts, location and lamp agreement, pair score"""
-    best = None
+def geo_inliers(kp_new, o, photos):
+    """SIFT + RANSAC inliers between the new box's surroundings and one saved photo of a pole (0 without its photo)"""
+    from . import geometry
+    if kp_new is None or photos is None or not o.get("photo"):
+        return 0
+    return geometry.inliers(kp_new, photos.kp(o["photo"], o["box"]))
+
+
+def pair(f, pos, cand, obs, kp_new=None, photos=None):
+    """the new box vs one saved pole (its latest photos): image score, inliers, parts, location and lamp agreement,
+    pair score"""
+    best, inl = None, 0
     for o in obs:
         crop, ctx = cos(f["crop"], o["crop"]), cos(f["ctx"], o["ctx"])
         img = W_CROP * crop + W_CTX * ctx
+        inl = max(inl, geo_inliers(kp_new, o, photos))
         if best is None or img > best["img"]:
             best = {"img": img, "crop": crop, "ctx": ctx, "lamp_ok": bool(o["lamp"]) == bool(f["lamp"]), "det": o["det"]}
     if best is None:
         return None
+    best["inliers"] = inl
     dist = z = None
     loc_ok = None
     if pos and pos.get("lat") is not None and cand.get("lat") is not None:
@@ -161,8 +185,15 @@ def pair(f, pos, cand, obs):
         total += LOC_BONUS * math.exp(-z * z / 2)
     elif loc_ok is False:
         total -= LOC_FAR_PENALTY
+    total += INL_W * min(inl, 100) / 100
     return {**best, "dist_m": None if dist is None else round(dist, 1), "z": None if z is None else round(z, 2),
             "loc_ok": loc_ok, "total": total, "similarity": similarity(best["img"])}
+
+
+def possible(s):
+    """a candidate the box may be: the same place (inliers >= INL_NEW) and either a shown score >= ASK_SCORE or a strong
+    geometric match (inliers >= INL_SAME)"""
+    return s["inliers"] >= INL_NEW and (s["similarity"] >= ASK_SCORE or s["inliers"] >= INL_SAME)
 
 
 def _order_cost(assign, xs, heading, order):
@@ -197,10 +228,10 @@ def assign_all(boxes, S, xs, heading, order):
         for j, p in enumerate(poles):
             if p in S.get(n, {}):
                 m[i, j] = -S[n][p]["total"]
-        m[i, len(poles) + i] = -IMG_ASK                         # "new pole": a match must beat the ASK line
+        m[i, len(poles) + i] = -NEW_BASE                        # "new pole": any possible candidate is preferred
     r, cidx = linear_sum_assignment(m)
     best = {ns[i]: (poles[j] if j < len(poles) else None) for i, j in zip(r, cidx)}
-    unary = lambda a: sum((-S[n][p]["total"]) if p else -IMG_ASK for n, p in a.items())   # noqa: E731
+    unary = lambda a: sum((-S[n][p]["total"]) if p else -NEW_BASE for n, p in a.items())   # noqa: E731
     if order and _order_cost(best, xs, heading, order) > 0 and len(ns) <= 7:
         opts = [[None] + sorted(S.get(n, {}), key=lambda p: -S[n][p]["total"])[:MAX_OPTIONS] for n in ns]
         top = None
@@ -217,9 +248,13 @@ def assign_all(boxes, S, xs, heading, order):
 
 
 # ------------------------------------------------------------------------------------------------ the photo
-def run(c, corp, boxes, feats, heading, qr_hits, target=None):
-    """decisions for every pole box: {n: {kind, pole_id, options[], reason}}; `target` = the pole being re-checked"""
+def run(c, corp, boxes, feats, heading, qr_hits, target=None, img=None):
+    """decisions for every pole box: {n: {kind, pole_id, options[], reason}}; `target` = the pole being re-checked;
+    `img` = the new (upright) photo, for the geometric check"""
+    from . import geometry
     poles = [b for b in boxes if b["cls"] == "pole"]
+    photos = geometry.Photos()
+    kps = {b["n"]: geometry.keypoints(img, b) for b in poles} if img is not None else {}
     xs = {b["n"]: (b["x1"] + b["x2"]) / 2 for b in poles}
     cands = {b["n"]: candidates(c, corp, feats[b["n"]], b.get("position")) for b in poles}
     if target:
@@ -233,10 +268,10 @@ def run(c, corp, boxes, feats, heading, qr_hits, target=None):
         allp[b["n"]] = {}
         for p, cand in cands[b["n"]].items():
             if p in obs and b["n"] not in qr_hits:
-                s = pair(feats[b["n"]], b.get("position"), cand, obs[p])
+                s = pair(feats[b["n"]], b.get("position"), cand, obs[p], kps.get(b["n"]), photos)
                 if s:
                     allp[b["n"]][p] = s
-        S[b["n"]] = {p: s for p, s in allp[b["n"]].items() if eligible(s["img"]) and p not in qr_hits.values()}
+        S[b["n"]] = {p: s for p, s in allp[b["n"]].items() if possible(s) and p not in qr_hits.values()}
     rest = [b for b in poles if b["n"] not in qr_hits]
     order = co_order(c, {p for v in S.values() for p in v})
     a = assign_all(rest, S, xs, heading, order) if rest else {}
@@ -245,36 +280,42 @@ def run(c, corp, boxes, feats, heading, qr_hits, target=None):
         n = b["n"]
         opts = sorted(allp[n].values(), key=lambda s: -s["total"])
         named = sorted(allp[n].items(), key=lambda kv: -kv[1]["total"])
-        options = [{"pole_id": p, **{k: s[k] for k in ("img", "crop", "ctx", "similarity", "dist_m", "z", "loc_ok", "lamp_ok", "det")}}
-                   for p, s in named if eligible(s["img"])][:3]          # only candidates shown at 50 or more
+        options = [{"pole_id": p, **{k: s[k] for k in ("img", "crop", "ctx", "similarity", "inliers", "dist_m", "z", "loc_ok", "lamp_ok", "det")}}
+                   for p, s in named if possible(s)][:3]                # only possible candidates (same place)
         if n in qr_hits:
             out[n] = {"kind": "qr", "pole_id": qr_hits[n], "options": [], "reason": "qr"}
             continue
         p = a.get(n)
         if p is None:
-            if options:                                    # a likely pole went to another box (or lost on order): ask
+            if options:                                    # a possible pole went to another box (or lost on order): ask
                 out[n] = {"kind": "ask", "pole_id": None, "options": options, "reason": "taken_or_order"}
-            else:
-                out[n] = {"kind": "new", "pole_id": None, "options": [], "reason": "low_image",
+            else:                                          # no candidate from the same place: a new pole, no question
+                out[n] = {"kind": "new", "pole_id": None, "options": [], "reason": "different_place" if opts else "no_candidate",
                           "best": round(max(o["img"] for o in opts), 3) if opts else None,
-                          "best_score": max(o["similarity"] for o in opts) if opts else None}
+                          "best_score": max(o["similarity"] for o in opts) if opts else None,
+                          "best_inliers": max(o["inliers"] for o in opts) if opts else None}
             continue
         s = S[n][p]
-        others = [o for q, o in S[n].items() if q != p]                 # only candidates at 50 or more can be "close"
+        others = [o for q, o in S[n].items() if q != p]
         close = any(s["img"] - o["img"] < MARGIN for o in others)
-        if s["similarity"] >= STRONG_SCORE and s["loc_ok"] is True and not close:
+        same = s["similarity"] >= STRONG_SCORE and s["inliers"] >= INL_SAME and not close
+        if same and s["loc_ok"] is not False:              # location can only turn Same into Ask
             out[n] = {"kind": "strong", "pole_id": p, "options": options, "reason": "strong"}
         else:
-            why = "close_scores" if close else "location_far" if s["loc_ok"] is False else "no_location" if s["loc_ok"] is None else "weaker_image"
+            why = "close_scores" if close else "location_far" if same else "weaker_image"
             out[n] = {"kind": "ask", "pole_id": None, "suggested": p, "options": options, "reason": why}
     return out
 
 
 # ------------------------------------------------------------------------------------------------ comparison
-def compare(f, prev):
-    """the new photo of a matched pole vs its previous photo: sims, lamp before / now, score 0..100, verdict, reasons"""
+def compare(f, prev, inl=None):
+    """the new photo of a matched pole vs its previous photo: sims, lamp before / now, score 0..100, verdict, reasons.
+    `inl`: the SIFT inliers between the two; under INL_NOT_FOUND it is another place: "Pole not found here", no score."""
     crop, ctx = cos(f["crop"], prev["crop"]), cos(f["ctx"], prev["ctx"])
     img = W_CROP * crop + W_CTX * ctx
+    if inl is not None and inl < INL_NOT_FOUND:
+        return {"crop_sim": round(crop, 4), "ctx_sim": round(ctx, 4), "lamp_before": bool(prev["lamp"]), "lamp_now": bool(f["lamp"]),
+                "img": round(img, 4), "score": None, "verdict": "not_found", "reasons": ["different_place"], "inliers": inl}
     reasons = []
     if prev["lamp"] and not f["lamp"]:
         reasons.append("lamp_not_seen_now")
@@ -288,4 +329,4 @@ def compare(f, prev):
         reasons.append("surroundings_changed")
     verdict = "changed" if ("pole_looks_different" in reasons or "lamp_not_seen_now" in reasons) else "minor_change" if reasons else "no_change"
     return {"crop_sim": round(crop, 4), "ctx_sim": round(ctx, 4), "lamp_before": bool(prev["lamp"]), "lamp_now": bool(f["lamp"]),
-            "img": round(img, 4), "score": similarity(img), "verdict": verdict, "reasons": reasons}
+            "img": round(img, 4), "score": similarity(img), "verdict": verdict, "reasons": reasons, "inliers": inl}

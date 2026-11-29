@@ -21,7 +21,7 @@ from fastapi.responses import FileResponse, Response
 from pydantic import BaseModel, Field, ValidationError
 
 from .. import audit, auth
-from . import detector, features, match, positions, qr, store
+from . import detector, features, geometry, match, positions, qr, store
 
 router = APIRouter(prefix="/pole-capture", tags=["pole-capture"])
 
@@ -165,7 +165,7 @@ def detect(request: Request, photo: UploadFile = File(...), meta: str = Form("{}
         valid = {r[0] for r in c.execute("select id from poles where id = any(%s) and corporation_id = %s and deleted_at is null",
                                           ([f[0] for f in found], p.corporation_id)).fetchall()} if found else set()
         qr_hits = qr.assign([f for f in found if f[0] in valid], poles)
-        decisions = match.run(c, p.corporation_id, boxes, feats, md.get("heading_deg"), qr_hits, target=recheck)
+        decisions = match.run(c, p.corporation_id, boxes, feats, md.get("heading_deg"), qr_hits, target=recheck, img=img)
     rc = None
     if recheck:                                          # the box that best matches THIS pole (QR first)
         hit = next((n for n, pid in qr_hits.items() if pid == recheck), None)
@@ -317,16 +317,18 @@ def save(body: SaveIn, request: Request):
                      decision, by, auto_kind, opt["img"] if opt else None,
                      json.dumps({"auto": auto_kind, "reason": d.get("reason"), "options": [{k: v for k, v in o.items() if k != "det"} for o in d["options"]]}) if d else None)
                 ).fetchone()[0]
-            for n, pid in matched.items():                       # compare with the pole's previous photo
+            photos = geometry.Photos()
+            for n, pid in matched.items():                       # compare with the pole's previous photo (+ the place check)
                 before = (prev.get(pid) or [None])[0]
                 if before is None:
                     continue
-                cmp_ = match.compare(last["feats"][n], before)
+                inl = match.geo_inliers(geometry.keypoints(img.convert("RGB"), poles[n]), before, photos) if before.get("photo") else None
+                cmp_ = match.compare(last["feats"][n], before, inl)
                 c.execute("""insert into pole_comparisons (pole_id, capture_id, detection_id, prev_detection_id, crop_sim, ctx_sim,
-                                 lamp_before, lamp_now, score, verdict, reasons, created_by)
-                             values (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)""",
+                                 lamp_before, lamp_now, score, verdict, reasons, created_by, inliers)
+                             values (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)""",
                           (pid, cid, det_ids[n], before["det"], cmp_["crop_sim"], cmp_["ctx_sim"], cmp_["lamp_before"],
-                           cmp_["lamp_now"], cmp_["score"], cmp_["verdict"], cmp_["reasons"], p.id))
+                           cmp_["lamp_now"], cmp_["score"], cmp_["verdict"], cmp_["reasons"], p.id, inl))
                 c.execute("update poles set last_checked_at = now(), last_verdict = %s, last_score = %s where id = %s",
                           (cmp_["verdict"], cmp_["score"], pid))
                 compared[pid] = cmp_

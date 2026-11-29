@@ -126,6 +126,7 @@ const TA: Record<string, string> = {
   'New': 'புதியது',
   'Details': 'விவரங்கள்',
   'No check yet: this is the first photo.': 'இன்னும் சோதனை இல்லை: இது முதல் படம்.',
+  'a different place: pole not found here': 'வேறு இடம்: இங்கே கம்பம் கிடைக்கவில்லை',
   'Pole capture is not working on the server right now.': 'கம்பம் படம் இப்போது சர்வரில் வேலை செய்யவில்லை.',
 }
 
