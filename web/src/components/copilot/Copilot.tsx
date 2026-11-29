@@ -38,6 +38,12 @@ function useChromeLang(): Lang {
   return chosen ?? (role === 'field' && fl === 'ta' ? 'ta' : 'en')
 }
 const useT = () => { const l = useChromeLang(); return (k: CKey, v?: Record<string, string | number>) => tr(CT, k, l, v) }
+/** the round Ask button: the language of the screen it sits on (Tamil only while the field app is on screen in Tamil;
+ *  office screens English, D80), not the panel's chat-language switch */
+function useScreenLang(): Lang {
+  const fl = useFieldLang((s) => s.active && s.lang === 'ta')
+  return fl ? 'ta' : 'en'
+}
 
 // ------------------------------------------------------------------------------------------------ chips
 function useChips(): string[] {
@@ -94,8 +100,8 @@ export function CopilotHost() {
 export function AskFab({ className, style, small = false }: { className?: string; style?: React.CSSProperties; small?: boolean }) {
   const open = useCopilot((s) => s.open)
   const nudge = useNudge().data?.nudge
-  const t = useT()
-  const lang = useChromeLang()
+  const lang = useScreenLang()
+  const t = (k: CKey) => tr(CT, k, lang)
   const nt = nudge ? (lang === 'ta' ? nudge.text_ta : nudge.text) : null
   return (
     <Tip label={nt ?? t('ask.tip')} side="left">
