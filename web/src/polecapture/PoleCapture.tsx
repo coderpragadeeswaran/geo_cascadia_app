@@ -254,7 +254,7 @@ function ResultPage({ shot, det, busy, err, onBack, onRetake, onSave }: { shot: 
                           <button key={o.pole_id} disabled={!!taken} onClick={() => { set(b.n, { choice: 'match', pole_id: o.pole_id }); setOpen(null) }} data-pole-option={o.pole_id}
                             className="flex flex-col items-stretch gap-1 rounded-[var(--ns-r-control)] p-1.5 text-left disabled:opacity-40"
                             style={{ boxShadow: `inset 0 0 0 ${sel ? 2 : 1}px ${sel ? POLE : 'var(--ns-line-strong)'}` }}>
-                            <Img src={cropUrl(o.pole_id)} className="h-[84px] w-full rounded-[6px] object-cover" />
+                            <Img src={cropUrl(o.pole_id, o.crop_v)} className="h-[84px] w-full rounded-[6px] object-cover" />
                             <span className="t-data text-[12px] font-[640] leading-tight">{o.pole_id.replace(/^POLE-/, '')}</span>
                             <span className="t-small ink2 leading-tight" style={{ fontSize: 12 }}>{pt('score {s}', { s: o.similarity })}</span>
                             {taken && <span className="t-small ink3 leading-tight" style={{ fontSize: 12 }}>{pt('Used by {p}', { p: label(taken.n) })}</span>}
@@ -314,7 +314,7 @@ function MyPoles({ onOpen }: { onOpen: (id: string) => void }) {
       {q.data.poles.map((p) => (
         <li key={p.id}>
           <button className="sheet flex min-h-[72px] w-full items-center gap-3 px-3 py-2.5 text-left" onClick={() => onOpen(p.id)} data-pole-list-row={p.id}>
-            <Img src={cropUrl(p.id)} className="h-[56px] w-[42px] shrink-0 rounded-[6px] object-cover" small />
+            <Img src={cropUrl(p.id, p.crop_v)} className="h-[56px] w-[42px] shrink-0 rounded-[6px] object-cover" small />
             <span className="min-w-0 flex-1">
               <span className="t-data block text-[17px] font-[640]">{p.id}</span>
               <span className="t-small ink2 block">{day(p.last_checked_at ?? p.created_at)}</span>
@@ -354,7 +354,7 @@ function PolePage({ id, onRecheck, onDeleted, onOpen }: { id: string; onRecheck:
       </div>
       {/* 2 the latest photo, this pole's box only */}
       <div className="mt-3">
-        {lp ? <BoxPhoto src={photoUrl(lp.capture_id)} W={lp.width} H={lp.height} label={p.id} items={[{ cls: 'pole', n: 0, ...lp.box, color: POLE, text: '', strong: true }]} />
+        {lp ? <BoxPhoto src={photoUrl(lp.capture_id, lp.photo_v)} W={lp.width} H={lp.height} label={p.id} items={[{ cls: 'pole', n: 0, ...lp.box, color: POLE, text: '', strong: true }]} />
           : <div className="h-[200px] overflow-hidden rounded-[var(--ns-r-sheet)]"><NoPhoto /></div>}
       </div>
       {/* 3 the last check: old vs new */}
@@ -374,7 +374,7 @@ function PolePage({ id, onRecheck, onDeleted, onOpen }: { id: string; onRecheck:
                 return (
                   <figure key={k}>
                     <figcaption className="t-micro mb-1">{pt(k === 'prev' ? 'Then' : 'Now')}</figcaption>
-                    {s ? <BoxPhoto src={photoUrl(s.capture_id)} W={s.width} H={s.height} label={pt(k === 'prev' ? 'Then' : 'Now')}
+                    {s ? <BoxPhoto src={photoUrl(s.capture_id, s.photo_v)} W={s.width} H={s.height} label={pt(k === 'prev' ? 'Then' : 'Now')}
                       items={[{ cls: 'pole', n: 0, ...s.box, color: POLE, text: '', strong: true }]} />
                       : <div className="aspect-[3/4] overflow-hidden rounded-[var(--ns-r-sheet)]"><NoPhoto text={pt('Pole not found here: possibly removed or hidden. Please check.')} /></div>}
                   </figure>
@@ -492,13 +492,21 @@ interface Item { cls: 'pole' | 'lamp_head'; n: number; x1: number; y1: number; x
 /** the photo with its boxes, in the photo's own pixels (the SVG has the photo's size as its viewBox) */
 function BoxPhoto({ src, W, H, items, label: aria }: { src: string; W: number; H: number; items: Item[]; label: string }) {
   const [bad, setBad] = useState(false)
-  useEffect(() => setBad(false), [src])
+  const [ready, setReady] = useState(false)
+  useEffect(() => { setBad(false); setReady(false) }, [src])
   const fs = Math.max(18, Math.round(W / 22)), sw = Math.max(3, Math.round(W / 300))
+  // the boxes are in the pixels of the image detection ran on (W x H); the SVG maps exactly that frame onto the displayed
+  // image (preserveAspectRatio none), and only once the image has loaded with that same shape (never over another image)
+  const loaded = (e: React.SyntheticEvent<HTMLImageElement>) => {
+    const i = e.currentTarget
+    if (i.naturalWidth && Math.abs(i.naturalWidth / i.naturalHeight - W / H) > 0.02) setBad(true)
+    else setReady(true)
+  }
   return (
     <figure className="relative w-full overflow-hidden rounded-[var(--ns-r-sheet)]" style={{ aspectRatio: `${W} / ${H}`, background: 'var(--ns-bg1)' }} aria-label={aria}>
-      {bad ? <div className="absolute inset-0"><NoPhoto /></div> : <img src={src} alt="" className="absolute inset-0 size-full" onError={() => setBad(true)} />}
-      {!bad && (
-        <svg viewBox={`0 0 ${W} ${H}`} className="absolute inset-0 size-full" aria-hidden data-pole-boxes>
+      {bad ? <div className="absolute inset-0"><NoPhoto /></div> : <img src={src} alt="" className="absolute inset-0 size-full" onLoad={loaded} onError={() => setBad(true)} />}
+      {!bad && ready && (
+        <svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" className="absolute inset-0 size-full" aria-hidden data-pole-boxes>
           {[...items].sort((a, b) => Number(!!a.strong) - Number(!!b.strong)).map((b) => (
             <g key={`${b.cls}${b.n}`} opacity={b.faint ? 0.45 : 1}>
               <rect x={b.x1} y={b.y1} width={b.x2 - b.x1} height={b.y2 - b.y1} fill={b.strong ? 'color-mix(in srgb, var(--ns-sodium) 14%, transparent)' : 'none'}
@@ -576,7 +584,7 @@ function CaptureCamera({ read, onShot, onClose, overlay }: { read: () => Reading
     <div className="fixed inset-0 z-50 flex flex-col bg-black" role="dialog" aria-modal="true" aria-label={pt('Pole capture')} data-pole-camera>
       <div className="relative min-h-0 flex-1">
         <video ref={video} playsInline muted onLoadedMetadata={() => setReady(true)} className="absolute inset-0 size-full object-cover" aria-label={pt('Camera view')} />
-        {overlay && overlayOk && <img src={photoUrl(overlay.capture_id)} alt="" onError={() => setOverlayOk(false)} data-pole-overlay
+        {overlay && overlayOk && <img src={photoUrl(overlay.capture_id, overlay.photo_v)} alt="" onError={() => setOverlayOk(false)} data-pole-overlay
           className="pointer-events-none absolute inset-0 size-full object-cover" style={{ opacity: fade }} />}
       </div>
       <p className="pointer-events-none absolute inset-x-0 top-0 px-5 pt-5 text-center text-[16px] font-[600] text-white" style={{ textShadow: '0 1px 4px rgb(0 0 0 / 0.8)' }}>

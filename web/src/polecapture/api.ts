@@ -8,7 +8,7 @@ export type Verdict = 'no_change' | 'minor_change' | 'changed' | 'not_found'
 export interface Position { lat: number | null; lon: number | null; distance_m: number; distance_kind: DistanceKind
   bearing_deg: number | null; direction_kind: 'compass' | 'no_direction'; uncertainty_m: number | null; offset_deg: number }
 export interface MatchOption { pole_id: string; img: number; crop: number; ctx: number; similarity: number; dist_m: number | null
-  z: number | null; loc_ok: boolean | null; lamp_ok: boolean }
+  z: number | null; loc_ok: boolean | null; lamp_ok: boolean; crop_v?: string | null }
 /** what the matcher says for one box: QR / Same as (strong) / ask the officer / new; "recheck" = the pole being re-checked */
 export interface Decision { kind: 'strong' | 'ask' | 'new' | 'qr' | 'recheck'; pole_id: string | null; suggested?: string
   options: MatchOption[]; reason: string }
@@ -26,12 +26,12 @@ export interface SavedBox { cls: 'pole' | 'lamp_head'; n: number; conf: number; 
   auto_kind: string | null; score: number | null; similarity: number | null; lamp: boolean | null; pole_deleted: boolean; comparison: Comparison | null }
 export interface CaptureInfo { id: number; mine: boolean; captured_at: string | null; saved_at: string | null; lat: number | null; lon: number | null
   accuracy_m: number | null; heading_deg: number | null; pitch_deg: number | null; orientation: string | null; rotation_deg: number | null
-  width: number; height: number; kind: 'capture' | 'recheck'; recheck_pole_id: string | null; not_found: Comparison | null }
+  width: number; height: number; photo_v: string | null; kind: 'capture' | 'recheck'; recheck_pole_id: string | null; not_found: Comparison | null }
 export interface Capture { capture: CaptureInfo; boxes: SavedBox[] }
 export interface PoleRow { id: string; created_at: string; conf: number; distance_m: number | null; distance_kind: DistanceKind | null
   uncertainty_m: number | null; direction_kind: string | null; capture_id: number; last_checked_at: string | null
-  last_verdict: Verdict | null; last_score: number | null; observations: number }
-export interface Shot { capture_id: number; width: number; height: number; box: { x1: number; y1: number; x2: number; y2: number } }
+  last_verdict: Verdict | null; last_score: number | null; observations: number; crop_v: string | null }
+export interface Shot { capture_id: number; photo_v: string | null; width: number; height: number; box: { x1: number; y1: number; x2: number; y2: number } }
 export interface PoleDetail extends Capture {
   pole: { id: string; capture_id: number; lat: number | null; lon: number | null; uncertainty_m: number | null; distance_m: number | null
     distance_kind: DistanceKind | null; bearing_deg: number | null; direction_kind: string | null; conf: number; created_at: string
@@ -45,8 +45,10 @@ export interface PoleDetail extends Capture {
 }
 export interface SaveItem { n: number; choice: 'new' | 'match'; pole_id?: string }
 
-export const photoUrl = (captureId: number) => `${API_URL}/pole-capture/photo/${captureId}`
-export const cropUrl = (poleId: string) => `${API_URL}/pole-capture/crop/${encodeURIComponent(poleId)}`
+/** every stored photo / crop has its own random key (?v=): an address never shows another image, also after a reset */
+const v = (key?: string | null) => (key ? `?v=${encodeURIComponent(key)}` : '')
+export const photoUrl = (captureId: number, key?: string | null) => `${API_URL}/pole-capture/photo/${captureId}${v(key)}`
+export const cropUrl = (poleId: string, key?: string | null) => `${API_URL}/pole-capture/crop/${encodeURIComponent(poleId)}${v(key)}`
 export const qrUrl = (poleId: string) => `${API_URL}/pole-capture/qr/${encodeURIComponent(poleId)}`
 
 export function detect(blob: Blob, meta: Reading & { width: number; height: number }, recheck?: string | null) {

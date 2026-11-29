@@ -77,6 +77,16 @@ def _iso(t):
     return t.isoformat() if t else None
 
 
+# photos and crops: every file has its own random name (never reused, also after a reset); the app asks for it with that
+# name as ?v=, so an address never shows another image, and nothing is kept in the browser's cache
+NO_CACHE = {"Cache-Control": "no-store, no-cache, must-revalidate, max-age=0", "Pragma": "no-cache"}
+
+
+def _v(path):
+    """the unique key of a stored photo / crop file (its random file name)"""
+    return path.rsplit("/", 1)[-1].rsplit(".", 1)[0] if path else None
+
+
 # ------------------------------------------------------------------------------------------------ back-fill
 def backfill(c, corp):
     """features (and position) for saved pole photos that have none yet, from the stored photo (else the stored crop:
@@ -166,6 +176,8 @@ def detect(request: Request, photo: UploadFile = File(...), meta: str = Form("{}
                                           ([f[0] for f in found], p.corporation_id)).fetchall()} if found else set()
         qr_hits = qr.assign([f for f in found if f[0] in valid], poles)
         decisions = match.run(c, p.corporation_id, boxes, feats, md.get("heading_deg"), qr_hits, target=recheck, img=img)
+        ids = sorted({o["pole_id"] for d in decisions.values() for o in d["options"]})
+        crop_v = {r[0]: _v(r[1]) for r in c.execute("select id, crop_path from poles where id = any(%s)", (ids,)).fetchall()} if ids else {}
     rc = None
     if recheck:                                          # the box that best matches THIS pole (QR first)
         hit = next((n for n, pid in qr_hits.items() if pid == recheck), None)
@@ -178,7 +190,7 @@ def detect(request: Request, photo: UploadFile = File(...), meta: str = Form("{}
     for b in poles:
         d = decisions[b["n"]]
         b["lamp"] = bool(feats[b["n"]]["lamp"])
-        b["decision"] = {**d, "options": [{k: v for k, v in o.items() if k != "det"} for o in d["options"]]}
+        b["decision"] = {**d, "options": [{**{k: v for k, v in o.items() if k != "det"}, "crop_v": crop_v.get(o["pole_id"])} for o in d["options"]]}
     token = uuid.uuid4().hex
     hf, vf = positions.fovs(W, H)
     out = {"offline": False, "token": token, "model": detector.MODEL_NAME, "width": W, "height": H,
@@ -264,14 +276,14 @@ def save(body: SaveIn, request: Request):
                  last["vfov_deg"], last["model"], last["seconds"], "recheck" if rc else "capture",
                  rc["pole_id"] if rc else None)).fetchone()[0]
             day = time.strftime("%Y-%m")
-            rel = store.write(f"{p.corporation_id}/{day}/capture_{cid:06d}.jpg", last["jpeg"])
+            rel = store.write(f"{p.corporation_id}/{day}/capture_{cid:06d}_{uuid.uuid4().hex[:16]}.jpg", last["jpeg"])   # never reused
             written.append(rel)
             c.execute("update pole_captures set photo_path = %s where id = %s", (rel, cid))
             for n, it in sorted(items.items()):
                 b, pos = poles[n], poles[n]["position"]
                 if it.choice == "new":
                     pid, seq = store.next_id(c, code)
-                    crel = store.write(f"{p.corporation_id}/{day}/crops/{pid}.jpg", store.jpeg(store.crop(img, b)))
+                    crel = store.write(f"{p.corporation_id}/{day}/crops/{pid}_{uuid.uuid4().hex[:16]}.jpg", store.jpeg(store.crop(img, b)))
                     written.append(crel)
                     px, py = xy(pos)
                     c.execute(
@@ -380,7 +392,8 @@ def save(body: SaveIn, request: Request):
 # ------------------------------------------------------------------------------------------------ reading
 def _capture(c, cid, p):
     r = c.execute("""select id, corporation_id, user_id, captured_at, saved_at, ST_Y(geom), ST_X(geom), gps_accuracy_m,
-                            heading_deg, pitch_deg, orientation, rotation_deg, width, height, hfov_deg, vfov_deg, kind, recheck_pole_id
+                            heading_deg, pitch_deg, orientation, rotation_deg, width, height, hfov_deg, vfov_deg, kind, recheck_pole_id,
+                            photo_path
                      from pole_captures where id = %s""", (cid,)).fetchone()
     if not r or r[1] != p.corporation_id:
         raise HTTPException(404, "That pole photo was not found.")
@@ -396,6 +409,7 @@ def _capture(c, cid, p):
     return {"capture": {"id": r[0], "mine": r[2] == p.id, "captured_at": _iso(r[3]), "saved_at": _iso(r[4]), "lat": r[5], "lon": r[6],
                         "accuracy_m": r[7], "heading_deg": r[8], "pitch_deg": r[9], "orientation": r[10], "rotation_deg": r[11],
                         "width": r[12], "height": r[13], "hfov_deg": r[14], "vfov_deg": r[15], "kind": r[16], "recheck_pole_id": r[17],
+                        "photo_v": _v(r[18]),
                         "not_found": cmp_(r[17]) if r[17] and cmps.get(r[17], (None, None))[1] == "not_found" else None},
             "boxes": [{"cls": b[0], "n": b[1], "conf": b[2], "x1": b[3], "y1": b[4], "x2": b[5], "y2": b[6], "kept": b[7],
                        "pole_id": b[8], "lat": b[9], "lon": b[10], "distance_m": b[11], "distance_kind": b[12],
@@ -417,12 +431,12 @@ def my_poles(request: Request):
     p = auth.need_principal(request)
     with _pool(request).connection() as c:
         rows = c.execute("""select id, created_at, conf, distance_m, distance_kind, uncertainty_m, direction_kind, capture_id,
-                                   last_checked_at, last_verdict, last_score, observations
+                                   last_checked_at, last_verdict, last_score, observations, crop_path
                             from poles where created_by = %s and deleted_at is null
                             order by created_at desc, seq desc limit 300""", (p.id,)).fetchall()
     return {"offline": False, "poles": [{"id": r[0], "created_at": _iso(r[1]), "conf": r[2], "distance_m": r[3], "distance_kind": r[4],
                                          "uncertainty_m": r[5], "direction_kind": r[6], "capture_id": r[7], "last_checked_at": _iso(r[8]),
-                                         "last_verdict": r[9], "last_score": r[10], "observations": r[11]} for r in rows]}
+                                         "last_verdict": r[9], "last_score": r[10], "observations": r[11], "crop_v": _v(r[12])} for r in rows]}
 
 
 @router.get("/poles/{pole_id}")
@@ -439,15 +453,15 @@ def pole(pole_id: str, request: Request):
             raise HTTPException(404, "That pole was not found (or it was deleted).")
         cap = _capture(c, r[2], p)
         hist = c.execute("""select c.id, c.saved_at, c.kind, d.x1, d.y1, d.x2, d.y2, c.width, c.height, k.verdict, k.score, k.reasons,
-                                   d.decided_by, d.id
+                                   d.decided_by, d.id, c.photo_path
                             from pole_captures c
                             left join pole_detections d on d.capture_id = c.id and d.pole_id = %s
                             left join pole_comparisons k on k.capture_id = c.id and k.pole_id = %s
                             where d.id is not null or k.id is not null
                             order by c.saved_at desc, c.id desc""", (pole_id, pole_id)).fetchall()
         latest = c.execute("""select k.verdict, k.score, k.reasons, k.crop_sim, k.ctx_sim, k.lamp_before, k.lamp_now, k.created_at,
-                                     nd.capture_id, nd.x1, nd.y1, nd.x2, nd.y2, nc.width, nc.height,
-                                     pd.capture_id, pd.x1, pd.y1, pd.x2, pd.y2, pc.width, pc.height, pc.saved_at
+                                     nd.capture_id, nd.x1, nd.y1, nd.x2, nd.y2, nc.width, nc.height, nc.photo_path,
+                                     pd.capture_id, pd.x1, pd.y1, pd.x2, pd.y2, pc.width, pc.height, pc.photo_path, pc.saved_at
                               from pole_comparisons k
                               left join pole_detections nd on nd.id = k.detection_id left join pole_captures nc on nc.id = nd.capture_id
                               left join pole_detections pd on pd.id = k.prev_detection_id left join pole_captures pc on pc.id = pd.capture_id
@@ -459,7 +473,7 @@ def pole(pole_id: str, request: Request):
                                   and ST_DWithin(geom::geography, ST_SetSRID(ST_MakePoint(%s, %s), 4326)::geography, 150)
                                 order by geom <-> ST_SetSRID(ST_MakePoint(%s, %s), 4326) limit 30""",
                              (p.corporation_id, pole_id, r[4], r[3], r[4], r[3])).fetchall()
-    shot = lambda cid, x1, y1, x2, y2, w, h: ({"capture_id": cid, "width": w, "height": h,   # noqa: E731
+    shot = lambda cid, x1, y1, x2, y2, w, h, path: ({"capture_id": cid, "width": w, "height": h, "photo_v": _v(path),   # noqa: E731
                                               "box": {"x1": x1, "y1": y1, "x2": x2, "y2": y2}} if cid else None)
     last = next((h for h in hist if h[3] is not None), None)
     return {"offline": False,
@@ -469,11 +483,11 @@ def pole(pole_id: str, request: Request):
             **cap,
             "history": [{"capture_id": h[0], "at": _iso(h[1]), "kind": h[2], "found": h[3] is not None,
                          "verdict": h[9], "score": h[10], "reasons": h[11] or [], "decided_by": h[12], "first": h[0] == r[2]} for h in hist],
-            "last_photo": shot(last[0], last[3], last[4], last[5], last[6], last[7], last[8]) if last else None,
+            "last_photo": shot(last[0], last[3], last[4], last[5], last[6], last[7], last[8], last[14]) if last else None,
             "latest": None if not latest else {
                 "verdict": latest[0], "score": latest[1], "reasons": latest[2] or [], "crop_sim": latest[3], "ctx_sim": latest[4],
                 "lamp_before": latest[5], "lamp_now": latest[6], "at": _iso(latest[7]),
-                "new": shot(*latest[8:15]), "prev": shot(*latest[15:22]), "prev_at": _iso(latest[22])},
+                "new": shot(*latest[8:16]), "prev": shot(*latest[16:24]), "prev_at": _iso(latest[24])},
             "nearby": [{"id": n[0], "lat": n[1], "lon": n[2], "uncertainty_m": n[3]} for n in near]}
 
 
@@ -495,34 +509,38 @@ def delete_pole(pole_id: str, request: Request):
 
 
 # ------------------------------------------------------------------------------------------------ images
-def _file(rel):
+def _file(rel, v=None):
+    """the stored JPEG; `v` (the file's key, from the app) must be this file's, else 404: an old address never shows
+    another image"""
+    if v is not None and v != _v(rel):
+        raise HTTPException(404, "That photo is no longer here.")
     try:
         f = store.path_of(rel)
     except ValueError:
         raise HTTPException(404, "Not found.") from None
     if not f.is_file():
         raise HTTPException(404, "The photo file is missing.")
-    return FileResponse(f, media_type="image/jpeg", headers={"Cache-Control": "private, max-age=86400"})
+    return FileResponse(f, media_type="image/jpeg", headers=NO_CACHE)
 
 
 @router.get("/photo/{capture_id}")
-def photo(capture_id: int, request: Request):
+def photo(capture_id: int, request: Request, v: Optional[str] = None):
     p = auth.need_principal(request)
     with _pool(request).connection() as c:
         r = c.execute("select corporation_id, photo_path from pole_captures where id = %s", (capture_id,)).fetchone()
     if not r or r[0] != p.corporation_id:
         raise HTTPException(404, "That pole photo was not found.")
-    return _file(r[1])
+    return _file(r[1], v)
 
 
 @router.get("/crop/{pole_id}")
-def crop(pole_id: str, request: Request):
+def crop(pole_id: str, request: Request, v: Optional[str] = None):
     p = auth.need_principal(request)
     with _pool(request).connection() as c:
         r = c.execute("select corporation_id, crop_path from poles where id = %s", (pole_id,)).fetchone()
     if not r or r[0] != p.corporation_id or not r[1]:
         raise HTTPException(404, "That pole was not found.")
-    return _file(r[1])
+    return _file(r[1], v)
 
 
 @router.get("/qr/{pole_id}")
@@ -533,4 +551,4 @@ def qr_png(pole_id: str, request: Request):
         r = c.execute("select corporation_id, deleted_at from poles where id = %s", (pole_id,)).fetchone()
     if not r or r[0] != p.corporation_id or r[1] is not None:
         raise HTTPException(404, "That pole was not found.")
-    return Response(qr.png(pole_id), media_type="image/png", headers={"Cache-Control": "private, max-age=86400"})
+    return Response(qr.png(pole_id), media_type="image/png", headers=NO_CACHE)
