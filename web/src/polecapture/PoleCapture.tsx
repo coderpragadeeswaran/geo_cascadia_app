@@ -12,7 +12,7 @@ import { useMe } from '@/api/auth'
 import { ApiError } from '@/api/client'
 import { useBack } from '@/lib/back'
 import { fieldTamil, useFieldT } from '@/lib/fieldT'
-import { cropUrl, deletePole, detect, photoUrl, qrUrl, save, useMyPoles, usePole, type Capture, type Detect, type DetectBox,
+import { cropUrl, deletePole, detect, mark, photoUrl, qrUrl, save, useMyPoles, usePole, type Capture, type Detect, type DetectBox,
   type DistanceKind, type MatchOption, type PoleDetail, type SaveItem, type Shot as PoleShot, type Verdict } from './api'
 import { askOrientationPermission, useCaptureSensors, type Reading } from './sensors'
 import { pt } from './strings'
@@ -96,6 +96,13 @@ function PoleCaptureApp({ onClose }: { onClose: () => void }) {
     try { setDet(await detect(s.blob, { ...s.reading, width: s.width, height: s.height }, rc?.id)) }
     catch (e) { setErr(errText(e, 'The photo couldn’t be checked. Try again.')) } finally { setBusy(false) }
   }
+  // a pole the detector missed, marked by the officer: the photo is analysed again (a new result replaces this one)
+  const onMark = async (b: { x1: number; y1: number; x2: number; y2: number }) => {
+    if (!det) return false
+    setBusy(true); setErr(null)
+    try { setDet(await mark(det.token, b)); return true }
+    catch (e) { setErr(errText(e, 'The photo couldn’t be checked. Try again.')); return false } finally { setBusy(false) }
+  }
   const onSave = async (items: SaveItem[], notFound: boolean) => {
     if (!det) return
     setBusy(true); setErr(null)
@@ -136,7 +143,7 @@ function PoleCaptureApp({ onClose }: { onClose: () => void }) {
   }
   // the result of a new photo: one card per box, then Save
   return shot ? <ResultPage key={det?.token ?? 'wait'} shot={shot} det={det} busy={busy} err={err} onBack={back}
-    onRetake={() => replace({ k: 'camera', recheck: recheck ?? undefined })} onSave={onSave} /> : null
+    onRetake={() => replace({ k: 'camera', recheck: recheck ?? undefined })} onSave={onSave} onMark={onMark} /> : null
 }
 
 const errText = (e: unknown, fallback: string) =>
@@ -193,9 +200,11 @@ const askWhy = (d: DetectBox['decision'], o?: MatchOption) => {
   return pt('Not sure it is the same pole')
 }
 
-function ResultPage({ shot, det, busy, err, onBack, onRetake, onSave }: { shot: Shot; det: Detect | null; busy: boolean; err: string | null
-  onBack: () => void; onRetake: () => void; onSave: (items: SaveItem[], notFound: boolean) => void }) {
+function ResultPage({ shot, det, busy, err, onBack, onRetake, onSave, onMark }: { shot: Shot; det: Detect | null; busy: boolean; err: string | null
+  onBack: () => void; onRetake: () => void; onSave: (items: SaveItem[], notFound: boolean) => void
+  onMark: (b: { x1: number; y1: number; x2: number; y2: number }) => Promise<boolean> }) {
   const [picks, setPicks] = useState<Record<number, Pick>>(() => (det ? initial(det) : {}))
+  const [marking, setMarking] = useState(false)
   const [open, setOpen] = useState<number | null>(null)
   const poles = det?.boxes.filter((b) => b.cls === 'pole') ?? []
   const set = (n: number, p: Partial<Pick>) => setPicks((x) => ({ ...x, [n]: { ...x[n], ...p } }))
@@ -215,10 +224,17 @@ function ResultPage({ shot, det, busy, err, onBack, onRetake, onSave }: { shot: 
         {!notFound && det && det.poles > 0 && <button className="btn btn-solid tap flex-[2] justify-center" onClick={() => onSave(items, false)} disabled={busy || !ticked.length || undecided} data-pole-save>
           {busy ? <Loader2 className="size-5 animate-spin" /> : <Save className="size-5" />} {pt('Save')} ({ticked.length})</button>}</>}>
       {/* the photo: pole boxes labelled 1, 2, 3 (left to right); lamp heads without a label */}
-      <BoxPhoto src={shot.url} W={W} H={H} label={pt('Your photo with the poles found')}
-        items={(det?.boxes ?? []).map((b) => ({ ...b, color: b.cls === 'pole' ? POLE : LAMP, text: b.cls === 'pole' ? String(b.n) : '',
-          faint: b.cls === 'pole' && !picks[b.n]?.on, dashed: b.cls === 'pole' && !picks[b.n]?.on }))} />
-      {busy && !det && <p className="t-body mt-4 flex items-center gap-2" role="status"><Loader2 className="size-5 animate-spin" style={{ color: POLE }} /> {pt('Finding the poles…')}</p>}
+      <div className="relative">
+        <BoxPhoto src={shot.url} W={W} H={H} label={pt('Your photo with the poles found')}
+          items={(det?.boxes ?? []).map((b) => ({ ...b, color: b.cls === 'pole' ? POLE : LAMP, text: b.cls === 'pole' ? String(b.n) : '',
+            faint: b.cls === 'pole' && !picks[b.n]?.on, dashed: b.cls === 'pole' && (!picks[b.n]?.on || !!b.manual) }))} />
+        {marking && det && <MarkLayer W={W} H={H} busy={busy} onCancel={() => setMarking(false)}
+          onDone={async (b) => { if (await onMark(b)) setMarking(false) }} />}
+      </div>
+      {det && !marking && !busy && (
+        <button className={`mt-2 ${det.poles === 0 ? 'btn btn-solid tap w-full justify-center' : 'btn btn-line h-10 px-3'}`} onClick={() => setMarking(true)} data-pole-mark>
+          <ScanSearch className="size-5" /> {pt('Mark a pole')}</button>)}
+      {busy && (!det || marking) && <p className="t-body mt-4 flex items-center gap-2" role="status"><Loader2 className="size-5 animate-spin" style={{ color: POLE }} /> {pt('Finding the poles…')}</p>}
       {err && <p role="alert" className="t-body mt-4" style={{ color: 'var(--ns-no-record)' }}>{err}</p>}
       {notFound && <p role="alert" className="sheet t-body mt-4 px-4 py-3" style={{ boxShadow: 'inset 0 0 0 1.5px var(--ns-no-record)' }} data-pole-notfound-msg>
         {pt('Pole not found here: possibly removed or hidden. Please check.')}</p>}
@@ -241,7 +257,10 @@ function ResultPage({ shot, det, busy, err, onBack, onRetake, onSave }: { shot: 
                       {label(b.n)} → <span style={{ color: p.choice === 'match' ? 'var(--ns-discrepancy)' : POLE }}>{p.on ? what : pt('Not saved')}</span>
                       {p.choice === 'match' && d?.kind === 'qr' && d.pole_id === p.pole_id && <span className="t-small ink2"> · {pt('by QR')}</span>}</p>
                     {p.on && p.choice === 'match' && d?.reason === 'different_angle' && <p className="t-small mt-0.5" style={{ color: POLE }}>{pt('different angle, check the photos')}</p>}
-                    <p className="t-small ink3 mt-0.5">{pt('detected {p}', { p: pct(b.conf) })}{b.position ? ` · ${distText(b.position.distance_kind, b.position.distance_m)}` : ''}</p>
+                    <p className="t-small ink3 mt-0.5">
+                      {b.manual ? <span style={{ color: POLE }}>{pt('marked by officer')} · {pt('manual')}</span>
+                        : <>{pt('detected {p}', { p: pct(b.conf) })}{b.low && <span style={{ color: POLE }}> · {pt('low confidence')}</span>}</>}
+                      {b.position ? ` · ${distText(b.position.distance_kind, b.position.distance_m)}` : ''}</p>
                   </div>
                   {p.on && !choosing && d && d.kind !== 'qr' && d.options.length > 0 && <button className="link t-small shrink-0" onClick={() => setOpen(b.n)}>{pt('Change')}</button>}
                 </div>
@@ -425,7 +444,7 @@ function PolePage({ id, onRecheck, onDeleted, onOpen }: { id: string; onRecheck:
           <dt className="ink2">{pt('Position')}</dt><dd className="t-data">{p.lat != null && p.lon != null ? `${p.lat.toFixed(6)}, ${p.lon.toFixed(6)}` : pt('no GPS')}</dd>
           <dt className="ink2">{pt('Uncertainty')}</dt><dd>{p.uncertainty_m == null ? pt('no GPS') : pt('within ± {d} m', { d: Math.round(p.uncertainty_m) })}</dd>
           <dt className="ink2">{pt('Distance from camera')}</dt><dd>{distText(p.distance_kind, p.distance_m) || '—'}</dd>
-          <dt className="ink2">{pt('Confidence')}</dt><dd>{pct(p.conf)}</dd>
+          <dt className="ink2">{pt('Confidence')}</dt><dd>{p.manual ? `${pt('marked by officer')} · ${pt('manual')}` : pct(p.conf)}</dd>
         </dl>
         {p.lat != null && p.lon != null && <MiniMap d={d} onOpen={onOpen} />}
       </details>
@@ -490,6 +509,43 @@ function Img({ src, className, small }: { src: string; className?: string; small
   useEffect(() => setBad(false), [src])
   return bad ? <span className={className} style={{ display: 'block' }}><NoPhoto small={small} /></span>
     : <img src={src} alt="" className={className} loading="lazy" onError={() => setBad(true)} style={{ background: 'var(--ns-bg1)' }} />
+}
+
+/** "Mark a pole": the officer drags a box over the pole on the photo (pixels of the W x H frame the boxes use) */
+function MarkLayer({ W, H, busy, onDone, onCancel }: { W: number; H: number; busy: boolean
+  onDone: (b: { x1: number; y1: number; x2: number; y2: number }) => void; onCancel: () => void }) {
+  const layer = useRef<HTMLDivElement>(null)
+  const [a, setA] = useState<[number, number] | null>(null)
+  const [b, setB] = useState<[number, number] | null>(null)
+  const [drag, setDrag] = useState(false)
+  const at = (e: React.PointerEvent): [number, number] => {
+    const r = layer.current!.getBoundingClientRect()
+    return [Math.max(0, Math.min(W, ((e.clientX - r.left) / r.width) * W)), Math.max(0, Math.min(H, ((e.clientY - r.top) / r.height) * H))]
+  }
+  const box = a && b ? { x1: Math.min(a[0], b[0]), y1: Math.min(a[1], b[1]), x2: Math.max(a[0], b[0]), y2: Math.max(a[1], b[1]) } : null
+  const big = !!box && box.x2 - box.x1 >= W * 0.01 && box.y2 - box.y1 >= H * 0.03
+  const sw = Math.max(3, Math.round(W / 250))
+  return (
+    <>
+      <div ref={layer} className="absolute left-0 top-0 z-10 w-full cursor-crosshair rounded-[var(--ns-r-sheet)]"
+        style={{ aspectRatio: `${W} / ${H}`, touchAction: 'none', boxShadow: `inset 0 0 0 3px ${POLE}` }}
+        onPointerDown={(e) => { e.currentTarget.setPointerCapture(e.pointerId); const p = at(e); setA(p); setB(p); setDrag(true) }}
+        onPointerMove={(e) => { if (drag) setB(at(e)) }} onPointerUp={(e) => { if (drag) { setB(at(e)); setDrag(false) } }} data-pole-mark-layer>
+        <svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" className="pointer-events-none absolute inset-0 size-full">
+          {box && <rect x={box.x1} y={box.y1} width={box.x2 - box.x1} height={box.y2 - box.y1} fill="color-mix(in srgb, var(--ns-sodium) 18%, transparent)"
+            style={{ stroke: POLE }} strokeWidth={sw} strokeDasharray={`${sw * 3} ${sw * 2}`} />}
+        </svg>
+      </div>
+      <div className="sheet relative z-10 mt-2 px-3.5 py-3" data-pole-mark-panel>
+        <p className="text-[15.5px] font-[600]">{pt('Drag a box over the pole on the photo.')}</p>
+        <div className="mt-2.5 flex gap-2">
+          <button className="btn btn-line tap flex-1 justify-center" onClick={onCancel} disabled={busy}>{pt('Cancel')}</button>
+          <button className="btn btn-solid tap flex-[2] justify-center" disabled={!big || busy} onClick={() => box && onDone(box)} data-pole-mark-add>
+            {busy ? <Loader2 className="size-5 animate-spin" /> : <Check className="size-5" />} {pt('Add this pole')}</button>
+        </div>
+      </div>
+    </>
+  )
 }
 
 interface Item { cls: 'pole' | 'lamp_head'; n: number; x1: number; y1: number; x2: number; y2: number; color: string; text: string; faint?: boolean; dashed?: boolean; strong?: boolean }

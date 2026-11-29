@@ -27,7 +27,7 @@ router = APIRouter(prefix="/pole-capture", tags=["pole-capture"])
 
 # this module's own access rules (deny by default elsewhere): field staff only
 _FIELD = auth.Rule(frozenset({auth.F}), why="Only field staff use Pole capture.")
-for _m, _p in [("POST", "/detect"), ("POST", "/save"), ("GET", "/poles"), ("GET", "/poles/{pole_id}"),
+for _m, _p in [("POST", "/detect"), ("POST", "/mark"), ("POST", "/save"), ("GET", "/poles"), ("GET", "/poles/{pole_id}"),
                ("POST", "/poles/{pole_id}/delete"), ("GET", "/captures/{capture_id}"), ("GET", "/photo/{capture_id}"),
                ("GET", "/crop/{pole_id}"), ("GET", "/qr/{pole_id}")]:
     auth.POLICY[(_m, "/pole-capture" + _p)] = _FIELD
@@ -157,8 +157,13 @@ def detect(request: Request, photo: UploadFile = File(...), meta: str = Form("{}
         boxes, secs = detector.detect(img)
     except detector.NoModel as e:
         raise HTTPException(503, str(e)) from None
+    return _analyse(p, pool, img, boxes, secs, m.model_dump(), recheck)
+
+
+def _analyse(p, pool, img, boxes, secs, md, recheck):
+    """everything after the detector (also for a pole the officer marked by hand): each pole's position, its features,
+    QR, matching to saved poles, the re-check; the result waits in memory (LAST) for Save"""
     W, H = img.size
-    md = m.model_dump()
     for b in boxes:
         if b["cls"] == "pole":
             b["position"] = positions.place(b, W, H, md)
@@ -207,6 +212,44 @@ def detect(request: Request, photo: UploadFile = File(...), meta: str = Form("{}
     with _last_lock:
         LAST[p.id] = {**out, "jpeg": store.jpeg(img), "feats": feats, "decisions": decisions}
     return out
+
+
+class MarkIn(BaseModel):
+    token: str = Field(max_length=64)
+    x1: float
+    y1: float
+    x2: float
+    y2: float
+
+
+MIN_MARK_PX = 8
+
+
+@router.post("/mark")
+def mark(body: MarkIn, request: Request):
+    """the officer drags a box over a pole the detector missed (pixels of the photo the result shows): it is added as a
+    pole box "marked by officer" (no confidence: manual) and the photo is analysed again like any other (positions,
+    matching to saved poles); a new result (new token) replaces the old one"""
+    p = auth.need_principal(request)
+    pool = _pool(request)
+    with _last_lock:
+        last = LAST.get(p.id)
+    if not last or last["token"] != body.token:
+        raise HTTPException(409, "This photo is no longer waiting to be saved. Take it again.")
+    from PIL import Image
+    img = Image.open(io.BytesIO(last["jpeg"])).convert("RGB")
+    W, H = img.size
+    x1, x2 = sorted((max(0.0, min(W, body.x1)), max(0.0, min(W, body.x2))))
+    y1, y2 = sorted((max(0.0, min(H, body.y1)), max(0.0, min(H, body.y2))))
+    if x2 - x1 < MIN_MARK_PX or y2 - y1 < MIN_MARK_PX:
+        raise HTTPException(422, "Draw a bigger box over the pole.")
+    keep = ("cls", "conf", "x1", "y1", "x2", "y2", "low", "manual")
+    boxes = [{k: b[k] for k in keep if k in b} for b in last["boxes"]]
+    boxes.append({"cls": "pole", "conf": 0.0, "x1": round(x1, 1), "y1": round(y1, 1), "x2": round(x2, 1), "y2": round(y2, 1),
+                  "low": False, "manual": True})
+    detector.number(boxes)
+    rc = last.get("recheck")
+    return _analyse(p, pool, img, boxes, last["seconds"], last["meta"], rc["pole_id"] if rc else None)
 
 
 # ------------------------------------------------------------------------------------------------ save
@@ -294,11 +337,11 @@ def save(body: SaveIn, request: Request):
                     px, py = xy(pos)
                     c.execute(
                         f"""insert into poles (id, corporation_id, code, seq, capture_id, geom, uncertainty_m, distance_m, distance_kind,
-                               bearing_deg, direction_kind, conf, x1, y1, x2, y2, crop_path, created_by, last_checked_at)
-                           values (%s, %s, %s, %s, %s, {pt_sql}, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, now())""",
+                               bearing_deg, direction_kind, conf, x1, y1, x2, y2, crop_path, created_by, last_checked_at, manual)
+                           values (%s, %s, %s, %s, %s, {pt_sql}, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, now(), %s)""",
                         (pid, p.corporation_id, code, seq, cid, px, px, py, pos["uncertainty_m"], pos["distance_m"],
                          pos["distance_kind"] if pos["lat"] is not None else "no_gps", pos["bearing_deg"], pos["direction_kind"],
-                         b["conf"], b["x1"], b["y1"], b["x2"], b["y2"], crel, p.id))
+                         b["conf"], b["x1"], b["y1"], b["x2"], b["y2"], crel, p.id, bool(b.get("manual"))))
                     new_ids[n] = pid
                 else:
                     matched[n] = it.pole_id
@@ -325,15 +368,16 @@ def save(body: SaveIn, request: Request):
                 det_ids[n if pole else (n, b["cls"])] = c.execute(
                     f"""insert into pole_detections (capture_id, cls, n, conf, x1, y1, x2, y2, kept, pole_id, crop_emb, ctx_emb, emb_model,
                            lamp, order_lr, geom, uncertainty_m, distance_m, distance_kind, bearing_deg, decision, decided_by, auto_kind,
-                           score, scores)
+                           score, scores, manual)
                        values (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s::vector, %s::vector, %s, %s, %s, {pt_sql}, %s, %s, %s, %s,
-                               %s, %s, %s, %s, %s) returning id""",
+                               %s, %s, %s, %s, %s, %s) returning id""",
                     (cid, b["cls"], n, b["conf"], b["x1"], b["y1"], b["x2"], b["y2"], pid is not None, pid,
                      features.vec_text(f["crop"]) if f else None, features.vec_text(f["ctx"]) if f else None,
                      features.version() if f else None, f["lamp"] if f else None, n if pole else None, px, px, py,
                      pos.get("uncertainty_m"), pos.get("distance_m"), pos.get("distance_kind"), pos.get("bearing_deg"),
                      decision, by, auto_kind, opt["img"] if opt else None,
-                     json.dumps({"auto": auto_kind, "reason": d.get("reason"), "options": [{k: v for k, v in o.items() if k != "det"} for o in d["options"]]}) if d else None)
+                     json.dumps({"auto": auto_kind, "reason": d.get("reason"), "options": [{k: v for k, v in o.items() if k != "det"} for o in d["options"]]}) if d else None,
+                     bool(b.get("manual")))
                 ).fetchone()[0]
             photos = geometry.Photos()
             for n, pid in matched.items():                       # compare with the pole's previous photo (+ the place check)
@@ -406,7 +450,7 @@ def _capture(c, cid, p):
         raise HTTPException(404, "That pole photo was not found.")
     boxes = c.execute("""select d.cls, d.n, d.conf, d.x1, d.y1, d.x2, d.y2, d.kept, d.pole_id, ST_Y(d.geom), ST_X(d.geom),
                                 d.distance_m, d.distance_kind, d.uncertainty_m, d.bearing_deg, d.decision, d.decided_by, d.auto_kind,
-                                d.score, d.lamp, o.deleted_at is not null
+                                d.score, d.lamp, o.deleted_at is not null, d.manual
                          from pole_detections d left join poles o on o.id = d.pole_id
                          where d.capture_id = %s order by d.cls desc, d.n""", (cid,)).fetchall()
     cmps = {x[0]: x for x in c.execute("""select pole_id, verdict, score, reasons, crop_sim, ctx_sim, lamp_before, lamp_now
@@ -422,7 +466,7 @@ def _capture(c, cid, p):
                        "pole_id": b[8], "lat": b[9], "lon": b[10], "distance_m": b[11], "distance_kind": b[12],
                        "uncertainty_m": b[13], "bearing_deg": b[14], "decision": b[15], "decided_by": b[16], "auto_kind": b[17],
                        "score": b[18], "similarity": match.similarity(b[18]) if b[18] is not None else None, "lamp": b[19],
-                       "pole_deleted": b[20], "comparison": cmp_(b[8]) if b[8] else None} for b in boxes]}
+                       "pole_deleted": b[20], "manual": b[21], "comparison": cmp_(b[8]) if b[8] else None} for b in boxes]}
 
 
 @router.get("/captures/{capture_id}")
@@ -454,7 +498,7 @@ def pole(pole_id: str, request: Request):
     with _pool(request).connection() as c:
         r = c.execute("""select id, corporation_id, capture_id, ST_Y(geom), ST_X(geom), uncertainty_m, distance_m, distance_kind,
                                 bearing_deg, direction_kind, conf, created_at, created_by, deleted_at, observations, last_checked_at,
-                                last_verdict, last_score
+                                last_verdict, last_score, manual
                          from poles where id = %s""", (pole_id,)).fetchone()
         if not r or r[1] != p.corporation_id or r[13] is not None:
             raise HTTPException(404, "That pole was not found (or it was deleted).")
@@ -486,7 +530,7 @@ def pole(pole_id: str, request: Request):
     return {"offline": False,
             "pole": {"id": r[0], "capture_id": r[2], "lat": r[3], "lon": r[4], "uncertainty_m": r[5], "distance_m": r[6],
                      "distance_kind": r[7], "bearing_deg": r[8], "direction_kind": r[9], "conf": r[10], "created_at": _iso(r[11]),
-                     "mine": r[12] == p.id, "observations": r[14], "last_checked_at": _iso(r[15]), "last_verdict": r[16], "last_score": r[17]},
+                     "mine": r[12] == p.id, "observations": r[14], "last_checked_at": _iso(r[15]), "last_verdict": r[16], "last_score": r[17], "manual": r[18]},
             **cap,
             "history": [{"capture_id": h[0], "at": _iso(h[1]), "kind": h[2], "found": h[3] is not None,
                          "verdict": h[9], "score": h[10], "reasons": h[11] or [], "decided_by": h[12], "first": h[0] == r[2]} for h in hist],
