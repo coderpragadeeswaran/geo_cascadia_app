@@ -489,23 +489,35 @@ function Img({ src, className, small }: { src: string; className?: string; small
 }
 
 interface Item { cls: 'pole' | 'lamp_head'; n: number; x1: number; y1: number; x2: number; y2: number; color: string; text: string; faint?: boolean; dashed?: boolean; strong?: boolean }
-/** the photo with its boxes, in the photo's own pixels (the SVG has the photo's size as its viewBox) */
+/** the photo with its boxes. The boxes are in the pixels of the image detection ran on (W x H); the figure has that
+ *  frame's shape and the SVG maps the frame onto it (preserveAspectRatio none), so the boxes follow the displayed size
+ *  whatever the image's own resolution. They are drawn as soon as the image has loaded, always: an image whose width and
+ *  height are swapped against W x H is turned a quarter to fill the frame, any other shape is stretched to it, with a
+ *  console warning (the photo served for a capture is that same upright image, so normally the sizes match). */
 function BoxPhoto({ src, W, H, items, label: aria }: { src: string; W: number; H: number; items: Item[]; label: string }) {
-  const [bad, setBad] = useState(false)
-  const [ready, setReady] = useState(false)
-  useEffect(() => { setBad(false); setReady(false) }, [src])
+  const img = useRef<HTMLImageElement>(null)
+  // load state is kept PER ADDRESS (no reset in an effect: a cached / in-memory image can load before an effect runs)
+  const [loaded, setLoaded] = useState<{ src: string; nw: number; nh: number } | null>(null)
+  const [failed, setFailed] = useState<string | null>(null)
+  const onLoad = () => { const i = img.current; if (i && i.naturalWidth) setLoaded({ src, nw: i.naturalWidth, nh: i.naturalHeight }) }
+  useEffect(() => { const i = img.current; if (i?.complete && i.naturalWidth) onLoad() }, [src])   // eslint-disable-line react-hooks/exhaustive-deps
+  const ld = loaded?.src === src ? loaded : null
+  const bad = failed === src
+  const same = !!ld && Math.abs(ld.nw / ld.nh - W / H) <= 0.02
+  const swapped = !!ld && !same && Math.abs(ld.nw / ld.nh - H / W) <= 0.02
+  useEffect(() => {
+    if (ld && !same) console.warn(`pole photo ${ld.nw}x${ld.nh} vs boxes for ${W}x${H}: ${swapped ? 'turned a quarter' : 'stretched'} to draw them`, src)
+  }, [ld?.src, ld?.nw, ld?.nh, W, H])                                                           // eslint-disable-line react-hooks/exhaustive-deps
   const fs = Math.max(18, Math.round(W / 22)), sw = Math.max(3, Math.round(W / 300))
-  // the boxes are in the pixels of the image detection ran on (W x H); the SVG maps exactly that frame onto the displayed
-  // image (preserveAspectRatio none), and only once the image has loaded with that same shape (never over another image)
-  const loaded = (e: React.SyntheticEvent<HTMLImageElement>) => {
-    const i = e.currentTarget
-    if (i.naturalWidth && Math.abs(i.naturalWidth / i.naturalHeight - W / H) > 0.02) setBad(true)
-    else setReady(true)
-  }
+  // a quarter turn: the image box is H/W of the frame wide and W/H high, centred, turned 90° to fill the frame
+  const turned: React.CSSProperties = { position: 'absolute', width: `${(H / W) * 100}%`, height: `${(W / H) * 100}%`,
+    left: `${((1 - H / W) / 2) * 100}%`, top: `${((1 - W / H) / 2) * 100}%`, transform: 'rotate(90deg)', maxWidth: 'none' }
   return (
     <figure className="relative w-full overflow-hidden rounded-[var(--ns-r-sheet)]" style={{ aspectRatio: `${W} / ${H}`, background: 'var(--ns-bg1)' }} aria-label={aria}>
-      {bad ? <div className="absolute inset-0"><NoPhoto /></div> : <img src={src} alt="" className="absolute inset-0 size-full" onLoad={loaded} onError={() => setBad(true)} />}
-      {!bad && ready && (
+      {bad ? <div className="absolute inset-0"><NoPhoto /></div>
+        : <img ref={img} src={src} alt="" className={swapped ? undefined : 'absolute inset-0 size-full'} style={swapped ? turned : undefined}
+          onLoad={onLoad} onError={() => setFailed(src)} data-pole-photo />}
+      {!bad && ld && (
         <svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" className="absolute inset-0 size-full" aria-hidden data-pole-boxes>
           {[...items].sort((a, b) => Number(!!a.strong) - Number(!!b.strong)).map((b) => (
             <g key={`${b.cls}${b.n}`} opacity={b.faint ? 0.45 : 1}>
