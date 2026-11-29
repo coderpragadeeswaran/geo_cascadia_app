@@ -23,9 +23,12 @@ BOTTOM_MARGIN_PX = 2.0
 EARTH_M_PER_DEG = 111_320.0
 
 
-def fovs(width, height):
-    """(horizontal, vertical) field of view in degrees for an upright photo of this shape"""
+def fovs(width, height, zoom=1.0):
+    """(horizontal, vertical) field of view in degrees for an upright photo of this shape, taken at `zoom` (camera zoom
+    or the digital centre crop): the field of view divided by the zoom (exactly: tan(fov / 2) / zoom)"""
     h = HFOV_UPRIGHT_DEG if height >= width else HFOV_SIDEWAYS_DEG
+    z = max(1.0, float(zoom or 1.0))
+    h = math.degrees(2 * math.atan(math.tan(math.radians(h / 2)) / z))
     v = math.degrees(2 * math.atan(math.tan(math.radians(h / 2)) * height / width))
     return h, v
 
@@ -48,7 +51,7 @@ def destination(lat, lon, bearing_deg, dist_m):
 
 def place(box, width, height, meta):
     """one box -> {lat, lon, distance_m, distance_kind, bearing_deg, direction_kind, uncertainty_m, offset_deg}"""
-    hf, vf = fovs(width, height)
+    hf, vf = fovs(width, height, meta.get("zoom"))
     u = (box["x1"] + box["x2"]) / 2
     xn = (u - width / 2) / (width / 2) * math.tan(math.radians(hf / 2))
     yn = (box["y2"] - height / 2) / (height / 2) * math.tan(math.radians(vf / 2))

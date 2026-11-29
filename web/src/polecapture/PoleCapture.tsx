@@ -16,9 +16,10 @@ import { cropUrl, deletePole, detect, mark, photoUrl, qrUrl, save, useMyPoles, u
   type DistanceKind, type MatchOption, type PoleDetail, type SaveItem, type Shot as PoleShot, type Verdict } from './api'
 import { askOrientationPermission, useCaptureSensors, type Reading } from './sensors'
 import { pt } from './strings'
+import { CaptureCamera, type Shot } from './Camera'
 
 const POLE = 'var(--ns-sodium)', LAMP = 'var(--ns-discrepancy)'
-type Shot = { blob: Blob; url: string; reading: Reading; width: number; height: number }
+
 type Recheck = { id: string; photo: PoleShot | null }
 type Screen = { k: 'hub' } | { k: 'camera'; recheck?: Recheck } | { k: 'result' } | { k: 'saved'; cap: Capture } | { k: 'list' } | { k: 'pole'; id: string }
 
@@ -93,7 +94,7 @@ function PoleCaptureApp({ onClose }: { onClose: () => void }) {
 
   const onShot = async (s: Shot, rc: Recheck | null) => {
     setShot(s); setDet(null); setErr(null); setBusy(true); setRecheck(rc); replace({ k: 'result' })
-    try { setDet(await detect(s.blob, { ...s.reading, width: s.width, height: s.height }, rc?.id)) }
+    try { setDet(await detect(s.blob, { ...s.reading, width: s.width, height: s.height, zoom: s.zoom, zoom_kind: s.zoom_kind }, rc?.id)) }
     catch (e) { setErr(errText(e, 'The photo couldn’t be checked. Try again.')) } finally { setBusy(false) }
   }
   // a pole the detector missed, marked by the officer: the photo is analysed again (a new result replaces this one)
@@ -604,84 +605,5 @@ function Readings({ r }: { r: Reading }) {
       {pt('GPS')}: {r.lat == null || r.lon == null ? na : `${r.lat.toFixed(5)}, ${r.lon.toFixed(5)}${r.accuracy_m != null ? ` ± ${Math.round(r.accuracy_m)} m` : ''}`}
       {' · '}{pt('Compass')}: {r.heading_deg == null ? na : `${r.heading_deg.toFixed(0)}°`}{' · '}{pt('Tilt')}: {tilt}
     </p>
-  )
-}
-
-/** the live camera inside the app (no gallery): a full-screen viewfinder and one big shutter. At the shutter: the
- *  readings, then the frame at the camera's own resolution, turned upright by how the phone was held. A re-check shows
- *  the pole's last photo faded over the view (adjustable), to line up the same view. */
-function CaptureCamera({ read, onShot, onClose, overlay }: { read: () => Reading; onShot: (s: Shot) => void; onClose: () => void; overlay: PoleShot | null }) {
-  const video = useRef<HTMLVideoElement>(null)
-  const [err, setErr] = useState<string | null>(null)
-  const [ready, setReady] = useState(false)
-  const [busy, setBusy] = useState(false)
-  const [tries, setTries] = useState(0)
-  const [fade, setFade] = useState(0.4)
-  const [overlayOk, setOverlayOk] = useState(true)
-  useEffect(() => {
-    let stream: MediaStream | null = null, stop = false
-    setErr(null); setReady(false)
-    if (!navigator.mediaDevices?.getUserMedia || !window.isSecureContext) { setErr(pt('The camera needs the app’s secure (https) address.')); return }
-    navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' }, width: { ideal: 1920 }, height: { ideal: 1440 } }, audio: false })
-      .then((s) => {
-        if (stop) { s.getTracks().forEach((t) => t.stop()); return }
-        stream = s
-        if (video.current) { video.current.srcObject = s; void video.current.play().catch(() => undefined) }
-      })
-      .catch((e: DOMException) => setErr(pt(e?.name === 'NotAllowedError' ? 'Camera is not allowed. Allow it in the browser’s site settings, then try again.' : 'The camera could not start. Close other camera apps and try again.')))
-    return () => { stop = true; stream?.getTracks().forEach((t) => t.stop()) }
-  }, [tries])
-  useEffect(() => {
-    const k = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose() }
-    window.addEventListener('keydown', k)
-    return () => window.removeEventListener('keydown', k)
-  }, [onClose])
-  const shoot = async () => {
-    const v = video.current
-    if (!v || !v.videoWidth) return
-    const reading = read()                                       // the moment of capture
-    setBusy(true)
-    try {
-      const vw = v.videoWidth, vh = v.videoHeight, turn = reading.rotation_deg
-      const c = document.createElement('canvas')
-      c.width = turn % 180 ? vh : vw; c.height = turn % 180 ? vw : vh
-      const g = c.getContext('2d')!
-      g.translate(c.width / 2, c.height / 2); g.rotate((turn * Math.PI) / 180); g.drawImage(v, -vw / 2, -vh / 2)
-      const blob = await new Promise<Blob | null>((ok) => c.toBlob(ok, 'image/jpeg', 0.9))
-      if (!blob) throw new Error()
-      onShot({ blob, url: URL.createObjectURL(blob), reading, width: c.width, height: c.height })
-    } catch { setErr(pt('The photo couldn’t be made. Try again.')) } finally { setBusy(false) }
-  }
-  return (
-    <div className="fixed inset-0 z-50 flex flex-col bg-black" role="dialog" aria-modal="true" aria-label={pt('Pole capture')} data-pole-camera>
-      <div className="relative min-h-0 flex-1">
-        <video ref={video} playsInline muted onLoadedMetadata={() => setReady(true)} className="absolute inset-0 size-full object-cover" aria-label={pt('Camera view')} />
-        {overlay && overlayOk && <img src={photoUrl(overlay.capture_id, overlay.photo_v)} alt="" onError={() => setOverlayOk(false)} data-pole-overlay
-          className="pointer-events-none absolute inset-0 size-full object-cover" style={{ opacity: fade }} />}
-      </div>
-      <p className="pointer-events-none absolute inset-x-0 top-0 px-5 pt-5 text-center text-[16px] font-[600] text-white" style={{ textShadow: '0 1px 4px rgb(0 0 0 / 0.8)' }}>
-        {pt(overlay ? 'Line up the same view as the last photo.' : 'Point the camera at the pole and take the photo.')}</p>
-      {!ready && !err && <div className="absolute inset-0 flex items-center justify-center text-white/80"><Loader2 className="size-10 animate-spin" /></div>}
-      {err && (
-        <div className="absolute inset-x-6 top-1/3 rounded-[var(--ns-r-sheet)] bg-white/95 p-5 text-center text-[17px] text-black" role="alert">
-          <p>{err}</p>
-          <button className="btn btn-solid tap mt-4 w-full justify-center" onClick={() => setTries((t) => t + 1)}><RotateCcw className="size-5" /> {pt('Try again')}</button>
-        </div>
-      )}
-      {overlay && overlayOk && (
-        <label className="flex items-center gap-3 px-6 pt-3 text-[14px] text-white">
-          <span className="shrink-0">{pt('Last photo')}</span>
-          <input type="range" min={0} max={0.9} step={0.05} value={fade} onChange={(e) => setFade(Number(e.target.value))} className="w-full" aria-label={pt('Overlay')} data-pole-overlay-fade />
-        </label>)}
-      <div className="flex items-center justify-between px-6 pt-4" style={{ paddingBottom: 'calc(20px + env(safe-area-inset-bottom))' }}>
-        <button className="btn tap-icon text-white" onClick={onClose} aria-label={pt('Close the camera')}><X className="size-7" /></button>
-        <button onClick={shoot} disabled={!ready || busy} aria-label={pt('Take the photo')} data-pole-shutter
-          className="flex size-[84px] items-center justify-center rounded-full transition-transform active:scale-90 disabled:opacity-50"
-          style={{ background: 'white', boxShadow: '0 0 0 5px rgb(255 255 255 / 0.35)' }}>
-          {busy ? <Loader2 className="size-8 animate-spin text-black" /> : <Camera className="size-8 text-black" />}
-        </button>
-        <span className="size-12" aria-hidden />
-      </div>
-    </div>
   )
 }

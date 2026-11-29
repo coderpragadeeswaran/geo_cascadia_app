@@ -61,6 +61,8 @@ class CaptureMeta(BaseModel):
     orientation: Optional[str] = Field(None, pattern="^(upright|sideways|upside_down|unknown)$")
     rotation_deg: Optional[int] = Field(None, description="how far the phone turned the photo to stand upright")
     screen_angle: Optional[int] = None
+    zoom: Optional[float] = Field(None, ge=1, le=20, description="the zoom the photo was taken at (camera zoom or the digital centre crop)")
+    zoom_kind: Optional[str] = Field(None, pattern="^(camera|digital)$")
     captured_at: Optional[str] = Field(None, max_length=40, description="ISO time on the phone")
     width: Optional[int] = Field(None, ge=1, le=20000)
     height: Optional[int] = Field(None, ge=1, le=20000)
@@ -203,7 +205,7 @@ def _analyse(p, pool, img, boxes, secs, md, recheck):
         b["lamp"] = bool(feats[b["n"]]["lamp"])
         b["decision"] = {**d, "options": [{**{k: v for k, v in o.items() if k != "det"}, "crop_v": crop_v.get(o["pole_id"])} for o in d["options"]]}
     token = uuid.uuid4().hex
-    hf, vf = positions.fovs(W, H)
+    hf, vf = positions.fovs(W, H, md.get("zoom"))
     out = {"offline": False, "token": token, "model": detector.MODEL_NAME, "width": W, "height": H,
            "hfov_deg": round(hf, 1), "vfov_deg": round(vf, 1),
            "poles": len(poles), "lamp_heads": sum(b["cls"] == "lamp_head" for b in boxes),
@@ -316,14 +318,14 @@ def save(body: SaveIn, request: Request):
             cid = c.execute(
                 f"""insert into pole_captures (corporation_id, zone_id, user_id, captured_at, geom, gps_accuracy_m, heading_deg,
                        heading_source, pitch_deg, alpha, beta, gamma, orientation, rotation_deg, width, height, hfov_deg,
-                       vfov_deg, photo_path, model, detect_seconds, kind, recheck_pole_id)
-                   values (%s, %s, %s, %s, {pt_sql}, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, '', %s, %s, %s, %s)
+                       vfov_deg, photo_path, model, detect_seconds, kind, recheck_pole_id, zoom, zoom_kind)
+                   values (%s, %s, %s, %s, {pt_sql}, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, '', %s, %s, %s, %s, %s, %s)
                    returning id""",
                 (p.corporation_id, p.zone_id, p.id, m.get("captured_at"), cx, cx, cy, m.get("accuracy_m"), m.get("heading_deg"),
                  m.get("heading_source"), m.get("pitch_deg"), m.get("alpha"), m.get("beta"), m.get("gamma"),
                  m.get("orientation") or "unknown", m.get("rotation_deg"), last["width"], last["height"], last["hfov_deg"],
                  last["vfov_deg"], last["model"], last["seconds"], "recheck" if rc else "capture",
-                 rc["pole_id"] if rc else None)).fetchone()[0]
+                 rc["pole_id"] if rc else None, m.get("zoom") or 1.0, m.get("zoom_kind"))).fetchone()[0]
             day = time.strftime("%Y-%m")
             rel = store.write(f"{p.corporation_id}/{day}/capture_{cid:06d}_{uuid.uuid4().hex[:16]}.jpg", last["jpeg"])   # never reused
             written.append(rel)

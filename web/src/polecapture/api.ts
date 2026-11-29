@@ -55,7 +55,7 @@ export const photoUrl = (captureId: number, key?: string | null) => `${API_URL}/
 export const cropUrl = (poleId: string, key?: string | null) => `${API_URL}/pole-capture/crop/${encodeURIComponent(poleId)}${v(key)}`
 export const qrUrl = (poleId: string) => `${API_URL}/pole-capture/qr/${encodeURIComponent(poleId)}`
 
-export function detect(blob: Blob, meta: Reading & { width: number; height: number }, recheck?: string | null) {
+export function detect(blob: Blob, meta: Reading & { width: number; height: number; zoom?: number; zoom_kind?: 'camera' | 'digital' }, recheck?: string | null) {
   const fd = new FormData()
   fd.append('photo', blob, 'pole.jpg')
   fd.append('meta', JSON.stringify(meta))
