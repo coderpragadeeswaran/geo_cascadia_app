@@ -8,13 +8,13 @@ Per box (a detected pole of the new photo):
   3. Image score = W_CROP x pole-crop similarity + W_CTX x context similarity (cosine of CLIP vectors), the best over the
      pole's LATEST saved photos; geometric check = SIFT + RANSAC inliers of the surroundings crops (geometry.py), the
      most over those photos; plus small terms for the lamp flag and the location agreeing (pair score).
-  4. A candidate is only possible with inliers >= INL_NEW (the same place) and either a shown score >= ASK_SCORE or
-     inliers >= INL_SAME. The whole photo is assigned at once, one-to-one (Hungarian, scipy): two boxes never become the
-     same pole. A solution that swaps the left-to-right order of two poles seen together before (from about the same
-     side) costs ORDER_PENALTY; when that applies, every assignment of the top options is checked exactly.
+  4. A candidate is ruled out only when inliers < INL_NEW AND its shown score < ASK_SCORE AND the location does not agree
+     (a changed angle lowers the inliers of the same pole). The whole photo is assigned at once, one-to-one (Hungarian,
+     scipy): two boxes never become the same pole. A solution that swaps the left-to-right order of two poles seen
+     together before (from about the same side) costs ORDER_PENALTY; then every assignment of the top options is checked.
   5. Decision: SAME (shown score >= STRONG_SCORE AND inliers >= INL_SAME AND the next option at least MARGIN lower) ->
-     "Same as", unless the location disagrees (then ask: location can only turn Same into Ask); NEW (no possible
-     candidate: inliers < INL_NEW, whatever CLIP says) -> "New pole", no question; ASK everything in between.
+     "Same as", unless the location disagrees (location can only turn Same into Ask, never make it); NEW (every candidate
+     ruled out) -> "New pole", no question; ASK everything else (e.g. "a different angle": low inliers, score >= 50).
 The thresholds come from the accuracy test (calibrate.py) on the phone photos saved so far: re-run it as photos grow."""
 import itertools
 import math
@@ -43,18 +43,23 @@ MARGIN = 0.03                  # STRONG needs the next option at least this much
 #   same pole 68..231 | same place, a neighbouring pole 41..142 | different place (another street) 0..14
 # Inliers say "same PLACE", not "same pole": neighbours in one scene share their background, so CLIP, the one-to-one
 # assignment and the left-to-right order still tell neighbours apart.
-INL_NEW = 20                   # fewer inliers than this with a candidate: not that pole (another place), whatever CLIP says
+# A changed viewpoint lowers the inliers of the SAME pole, so low inliers alone never decide "New pole":
+#   New pole (automatic)  only when inliers < INL_NEW AND shown score < ASK_SCORE AND the location does not agree;
+#   Same as (automatic)   shown score >= STRONG_SCORE AND inliers >= INL_SAME AND a clear lead (location only demotes);
+#   Ask                   everything else (e.g. low inliers but score >= 50: "a different angle"; or only the location).
+INL_NEW = 20                   # "low inliers"
 INL_SAME = 55                  # "Same as" (automatic) needs at least this many (above the neighbours' 47, below same 68)
-INL_NOT_FOUND = 20             # comparison / re-check: fewer than this -> "Pole not found here" (a different place)
+INL_NOT_FOUND = 20             # comparison / re-check: "Pole not found here" only with inliers < this AND score < ASK_SCORE
 INL_W = 0.05                   # pair score: + INL_W x min(inliers, 100) / 100 (geometry helps the assignment choose)
-NEW_BASE = 0.5                 # the assignment's "new pole" value: below any possible candidate's pair score
+NEW_BASE = 0.0                 # the assignment's "new pole" value: below any possible candidate's pair score
 K_LOC = 2.0                    # location agrees: distance <= K_LOC x sqrt(u_new^2 + u_saved^2)
 LOC_BONUS = 0.03               # pair score: + LOC_BONUS x exp(-z^2/2) when the location agrees
 LOC_FAR_PENALTY = 0.05         # pair score: - when the location disagrees
 LAMP_AGREE, LAMP_DISAGREE = 0.01, 0.02
 ORDER_PENALTY = 0.15
 TOP_CONTEXT = 3
-LATEST = 3
+LATEST = 3                     # CLIP: the best over the pole's latest photos
+ALL_PHOTOS = 50                # SIFT: the best over ALL its saved photos (at most this many)
 MAX_OPTIONS = 4                # options per box in the exact order check
 # --- comparison with the pole's previous photo (calibrate.py, same run) ------------------------------------------------
 # pole-crop similarity of the same pole under capture changes: p05 0.780, median 0.913; of a different pole: median 0.708
@@ -85,7 +90,8 @@ def metres(lat1, lon1, lat2, lon2):
 
 # ------------------------------------------------------------------------------------------------ reading the database
 def observations(c, pole_ids, before=None):
-    """the LATEST saved photos of each pole with features: {pole: [{det, capture, crop, ctx, lamp, x, heading, saved_at}]}"""
+    """ALL saved photos of each pole with features (newest first, at most ALL_PHOTOS):
+    {pole: [{det, capture, crop, ctx, lamp, x, heading, saved_at, box, photo}]}"""
     if not pole_ids:
         return {}
     rows = c.execute("""select d.id, d.pole_id, d.capture_id, d.crop_emb::text, d.ctx_emb::text, d.lamp, (d.x1 + d.x2) / 2,
@@ -97,7 +103,7 @@ def observations(c, pole_ids, before=None):
     out = {}
     for r in rows:
         lst = out.setdefault(r[1], [])
-        if len(lst) < LATEST:
+        if len(lst) < ALL_PHOTOS:
             lst.append({"det": r[0], "capture": r[2], "crop": features.parse_vec(r[3]), "ctx": features.parse_vec(r[4]),
                         "lamp": r[5], "x": r[6], "heading": r[7], "saved_at": r[8], "box": dict(zip(("x1", "y1", "x2", "y2"), r[9:13])),
                         "photo": r[13]})
@@ -162,13 +168,15 @@ def geo_inliers(kp_new, o, photos):
 
 
 def pair(f, pos, cand, obs, kp_new=None, photos=None):
-    """the new box vs one saved pole (its latest photos): image score, inliers, parts, location and lamp agreement,
-    pair score"""
+    """the new box vs one saved pole: image score (best over its LATEST photos), inliers (best over ALL its photos),
+    parts, location and lamp agreement, pair score"""
     best, inl = None, 0
-    for o in obs:
+    for i, o in enumerate(obs):
+        inl = max(inl, geo_inliers(kp_new, o, photos))
+        if i >= LATEST:
+            continue
         crop, ctx = cos(f["crop"], o["crop"]), cos(f["ctx"], o["ctx"])
         img = W_CROP * crop + W_CTX * ctx
-        inl = max(inl, geo_inliers(kp_new, o, photos))
         if best is None or img > best["img"]:
             best = {"img": img, "crop": crop, "ctx": ctx, "lamp_ok": bool(o["lamp"]) == bool(f["lamp"]), "det": o["det"]}
     if best is None:
@@ -191,9 +199,9 @@ def pair(f, pos, cand, obs, kp_new=None, photos=None):
 
 
 def possible(s):
-    """a candidate the box may be: the same place (inliers >= INL_NEW) and either a shown score >= ASK_SCORE or a strong
-    geometric match (inliers >= INL_SAME)"""
-    return s["inliers"] >= INL_NEW and (s["similarity"] >= ASK_SCORE or s["inliers"] >= INL_SAME)
+    """a candidate the box may be (offered to the officer): NOT (inliers < INL_NEW AND shown score < ASK_SCORE AND the
+    location does not agree). Low inliers with a score >= 50 (another angle) or an agreeing location: still asked."""
+    return s["inliers"] >= INL_NEW or s["similarity"] >= ASK_SCORE or s["loc_ok"] is True
 
 
 def _order_cost(assign, xs, heading, order):
@@ -302,7 +310,9 @@ def run(c, corp, boxes, feats, heading, qr_hits, target=None, img=None):
         if same and s["loc_ok"] is not False:              # location can only turn Same into Ask
             out[n] = {"kind": "strong", "pole_id": p, "options": options, "reason": "strong"}
         else:
-            why = "close_scores" if close else "location_far" if same else "weaker_image"
+            why = ("close_scores" if close else "location_far" if same
+                   else ("different_angle" if s["similarity"] >= ASK_SCORE else "location_only") if s["inliers"] < INL_NEW
+                   else "weaker_image")
             out[n] = {"kind": "ask", "pole_id": None, "suggested": p, "options": options, "reason": why}
     return out
 
@@ -310,13 +320,16 @@ def run(c, corp, boxes, feats, heading, qr_hits, target=None, img=None):
 # ------------------------------------------------------------------------------------------------ comparison
 def compare(f, prev, inl=None):
     """the new photo of a matched pole vs its previous photo: sims, lamp before / now, score 0..100, verdict, reasons.
-    `inl`: the SIFT inliers between the two; under INL_NOT_FOUND it is another place: "Pole not found here", no score."""
+    `inl`: the most SIFT inliers with any of its saved photos. Inliers < INL_NOT_FOUND AND a shown score < ASK_SCORE: another
+    place, "Pole not found here", no score. Low inliers with a score >= ASK_SCORE: compared as usual, with the note
+    "different angle, check the photos"."""
     crop, ctx = cos(f["crop"], prev["crop"]), cos(f["ctx"], prev["ctx"])
     img = W_CROP * crop + W_CTX * ctx
-    if inl is not None and inl < INL_NOT_FOUND:
+    low = inl is not None and inl < INL_NOT_FOUND
+    if low and similarity(img) < ASK_SCORE:
         return {"crop_sim": round(crop, 4), "ctx_sim": round(ctx, 4), "lamp_before": bool(prev["lamp"]), "lamp_now": bool(f["lamp"]),
                 "img": round(img, 4), "score": None, "verdict": "not_found", "reasons": ["different_place"], "inliers": inl}
-    reasons = []
+    reasons = ["different_angle"] if low else []
     if prev["lamp"] and not f["lamp"]:
         reasons.append("lamp_not_seen_now")
     if not prev["lamp"] and f["lamp"]:
@@ -327,6 +340,7 @@ def compare(f, prev, inl=None):
         reasons.append("pole_looks_slightly_different")
     if ctx < CTX_CHANGED:
         reasons.append("surroundings_changed")
-    verdict = "changed" if ("pole_looks_different" in reasons or "lamp_not_seen_now" in reasons) else "minor_change" if reasons else "no_change"
+    change = [r for r in reasons if r != "different_angle"]                # the angle note is not a change
+    verdict = "changed" if ("pole_looks_different" in change or "lamp_not_seen_now" in change) else "minor_change" if change else "no_change"
     return {"crop_sim": round(crop, 4), "ctx_sim": round(ctx, 4), "lamp_before": bool(prev["lamp"]), "lamp_now": bool(f["lamp"]),
             "img": round(img, 4), "score": similarity(img), "verdict": verdict, "reasons": reasons, "inliers": inl}

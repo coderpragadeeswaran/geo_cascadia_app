@@ -45,6 +45,7 @@ const REASON: Record<string, string> = {
   lamp_not_seen_now: 'lamp not seen now', lamp_seen_now: 'lamp seen now (not before)', pole_looks_different: 'pole looks different',
   pole_looks_slightly_different: 'pole looks slightly different', surroundings_changed: 'surroundings changed', pole_not_found_here: 'pole not found here',
   different_place: 'a different place: pole not found here',
+  different_angle: 'different angle, check the photos',
 }
 const reasons = (r: string[]) => r.map((x) => pt(REASON[x] ?? x)).join(', ')
 const label = (n: number) => pt('Pole {n}', { n })
@@ -187,6 +188,8 @@ const askWhy = (d: DetectBox['decision'], o?: MatchOption) => {
   if (r === 'close_scores') return pt('Two saved poles look alike')
   if (r === 'no_location') return pt('No GPS to confirm the place')
   if (r === 'taken_or_order') return pt('Another box in this photo matches it better')
+  if (r === 'different_angle') return pt('Looks like the same pole from a different angle: check the photos')
+  if (r === 'location_only') return pt('Near a saved pole: check the photos')
   return pt('Not sure it is the same pole')
 }
 
@@ -237,6 +240,7 @@ function ResultPage({ shot, det, busy, err, onBack, onRetake, onSave }: { shot: 
                     <p className="text-[17.5px] font-[640] leading-snug" data-pole-decision={p.choice === 'match' ? p.pole_id : p.choice ?? 'ask'}>
                       {label(b.n)} → <span style={{ color: p.choice === 'match' ? 'var(--ns-discrepancy)' : POLE }}>{p.on ? what : pt('Not saved')}</span>
                       {p.choice === 'match' && d?.kind === 'qr' && d.pole_id === p.pole_id && <span className="t-small ink2"> · {pt('by QR')}</span>}</p>
+                    {p.on && p.choice === 'match' && d?.reason === 'different_angle' && <p className="t-small mt-0.5" style={{ color: POLE }}>{pt('different angle, check the photos')}</p>}
                     <p className="t-small ink3 mt-0.5">{pt('detected {p}', { p: pct(b.conf) })}{b.position ? ` · ${distText(b.position.distance_kind, b.position.distance_m)}` : ''}</p>
                   </div>
                   {p.on && !choosing && d && d.kind !== 'qr' && d.options.length > 0 && <button className="link t-small shrink-0" onClick={() => setOpen(b.n)}>{pt('Change')}</button>}

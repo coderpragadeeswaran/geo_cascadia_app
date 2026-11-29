@@ -181,12 +181,18 @@ def detect(request: Request, photo: UploadFile = File(...), meta: str = Form("{}
     rc = None
     if recheck:                                          # the box that best matches THIS pole (QR first)
         hit = next((n for n, pid in qr_hits.items() if pid == recheck), None)
+        angle = False
         if hit is None:
-            best = max(((o["img"], n) for n, d in decisions.items() for o in d["options"] if o["pole_id"] == recheck), default=None)
+            # found = a box with enough inliers OR a shown score >= 50 for THIS pole (location alone does not count);
+            # "Pole not found here" only with no pole box, or score < 50 AND inliers < 20
+            best = max(((o["img"], n, o["inliers"]) for n, d in decisions.items() for o in d["options"]
+                        if o["pole_id"] == recheck and (o["inliers"] >= match.INL_NOT_FOUND or o["similarity"] >= match.ASK_SCORE)), default=None)
             hit = best[1] if best else None
+            angle = bool(best) and best[2] < match.INL_NOT_FOUND
         rc = {"pole_id": recheck, "found": hit is not None, "n": hit}
         if hit is not None and decisions[hit]["kind"] != "qr":
-            decisions[hit] = {**decisions[hit], "kind": "recheck", "pole_id": recheck, "was": decisions[hit]["kind"]}
+            decisions[hit] = {**decisions[hit], "kind": "recheck", "pole_id": recheck, "was": decisions[hit]["kind"],
+                              **({"reason": "different_angle"} if angle else {})}
     for b in poles:
         d = decisions[b["n"]]
         b["lamp"] = bool(feats[b["n"]]["lamp"])
@@ -334,7 +340,8 @@ def save(body: SaveIn, request: Request):
                 before = (prev.get(pid) or [None])[0]
                 if before is None:
                     continue
-                inl = match.geo_inliers(geometry.keypoints(img.convert("RGB"), poles[n]), before, photos) if before.get("photo") else None
+                kp_n = geometry.keypoints(img.convert("RGB"), poles[n])     # the most inliers with ANY saved photo of it
+                inl = max((match.geo_inliers(kp_n, o, photos) for o in prev.get(pid) or [] if o.get("photo")), default=None)
                 cmp_ = match.compare(last["feats"][n], before, inl)
                 c.execute("""insert into pole_comparisons (pole_id, capture_id, detection_id, prev_detection_id, crop_sim, ctx_sim,
                                  lamp_before, lamp_now, score, verdict, reasons, created_by, inliers)

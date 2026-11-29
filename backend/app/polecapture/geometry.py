@@ -1,17 +1,21 @@
 """Pole capture: geometric verification — is it the same PLACE? SIFT keypoints (OpenCV) of the pole's surroundings crop
-in the new photo vs a saved photo, Lowe's ratio test, then a RANSAC homography: the number of inliers.
+in the new photo vs a saved photo, Lowe's ratio test, then a RANSAC partial-affine model (rotation, scale, shift: more
+tolerant of a changed viewpoint than a full homography): the number of inliers.
 CLIP says "looks alike"; inliers say "the same buildings, wires and trees in the same layout". Keypoints in the top
-TOP_IGNORE and the bottom BOTTOM_IGNORE of each FULL photo are ignored (screen edges, taskbar, overlays)."""
+TOP_IGNORE and the bottom BOTTOM_IGNORE of each FULL photo are ignored (screen edges, taskbar, overlays). When the crop
+gives fewer than MIN_KEYPOINTS, the whole photo (minus those bands) is used instead."""
 import numpy as np
 
 from . import features
 
 TOP_IGNORE = 0.05
 BOTTOM_IGNORE = 0.12
-RATIO = 0.75                    # Lowe's ratio test
-RANSAC_PX = 5.0                 # reprojection error (px, on the crop at WORK_PX)
+RATIO = 0.80                    # Lowe's ratio test (looser: a changed angle changes the descriptors)
+RANSAC_PX = 6.0                 # reprojection error (px, at WORK_PX)
 WORK_PX = 640                   # crops are scaled to at most this on the long side
-MIN_MATCHES = 8                 # fewer good matches: no homography, 0 inliers
+FULL_PX = 1024                  # the whole-photo fallback, at most this on the long side
+MIN_KEYPOINTS = 60              # fewer in the surroundings crop: use the whole photo
+MIN_MATCHES = 6                 # fewer good matches: no model, 0 inliers
 
 _sift = None
 
@@ -40,7 +44,21 @@ def keypoints(img, box):
         mask[:top, :] = 0
     if bottom < g.shape[0]:
         mask[max(0, bottom):, :] = 0
-    k = min(1.0, WORK_PX / max(g.shape))
+    kp = _detect(g, mask, WORK_PX)
+    if kp[1] is None or len(kp[0]) < MIN_KEYPOINTS:              # too little in the crop: the whole photo
+        g = np.asarray(img.convert("L"))
+        mask = np.full(g.shape, 255, np.uint8)
+        mask[: int(TOP_IGNORE * H), :] = 0
+        mask[int((1 - BOTTOM_IGNORE) * H):, :] = 0
+        full = _detect(g, mask, FULL_PX)
+        if full[1] is not None and len(full[0]) > len(kp[0]):
+            kp = full
+    return kp
+
+
+def _detect(g, mask, px):
+    import cv2
+    k = min(1.0, px / max(g.shape))
     if k < 1:
         g = cv2.resize(g, (round(g.shape[1] * k), round(g.shape[0] * k)), interpolation=cv2.INTER_AREA)
         mask = cv2.resize(mask, (g.shape[1], g.shape[0]), interpolation=cv2.INTER_NEAREST)
@@ -48,7 +66,7 @@ def keypoints(img, box):
 
 
 def inliers(a, b):
-    """RANSAC homography inliers between two (keypoints, descriptors)"""
+    """RANSAC partial-affine inliers between two (keypoints, descriptors)"""
     import cv2
     (ka, da), (kb, db) = a, b
     if da is None or db is None or len(ka) < 2 or len(kb) < 2:
@@ -58,7 +76,7 @@ def inliers(a, b):
         return 0
     src = np.float32([ka[m.queryIdx].pt for m in good]).reshape(-1, 1, 2)
     dst = np.float32([kb[m.trainIdx].pt for m in good]).reshape(-1, 1, 2)
-    _H, mk = cv2.findHomography(src, dst, cv2.RANSAC, RANSAC_PX)
+    _M, mk = cv2.estimateAffinePartial2D(src, dst, method=cv2.RANSAC, ransacReprojThreshold=RANSAC_PX)
     return int(mk.sum()) if mk is not None else 0
 
 

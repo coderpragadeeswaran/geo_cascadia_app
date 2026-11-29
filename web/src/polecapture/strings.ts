@@ -127,6 +127,9 @@ const TA: Record<string, string> = {
   'Details': 'விவரங்கள்',
   'No check yet: this is the first photo.': 'இன்னும் சோதனை இல்லை: இது முதல் படம்.',
   'a different place: pole not found here': 'வேறு இடம்: இங்கே கம்பம் கிடைக்கவில்லை',
+  'different angle, check the photos': 'வேறு கோணம், படங்களைச் சரிபாருங்கள்',
+  'Looks like the same pole from a different angle: check the photos': 'வேறு கோணத்தில் அதே கம்பம் போல் தெரிகிறது: படங்களைச் சரிபாருங்கள்',
+  'Near a saved pole: check the photos': 'சேமித்த ஒரு கம்பத்தின் அருகில்: படங்களைச் சரிபாருங்கள்',
   'Pole capture is not working on the server right now.': 'கம்பம் படம் இப்போது சர்வரில் வேலை செய்யவில்லை.',
 }
 
