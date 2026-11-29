@@ -25,9 +25,17 @@ from . import features
 # image score with W_CROP 0.3: same pole 0.809..0.977 (p05 0.846, median 0.921); different pole 0.734..0.848 (median 0.784).
 # Context separates neighbouring poles better than the pole crop (two concrete poles look alike), hence 0.3 / 0.7.
 W_CROP, W_CTX = 0.3, 0.7
-IMG_STRONG = 0.88              # image score for "Same as": above every different pair (max 0.848) by a margin
-IMG_ASK = 0.80                 # below: a new pole (under every same pair, min 0.809; above the different median 0.784)
-MARGIN = 0.03                  # STRONG needs the next option at least this much lower, else ASK
+# similarity score 0..100 (what the officer sees): 0 at the different-pole median image score, 100 at the same-pole median
+SCORE_0, SCORE_100 = 0.784, 0.921
+# The decision uses the DISPLAYED score itself, so the two never contradict each other:
+#   score < ASK_SCORE -> New pole (no question, however close two weak candidates are);
+#   ASK_SCORE <= score < STRONG_SCORE, or the image says "same" but the location disagrees / is unknown, or two
+#   candidates are close -> the officer chooses;  score >= STRONG_SCORE + location agrees + a clear lead -> Same as.
+ASK_SCORE = 50
+STRONG_SCORE = 70
+IMG_ASK = SCORE_0 + ASK_SCORE / 100 * (SCORE_100 - SCORE_0)        # = 0.8525 raw image score (was 0.80)
+IMG_STRONG = SCORE_0 + STRONG_SCORE / 100 * (SCORE_100 - SCORE_0)  # = 0.8799 raw image score (about 0.88, as before)
+MARGIN = 0.03                  # STRONG needs the next option at least this much lower (raw), else ASK
 K_LOC = 2.0                    # location agrees: distance <= K_LOC x sqrt(u_new^2 + u_saved^2)
 LOC_BONUS = 0.03               # pair score: + LOC_BONUS x exp(-z^2/2) when the location agrees
 LOC_FAR_PENALTY = 0.05         # pair score: - when the location disagrees
@@ -41,8 +49,6 @@ MAX_OPTIONS = 4                # options per box in the exact order check
 VERDICT = {"no_change": 0.78, "minor": 0.70}   # crop sim >= no_change: no change; >= minor: slightly different; below: different
 # context similarity of the same pole: min 0.844, p05 0.857; of a different pole: median 0.804
 CTX_CHANGED = 0.82
-# similarity score 0..100: 0 at the different-pole median image score, 100 at the same-pole median
-SCORE_0, SCORE_100 = 0.784, 0.921
 
 
 def cos(a, b):
@@ -50,8 +56,14 @@ def cos(a, b):
 
 
 def similarity(img):
-    """an image score as a 0..100 similarity score (SCORE_0 -> 0, SCORE_100 -> 100)"""
-    return int(round(max(0.0, min(1.0, (img - SCORE_0) / (SCORE_100 - SCORE_0))) * 100))
+    """an image score as the 0..100 similarity score shown (SCORE_0 -> 0, SCORE_100 -> 100; rounded down, so a score
+    shown as 50 really is at least 50)"""
+    return int(math.floor(max(0.0, min(1.0, (img - SCORE_0) / (SCORE_100 - SCORE_0))) * 100 + 1e-9))
+
+
+def eligible(img):
+    """a candidate worth asking about: its shown score is at least ASK_SCORE"""
+    return similarity(img) >= ASK_SCORE
 
 
 def metres(lat1, lon1, lat2, lon2):
@@ -224,7 +236,7 @@ def run(c, corp, boxes, feats, heading, qr_hits, target=None):
                 s = pair(feats[b["n"]], b.get("position"), cand, obs[p])
                 if s:
                     allp[b["n"]][p] = s
-        S[b["n"]] = {p: s for p, s in allp[b["n"]].items() if s["img"] >= IMG_ASK and p not in qr_hits.values()}
+        S[b["n"]] = {p: s for p, s in allp[b["n"]].items() if eligible(s["img"]) and p not in qr_hits.values()}
     rest = [b for b in poles if b["n"] not in qr_hits]
     order = co_order(c, {p for v in S.values() for p in v})
     a = assign_all(rest, S, xs, heading, order) if rest else {}
@@ -234,7 +246,7 @@ def run(c, corp, boxes, feats, heading, qr_hits, target=None):
         opts = sorted(allp[n].values(), key=lambda s: -s["total"])
         named = sorted(allp[n].items(), key=lambda kv: -kv[1]["total"])
         options = [{"pole_id": p, **{k: s[k] for k in ("img", "crop", "ctx", "similarity", "dist_m", "z", "loc_ok", "lamp_ok", "det")}}
-                   for p, s in named if s["img"] >= IMG_ASK][:3]
+                   for p, s in named if eligible(s["img"])][:3]          # only candidates shown at 50 or more
         if n in qr_hits:
             out[n] = {"kind": "qr", "pole_id": qr_hits[n], "options": [], "reason": "qr"}
             continue
@@ -244,12 +256,13 @@ def run(c, corp, boxes, feats, heading, qr_hits, target=None):
                 out[n] = {"kind": "ask", "pole_id": None, "options": options, "reason": "taken_or_order"}
             else:
                 out[n] = {"kind": "new", "pole_id": None, "options": [], "reason": "low_image",
-                          "best": round(opts[0]["img"], 3) if opts else None}
+                          "best": round(max(o["img"] for o in opts), 3) if opts else None,
+                          "best_score": max(o["similarity"] for o in opts) if opts else None}
             continue
         s = S[n][p]
-        others = [o for q, o in S[n].items() if q != p]
+        others = [o for q, o in S[n].items() if q != p]                 # only candidates at 50 or more can be "close"
         close = any(s["img"] - o["img"] < MARGIN for o in others)
-        if s["img"] >= IMG_STRONG and s["loc_ok"] is True and not close:
+        if s["similarity"] >= STRONG_SCORE and s["loc_ok"] is True and not close:
             out[n] = {"kind": "strong", "pole_id": p, "options": options, "reason": "strong"}
         else:
             why = "close_scores" if close else "location_far" if s["loc_ok"] is False else "no_location" if s["loc_ok"] is None else "weaker_image"

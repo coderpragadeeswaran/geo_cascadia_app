@@ -63,13 +63,19 @@ def iou(a, b):
 
 
 def main():
+    """--captures 2,6,7: only these saved photos (e.g. leave out test copies)"""
     from PIL import Image
     sys.path.insert(0, ".")
     from app.db import connect
     rng = random.Random(SEED)
+    only = None
+    if "--captures" in sys.argv:
+        only = {int(x) for x in sys.argv[sys.argv.index("--captures") + 1].split(",")}
     photos = []
     with connect() as c:
         for cid, path in c.execute("select id, photo_path from pole_captures order by id").fetchall():
+            if only is not None and cid not in only:
+                continue
             try:
                 f = store.path_of(path)
             except ValueError:
@@ -96,16 +102,23 @@ def main():
     for o in objs:
         img = photos[o[0]][1]
         aug.append([feats(*augment(img, o[2], rng)) for _ in range(N_AUG if o[3] else N_AUG // 3)])
-    same, hard, other = [], [], []               # (crop sim, ctx sim)
+    same, hard, other, revisit = [], [], [], []  # (crop sim, ctx sim)
+    pid = lambda o: o[2].get("pole_id")          # noqa: E731
     for i, o in enumerate(objs):
         if o[3]:
             same += [(float(base[i][0] @ a[0]), float(base[i][1] @ a[1])) for a in aug[i]]
         for j, q in enumerate(objs):
             if i == j or not (o[3] or q[3]):
                 continue                         # a different pole: at least one side is a real saved pole box
-            bucket = hard if o[0] == q[0] else other
-            bucket += [(float(base[i][0] @ a[0]), float(base[i][1] @ a[1])) for a in aug[j]]
-    print(f"\npairs: same {len(same)}, different (same photo) {len(hard)}, different (other photos) {len(other)}")
+            if o[0] == q[0]:
+                hard += [(float(base[i][0] @ a[0]), float(base[i][1] @ a[1])) for a in aug[j]]
+            elif pid(o) and pid(q) and pid(o) == pid(q):
+                if i < j:                        # a real second photo of the same saved pole
+                    revisit.append((float(base[i][0] @ base[j][0]), float(base[i][1] @ base[j][1])))
+            elif pid(o) and pid(q):              # two different saved poles from different photos
+                other += [(float(base[i][0] @ a[0]), float(base[i][1] @ a[1])) for a in aug[j]]
+    print(f"\npairs: same (changed copies) {len(same)}, same (real second photos) {len(revisit)}, "
+          f"different (same photo) {len(hard)}, different (other photos, different saved poles) {len(other)}")
     report = {}
     for w in (0.3, 0.4, 0.5, 0.6, 0.7):
         sc = lambda p: w * p[0] + (1 - w) * p[1]            # noqa: E731
@@ -120,13 +133,16 @@ def main():
     print(f"context sim: same {min(xs):.3f}..{max(xs):.3f} (p05 {np.percentile(xs, 5):.3f}, p50 {np.median(xs):.3f})"
           + (f" | different {min(xd):.3f}..{max(xd):.3f} (p50 {np.median(xd):.3f})" if xd else ""))
     sc = lambda p: match.W_CROP * p[0] + match.W_CTX * p[1]   # noqa: E731
-    print(f"\nwith match.py: W_CROP {match.W_CROP}, W_CTX {match.W_CTX}, IMG_STRONG {match.IMG_STRONG}, IMG_ASK {match.IMG_ASK}")
-    for name, P in (("same", same), ("different, same photo", hard), ("different, other photos", other)):
+    print(f"\nwith match.py: W_CROP {match.W_CROP}, W_CTX {match.W_CTX}, STRONG score {match.STRONG_SCORE} (raw {match.IMG_STRONG:.4f}), "
+          f"ASK score {match.ASK_SCORE} (raw {match.IMG_ASK:.4f})")
+    for name, P in (("same, changed copies", same), ("same, real second photos", revisit), ("different, same photo", hard),
+                    ("different, other photos", other)):
         if not P:
             print(f"  {name}: no pairs"); continue
-        v = [sc(p) for p in P]
-        n = {"STRONG": sum(x >= match.IMG_STRONG for x in v), "ASK": sum(match.IMG_ASK <= x < match.IMG_STRONG for x in v),
-             "NEW": sum(x < match.IMG_ASK for x in v)}
+        v = [match.similarity(sc(p)) for p in P]
+        print(f"  {name}: shown score {min(v)}..{max(v)}")
+        n = {"STRONG": sum(x >= match.STRONG_SCORE for x in v), "ASK": sum(match.ASK_SCORE <= x < match.STRONG_SCORE for x in v),
+             "NEW": sum(x < match.ASK_SCORE for x in v)}
         print(f"  {name} ({len(v)}): " + ", ".join(f"{k} {n[k]}" for k in n) + "  (image score only; STRONG also needs the location to agree)")
     print("\nverdict bands (crop sim of the same pole):", json.dumps({k: round(v, 3) for k, v in match.VERDICT.items()}))
     print("similarity score 0..100 anchors:", match.SCORE_0, match.SCORE_100)
