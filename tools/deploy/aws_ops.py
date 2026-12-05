@@ -22,7 +22,9 @@ TAGS = [{"Key": "Project", "Value": PROJECT}, {"Key": "Name", "Value": "geo-casc
 ITYPE = "g4dn.xlarge"
 AMI_NAME = "Deep Learning Base OSS Nvidia Driver GPU AMI (Ubuntu 22.04) *"
 DISK_GB = 100
-KEYS_DIR = r"C:\projects\geo-cascadia-keys"
+# Run fix (folder moved from C:\projects): paths relative to the folder that holds geo-cascadia-app
+BASE_DIR = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", ".."))
+KEYS_DIR = os.path.join(BASE_DIR, "geo-cascadia-keys")
 STATE = os.path.join(KEYS_DIR, "deploy_state.json")
 KEY_NAME = "geo-cascadia-team22"
 SG_NAME = "geo-cascadia-web"
@@ -384,7 +386,7 @@ def cmd_ssh_ip(a):
 def main():
     p = argparse.ArgumentParser()
     p.add_argument("command", choices=["checks", "nova", "status", "start", "stop", "launch", "ssh-ip", "state"])
-    p.add_argument("--keys", default=r"C:\projects\aws_ec2.env")
+    p.add_argument("--keys", default=os.path.join(BASE_DIR, "aws_ec2.env"))
     p.add_argument("--approved", action="store_true")
     a = p.parse_args()
     if a.command == "state":

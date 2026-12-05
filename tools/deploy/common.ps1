@@ -3,18 +3,23 @@
 # id, Elastic IP; nothing secret) live in C:\projects\geo-cascadia-keys, outside the repo.
 $ErrorActionPreference = 'Stop'
 $Repo        = (Resolve-Path "$PSScriptRoot\..\..").Path
-$KeysDir     = 'C:\projects\geo-cascadia-keys'
-$Ec2Keys     = 'C:\projects\aws_ec2.env'
-$BuilderKeys = 'C:\projects\aws_builder.env'
-$DeployVenv  = 'C:\projects\gc-deploy\.venv'
+# Run fix (folder moved from C:\projects): every path is relative to the parent folder of geo-cascadia-app.
+$Base        = (Resolve-Path "$Repo\..").Path
+$KeysDir     = "$Base\geo-cascadia-keys"
+$Ec2Keys     = "$Base\aws_ec2.env"
+$BuilderKeys = "$Base\aws_builder.env"
+$DeployVenv  = "$Base\gc-deploy\.venv"
 $DeployPy    = "$DeployVenv\Scripts\python.exe"
 $Ops         = "$PSScriptRoot\aws_ops.py"
 $KnownHosts  = "$KeysDir\known_hosts"
-$OutDir      = 'C:\projects\geo-cascadia-deploy'
+# ssh splits -o UserKnownHostsFile=... on spaces ("full project"): use the 8.3 short path for it
+try { $KnownHosts = (New-Object -ComObject Scripting.FileSystemObject).GetFile($KnownHosts).ShortPath } catch { }
+$PemFile     = "$KeysDir\geo-cascadia-team22.pem"
+$OutDir      = "$Base\geo-cascadia-deploy"
 
 function Ensure-DeployVenv {
     if (-not (Test-Path $DeployPy)) {
-        Write-Host 'Creating the deploy venv (boto3 only) in C:\projects\gc-deploy ...'
+        Write-Host "Creating the deploy venv (boto3 only) in $DeployVenv ..."
         py -3.12 -m venv $DeployVenv
         & $DeployPy -m pip install -q --disable-pip-version-check boto3
     }
@@ -40,8 +45,11 @@ function Get-OpsJson([string]$Command, [string]$Keys = $Ec2Keys) {
 
 function Get-State {
     $f = Join-Path $KeysDir 'deploy_state.json'
-    if (Test-Path $f) { return Get-Content $f -Raw | ConvertFrom-Json }
-    return $null
+    if (-not (Test-Path $f)) { return $null }
+    $s = Get-Content $f -Raw | ConvertFrom-Json
+    # Run fix: the state file still holds the old C:\projects pem path; use the key next to it when that path is gone
+    if ($s.pem -and -not (Test-Path $s.pem) -and (Test-Path $PemFile)) { $s.pem = $PemFile }
+    return $s
 }
 
 function Get-Ip {
