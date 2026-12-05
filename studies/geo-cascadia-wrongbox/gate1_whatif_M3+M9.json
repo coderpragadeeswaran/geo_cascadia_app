@@ -1,0 +1,54 @@
+{
+ "M3+M9": {
+  "ward29": {
+   "pairs": 1385,
+   "box_changed": 163,
+   "no_box_now": 163,
+   "today": {
+    "n": 260,
+    "median_m": 2.8,
+    "within_3_5_pct": 60.4
+   },
+   "with_method": {
+    "n": 246,
+    "median_m": 2.61,
+    "within_3_5_pct": 64.2
+   },
+   "methods_today": {
+    "triangulated": 36,
+    "wall_centre": 121,
+    "wall_hit": 224
+   },
+   "methods_with": {
+    "triangulated": 30,
+    "wall_centre": 135,
+    "wall_hit": 216
+   }
+  },
+  "trichy_bharathidasan_salai": {
+   "pairs": 311,
+   "box_changed": 23,
+   "no_box_now": 17,
+   "today": {
+    "n": 49,
+    "median_m": 3.64,
+    "within_3_5_pct": 46.9
+   },
+   "with_method": {
+    "n": 45,
+    "median_m": 3.5,
+    "within_3_5_pct": 48.9
+   },
+   "methods_today": {
+    "triangulated": 19,
+    "wall_centre": 17,
+    "wall_hit": 30
+   },
+   "methods_with": {
+    "triangulated": 16,
+    "wall_centre": 21,
+    "wall_hit": 29
+   }
+  }
+ }
+}

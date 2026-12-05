@@ -1,0 +1,81 @@
+n,split,slug,building_id,label,confidence,note
+1,test,rathinapuri_sanganoor_main_road_9520da,w1251142631,1,medium,box 1 covers the target and a neighbour; target is its larger part
+2,dev,rathinapuri_sanganoor_main_road_9520da,w1251143251,1,medium,left shop shed in the target's direction
+3,dev,rathinapuri_sanganoor_main_road_9520da,w1251143301,1,high,GURU CARS sign in box 1
+4,test,rathinapuri_sanganoor_main_road_9520da,w1251144025,1,medium,"target narrow, left half of box 1 (blue shutters)"
+5,dev,sanganur_road_086d14,w1251629248,cant_tell,low,target behind/aside a nearer outline; box 1 half target half other
+6,test,sanganur_road_086d14,w1251629813,2,high,near shed straight ahead (3 m)
+7,test,sanganur_road_086d14,w1251630155,1,medium,"pink building behind the tree, left of the shed (same photo as 006)"
+8,dev,sanganur_road_086d14,w1251630651,1,medium,"yellow shop with shutter, between the target's rays"
+9,dev,sanganur_road_086d14,w1251630752,2,high,"Saibaba metals building, 2 floors, Tamil sign"
+10,test,sanganur_road_086d14,w1252503958,1,medium,left row of shops in the target's direction
+11,test,sanganur_road_086d14,w1252507026,cant_tell,low,shed box spans the target and the building beyond
+12,dev,trichy_bharathidasan_salai,w1229049694,1,high,only box; MRF sign = target sign
+13,dev,trichy_bharathidasan_salai,w1229050085,1,high,COACHING CENTRE sign on box 1
+14,dev,trichy_bharathidasan_salai,w1229050192,2,medium,shop row in the target's direction (far)
+15,test,trichy_bharathidasan_salai,w1229050222,2;3,medium,"amaron building: 2 whole front, 3 ground-floor shop"
+16,dev,trichy_bharathidasan_salai,w1229050289,none,medium,"target between x160-x320 behind nearer outlines: trees / truck there, no box"
+17,dev,trichy_bharathidasan_salai,w1229050318,3,medium,3-storey building on the right in the target's direction (no nearer outline)
+18,test,trichy_bharathidasan_salai,w1229050367,1,medium,"left building in the target's direction, red shop front"
+19,test,trichy_bharathidasan_salai,w1229050512,1,medium,"only box: building far right behind trees, target's direction"
+20,test,trichy_bharathidasan_salai,w1229050557,2,high,"""...ENGINEERING ... PVT. LTD."" sign S3 on box 2, MBN tower"
+21,test,trichy_bharathidasan_salai,w1229050603,2,medium,"petrol station canopy in the target's direction (commercial, 1 floor)"
+22,test,trichy_bharathidasan_salai,w1231076803,1,medium,"Asif Manor, the only building in the target's direction"
+23,dev,trichy_bharathidasan_salai,w1231079639,1,medium,"building behind trees, sign S1 matches LITEREX"
+24,dev,trichy_bharathidasan_salai,w167036803,1,medium,"6-storey institutional building in the target's direction, nothing nearer"
+25,test,trichy_bharathidasan_salai,w456124855,1,medium,The Chennai Mobiles building fills most of the target's angle
+26,dev,unnamed_road_between_bharathiar_road_and_923057,ms_11.046848_76.969405,2,high,"the big blue warehouse = national hardwares (industrial, 1707 m2)"
+27,test,unnamed_road_between_bharathiar_road_and_923057,ms_11.047238_76.969304,none,medium,box 2 is the warehouse behind; the small target in front has no box (owner's example)
+28,dev,unnamed_road_between_bharathiar_road_and_923057,ms_11.047309_76.968961,none,high,box 1 is the green compound wall in front of the target
+29,dev,unnamed_road_between_bharathiar_road_and_923057,ms_11.047401_76.969301,1,high,"house with the red door, straight in front (same photo as 027)"
+30,dev,unnamed_road_between_bharathiar_road_and_923057,ms_11.047564_76.969306,none,high,"target is the dark wall filling the right half, no box there"
+31,test,unnamed_road_between_bharathiar_road_and_923057,ms_11.047922_76.969163,1,medium,house behind the tree; box 2 is a bus shelter (its 'and' advert is the linked sign)
+32,test,unnamed_road_between_bharathiar_road_and_923057,w1251627349,1,medium,"2-storey building behind the tree on the left, target's columns"
+33,dev,unnamed_road_between_bharathiar_road_and_923057,w1251628086,1,medium,the near concrete wall on the left is the target's side at 6 m; box 2 is the houses beyond
+34,dev,unnamed_road_off_4th_street_5772fa,w1238009077,cant_tell,low,box 2 spans the target and the nearer house; box 1 further left
+35,dev,vadakku_masi_veethi_f17937,ms_9.922650_78.117814,cant_tell,low,target's narrow front split between boxes 3 / 4 with box 5 rising behind (Microsoft outline)
+36,test,vadakku_masi_veethi_f17937,ms_9.922651_78.117448,3,medium,the building straight down the target's columns (green shutters); neighbours on both sides are other outlines
+37,test,vadakku_masi_veethi_f17937,ms_9.922744_78.116579,4,medium,3-storey building in the target's columns (red Muthoot-style sign S6)
+38,test,vadakku_masi_veethi_f17937,ms_9.923125_78.116140,1;2,medium,outline spans G TRADERS shop (1) and the girls' school (2); both mainly the target outline
+39,dev,vadakku_masi_veethi_f17937,ms_9.923217_78.117934,cant_tell,low,"map says box 6 (near right), the VIJAYALAKSHMI shop sign is on box 5 (Microsoft outline)"
+40,test,ward29,w1236977931,1,medium,house behind the tree and wall in the target's columns
+41,test,ward29,w1236978080,cant_tell,low,camera stands on the outline (0 m); both houses fall in its angle
+42,test,ward29,w1236978121,1,medium,white 2-storey house on the left in the target's columns
+43,dev,ward29,w1236978269,1,high,"""...am Financiers Pawn Broker"" = Bhangam Pawn"
+44,dev,ward29,w1236978489,1,medium,"far yellow building on the left, the target's columns; box 2 is the nearer row"
+45,dev,ward29,w1236978592,2,medium,white house down the road in the target's columns
+46,dev,ward29,w1236978680,1,medium,pink 2-storey house in the target's columns
+47,dev,ward29,w1236978682,1,medium,small far building on the left; box 2 is the MMC shop right next to the camera
+48,test,ward29,w1236978798,cant_tell,low,outline 3 m away but the photo shows an open plot there; boxes are buildings beyond
+49,dev,ward29,w1236978847,2,medium,box 2 covers both houses in the target's columns; box 3 only the right house's top
+50,dev,ward29,w1247744764,1,low,Muthoot Finance building covers most of the target's columns; box 3 the rest + nearer outlines
+51,test,ward29,w1247744907,cant_tell,low,S.M.MOTORS sign in box 2 vs the map pointing at box 3
+52,dev,ward29,w1247744938,cant_tell,low,outline spans boxes 3/4/5 (x322-640); the Royal Mobiles sign sits at its edge
+53,dev,ward29,w1247744958,cant_tell,low,"orange spans x234-640 (bakery, box 2) but the UCO BANK building (box 1) sits at its near end; OSM outline may be offset"
+54,dev,ward29,w1247745043,2,medium,"apartment block beyond the nearer outline, in the target's columns"
+55,dev,ward29,w1247745088,1,high,"the long tin-roof shed (L-shaped outline, 1 floor, use other)"
+56,test,ward29,w1247745135,2,high,the 4-storey house fills the target's columns (x213-579)
+57,dev,ward29,w1247745174,2,high,the purple / yellow 4-storey block (floors 4) in the target's columns
+58,test,ward29,w1247745198,2,medium,blue shed with the ELITE sign; box 3 is the UCO BANK building beyond
+59,test,ward29,w1247745253,none,high,target 31 m away behind trees; box 1 is the near building on the left
+60,test,ward29,w1247745270,3,medium,"ANNA BAKERY row (box 3) in the target's columns x408-600, sign matches"
+61,dev,ward29,w1247745305,1,medium,"near red house (box 3, plus its side box 2) hides most of the target; visible part x32-120 = the blue house (box 1)"
+62,dev,ward29,w1247745315,1;2,medium,orange spans x73-462: the clinic front with the ATHITHYA sign (1) and the cream block (2)
+63,test,ward29,w1247745336,2,high,the low green and white institutional building in the target's columns
+64,test,ward29,w1251626329,cant_tell,low,"17 m2 outline 1.6 m from the camera, mostly outside the photo; WANTED sign in box 2"
+65,test,ward29,w1251626330,2,medium,grey 3-4 storey building in the target's columns (x390-588)
+66,dev,ward29,w1251626539,3,medium,"the long cream 2-storey building (box 3), right half = the target's columns"
+67,dev,ward29,w1252503752,2,medium,the temple (institutional) in the target's columns
+68,test,ward29,w1252504169,cant_tell,low,"box 1 is mostly a tin-sheet fence; a small structure behind it may be the target (8th Street, Ganapathy)"
+69,test,ward29,w1252504232,none,high,target 29 m away is hidden by the unmapped construction next to the camera (box 3)
+70,dev,ward29,w1252504494,1,medium,2-storey house with the sheet roof in the target's columns
+71,test,ward29,w1252504646,1,high,the pink house (x0-309); box 2 is the next house
+72,test,ward29,w1252504840,none,medium,box 1 is the yellow compound wall + trees (with the APS sign board); the building itself isn't boxed
+73,dev,ward29,w1252504929,none,medium,box 4 is a whole row of small shops; the 28 m2 target is a small part of it
+74,dev,ward29,w1252505097,2,high,the yellow house with the tiled roof right next to the camera
+75,test,ward29,w1252505151,1,high,the house the camera stands next to fills the left half
+76,dev,ward29,w1252505154,3,medium,cream house with the red gate in the target's columns (x210-360)
+77,dev,ward29,w1252505270,2,medium,the 2-storey house in the target's columns; box 1 the pink neighbour
+78,test,ward29,w1252505500,2,high,S.D. MACHINE TOOLS sign on box 2
+79,test,ward29,w1252505525,1,high,"P4 Style Care building (S1 ""...STYLE"")"
+80,test,ward29,w1252505875,1,medium,the shop right next to the camera (3 m) fills x0-400

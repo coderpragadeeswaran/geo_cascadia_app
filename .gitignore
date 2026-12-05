@@ -46,3 +46,61 @@ data/org/*.local.json
 certs/
 web/certs/
 web/dist-preview/
+
+# --- repo hygiene (secrets, venvs, caches, large files) ---
+# secrets: any *.env key file (e.g. aws_ec2.env / aws_builder.env), keys, certificates, cloud credentials
+*.env
+!.env.example
+*.p12
+*.pfx
+*.ppk
+id_rsa*
+known_hosts
+credentials*.json
+*service-account*.json
+*service_account*.json
+gcloud*.json
+.aws/
+sessions.json
+he.txt
+hey.txt
+
+# virtual environments
+venv/
+env/
+.env/
+ENV/
+
+# caches
+.mypy_cache/
+.ruff_cache/
+.ipynb_checkpoints/
+hf_cache/
+.cache/
+*.log
+
+# large / binary model and data files (kept outside the repo; see README)
+*.pt
+*.pth
+*.onnx
+*.safetensors
+*.ckpt
+*.joblib
+*.pkl
+*.osm.pbf
+*.pbf
+*.tar.gz
+*.zip
+*.csv.gz
+
+# raw MIS register input (data, not code)
+data/registers/*.xlsx
+
+# studies / tools brought in from outside the repo: their outputs, inputs and caches stay out
+studies/geo-cascadia-wrongbox/cache/
+studies/mis_analysis/cache/
+studies/mis_analysis/dl/
+studies/mis_analysis/input/
+studies/mis_analysis/out/
+studies/mis_analysis/.venv/
+tools/loadtest/out/

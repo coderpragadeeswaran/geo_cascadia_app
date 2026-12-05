@@ -1,0 +1,282 @@
+{
+ "M0 today": {
+  "fn": "M0",
+  "p": {}
+ },
+ "M1 first hit (columns)": {
+  "fn": "M1",
+  "p": {
+   "t": 0.5
+  }
+ },
+ "M2 angular overlap": {
+  "fn": "M2",
+  "p": {
+   "t": 0.4
+  }
+ },
+ "M3 visible span": {
+  "fn": "M3",
+  "p": {
+   "t": 0.4
+  }
+ },
+ "M4 width check": {
+  "fn": "M4",
+  "p": {
+   "t": 0.4
+  }
+ },
+ "M5 ground-contact distance": {
+  "fn": "M5",
+  "p": {
+   "t": 0.7
+  }
+ },
+ "M6 height check": {
+  "fn": "M6",
+  "p": {
+   "t": 0.05
+  }
+ },
+ "M7 one box per building": {
+  "fn": "M7",
+  "p": {
+   "t": 0.3
+  }
+ },
+ "M8 multi-view agreement": {
+  "fn": "M8",
+  "p": {
+   "t": 1.0
+  }
+ },
+ "M9 linked signs": {
+  "fn": "M9",
+  "p": {}
+ },
+ "M10 photo aim prior": {
+  "fn": "M10",
+  "p": {}
+ },
+ "M11 monocular depth": {
+  "fn": "M11",
+  "p": {
+   "t": 0.3
+  }
+ },
+ "M14 visibility gate (+M3)": {
+  "fn": "M14",
+  "p": {
+   "min_px": 24
+  }
+ },
+ "M2 or M3 (k)": {
+  "fn": "COMBO",
+  "p": {
+   "a": 0.0,
+   "b": 0.0,
+   "c": 0.0,
+   "d": 0.0,
+   "e": 0.0,
+   "f": 0.0,
+   "g": 0.0,
+   "h": 0.0,
+   "none": 0.45,
+   "margin": 0.0,
+   "gate": 0,
+   "joint": null,
+   "k": 1.0
+  }
+ },
+ "M3+M1": {
+  "fn": "COMBO",
+  "p": {
+   "a": 0,
+   "b": 0.0,
+   "c": 0.0,
+   "d": 0.0,
+   "e": 0.0,
+   "f": 0.0,
+   "g": 0.0,
+   "h": 0.0,
+   "none": 0.45,
+   "margin": 0.0,
+   "gate": 0,
+   "joint": null
+  }
+ },
+ "M3+M5": {
+  "fn": "COMBO",
+  "p": {
+   "a": 0.0,
+   "b": 0.0,
+   "c": 0.2,
+   "d": 0.0,
+   "e": 0.0,
+   "f": 0.0,
+   "g": 0.0,
+   "h": 0.0,
+   "none": 0.55,
+   "margin": 0.0,
+   "gate": 0,
+   "joint": null
+  }
+ },
+ "M3+M9": {
+  "fn": "COMBO",
+  "p": {
+   "a": 0.0,
+   "b": 0.4,
+   "c": 0.0,
+   "d": 0.0,
+   "e": 0.0,
+   "f": 0.0,
+   "g": 0.0,
+   "h": 0.0,
+   "none": 0.45,
+   "margin": 0.0,
+   "gate": 0,
+   "joint": null
+  }
+ },
+ "M3+M7(joint)": {
+  "fn": "COMBO",
+  "p": {
+   "a": 0.0,
+   "b": 0.0,
+   "c": 0.0,
+   "d": 0.0,
+   "e": 0.0,
+   "f": 0,
+   "g": 0.0,
+   "h": 0.0,
+   "none": 0.45,
+   "margin": 0.0,
+   "gate": 0,
+   "joint": null
+  }
+ },
+ "M3+M8": {
+  "fn": "COMBO",
+  "p": {
+   "a": 0.0,
+   "b": 0.0,
+   "c": 0.0,
+   "d": 0.0,
+   "e": 0,
+   "f": 0.0,
+   "g": 0.0,
+   "h": 0.0,
+   "none": 0.45,
+   "margin": 0.0,
+   "gate": 0,
+   "joint": null
+  }
+ },
+ "M3+M6": {
+  "fn": "COMBO",
+  "p": {
+   "a": 0.0,
+   "b": 0.0,
+   "c": 0.0,
+   "d": 1.0,
+   "e": 0.0,
+   "f": 0.0,
+   "g": 0.0,
+   "h": 0.0,
+   "none": 0.45,
+   "margin": 0.0,
+   "gate": 0,
+   "joint": null
+  }
+ },
+ "M3+M11": {
+  "fn": "COMBO",
+  "p": {
+   "a": 0.0,
+   "b": 0.0,
+   "c": 0.0,
+   "d": 0.0,
+   "e": 0.0,
+   "f": 0.0,
+   "g": 0.4,
+   "h": 0.0,
+   "none": 0.25,
+   "margin": 0.0,
+   "gate": 0,
+   "joint": null
+  }
+ },
+ "M3+M1+M5+M7+M9": {
+  "fn": "COMBO",
+  "p": {
+   "a": 0,
+   "b": 0.2,
+   "c": 0.4,
+   "d": 0.0,
+   "e": 0.0,
+   "f": 0,
+   "g": 0.0,
+   "h": 0.0,
+   "none": 0.55,
+   "margin": 0.0,
+   "gate": 0,
+   "joint": null
+  }
+ },
+ "all geometric (M1-M10)": {
+  "fn": "COMBO",
+  "p": {
+   "a": 0,
+   "b": 0.2,
+   "c": 0,
+   "d": 0.5,
+   "e": 0.2,
+   "f": 0,
+   "g": 0.0,
+   "h": 0,
+   "none": 0.55,
+   "margin": 0.0,
+   "gate": 0,
+   "joint": null,
+   "k": 0.5
+  }
+ },
+ "all incl. depth (M1-M11)": {
+  "fn": "COMBO",
+  "p": {
+   "a": 0.0,
+   "b": 0.2,
+   "c": 0,
+   "d": 0.5,
+   "e": 0.0,
+   "f": 0,
+   "g": 0,
+   "h": 0.0,
+   "none": 0.55,
+   "margin": 0.0,
+   "gate": 0,
+   "joint": null,
+   "k": 1.0
+  }
+ },
+ "all + M13 abstain + M14 gate + M7 veto": {
+  "fn": "COMBO",
+  "p": {
+   "a": 0,
+   "b": 0.2,
+   "c": 0,
+   "d": 0.5,
+   "e": 0.2,
+   "f": 0,
+   "g": 0.0,
+   "h": 0,
+   "none": 0.55,
+   "margin": 0,
+   "gate": 0,
+   "joint": null,
+   "k": 0.5
+  }
+ }
+}
